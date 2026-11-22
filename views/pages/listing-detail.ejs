@@ -1,0 +1,28 @@
+<%- include('../partials/head') %>
+<%- include('../partials/navbar') %>
+<main>
+  <section class="wide marketplace-section">
+    <% if (!listing) { %>
+      <div class="empty-listings"><h1>Listing not found</h1><p>This subscription group is unavailable or no longer active.</p><a class="button" href="/">Explore Subscriptions</a></div>
+    <% } else { %>
+      <article class="listing-detail">
+        <div>
+          <h1><%= listing.title %></h1>
+          <p><%= listing.description || 'View the live listing details and join an available seat.' %></p>
+          <div class="listing-detail__meta">
+            <span><strong><%= listing.available_seats %></strong> seat<%= Number(listing.available_seats) === 1 ? '' : 's' %> left</span>
+            <span>Host: <strong><%= listing.host_name || 'Marketplace host' %></strong></span>
+          </div>
+        </div>
+        <aside class="listing-detail__purchase">
+          <strong>&#8358;<%= (Number(listing.plan_price) / 100).toLocaleString('en-NG') %></strong>
+          <span>/month</span>
+          <button class="button" type="button" data-join-id="<%= listing.id %>">Join Now</button>
+        </aside>
+      </article>
+    <% } %>
+  </section>
+</main>
+<%- include('../partials/footer') %>
+<%- include('../partials/auth-modal') %>
+<%- include('../partials/scripts', { pageJs: ['landing'] }) %>

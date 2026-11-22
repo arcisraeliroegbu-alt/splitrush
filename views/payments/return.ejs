@@ -1,0 +1,17 @@
+<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="utf-8"><title>Payment status</title></head>
+<body>
+  <h1>Payment status</h1>
+  <!-- <%= %> escapes HTML, so values can never inject markup. Status comes from our database, not the URL. -->
+  <p>Status: <strong><%= result.status %></strong></p>
+  <% if (result.status === 'successful') { %>
+    <p>Your membership is active. The sharer will send your invitation shortly.</p>
+  <% } else if (result.status === 'pending' || result.status === 'initialized') { %>
+    <p>We are confirming your payment. This page does not grant access; check your dashboard shortly.</p>
+  <% } else { %>
+    <p>This payment was not completed. You have not been charged for a membership.</p>
+  <% } %>
+  <a href="/">Back to dashboard</a>
+</body>
+</html>

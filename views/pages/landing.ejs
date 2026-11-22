@@ -1,0 +1,119 @@
+<%- include('../partials/head') %>
+<%- include('../partials/navbar') %>
+<main>
+  <section class="wide marketplace-section category-section" aria-label="Subscription categories">
+    <div class="category-carousel">
+      <button class="category-control category-control--prev" type="button" data-category-prev aria-label="Scroll categories left">&#8592;</button>
+      <div class="category-grid" role="region" aria-label="Subscription categories" tabindex="0">
+        <% ['Streaming','Music','AI Tools','Productivity','Design & Creativity','Education','Cloud Storage','Gaming'].forEach(function (category) { %>
+          <a class="category-chip" href="/?search=<%= encodeURIComponent(category) %>">
+            <span class="category-chip__icon" aria-hidden="true"></span>
+            <span><%= category %></span>
+          </a>
+        <% }) %>
+      </div>
+      <button class="category-control category-control--next" type="button" data-category-next aria-label="Scroll categories right">&#8594;</button>
+    </div>
+  </section>
+
+  <% if (listings.length) { %>
+  <section class="wide marketplace-section" id="subscriptions" aria-labelledby="best-sellers-title">
+    <div class="section-heading">
+      <div><h2 id="best-sellers-title">Best Sellers</h2><p>The subscriptions everyone is joining.</p></div>
+      <a class="view-all" href="/?view=all">View All</a>
+    </div>
+    <div class="listing-carousel" data-carousel tabindex="0" aria-label="Best seller subscription listings">
+      <button class="carousel-control carousel-control--prev" type="button" data-carousel-prev aria-label="Previous listings">&#8592;</button>
+      <div class="listing-track">
+        <% listings.slice(0,10).forEach(function (listing) { %>
+          <%- include('../partials/subscription-card', { listing }) %>
+        <% }) %>
+      </div>
+      <button class="carousel-control carousel-control--next" type="button" data-carousel-next aria-label="Next listings">&#8594;</button>
+    </div>
+  </section>
+
+  <section class="wide marketplace-section" aria-labelledby="recent-title">
+    <div class="section-heading">
+      <div><h2 id="recent-title">Recently Added</h2><p>Discover the latest subscription groups.</p></div>
+      <a class="view-all" href="/?view=all">View All</a>
+    </div>
+    <div class="listing-carousel" data-carousel tabindex="0" aria-label="Recently added subscription listings">
+      <button class="carousel-control carousel-control--prev" type="button" data-carousel-prev aria-label="Previous listings">&#8592;</button>
+      <div class="listing-track">
+        <% listings.forEach(function (listing) { %>
+          <%- include('../partials/subscription-card', { listing }) %>
+        <% }) %>
+      </div>
+      <button class="carousel-control carousel-control--next" type="button" data-carousel-next aria-label="Next listings">&#8594;</button>
+    </div>
+  </section>
+
+  <% const lastSeat = listings.filter(function (listing) { return Number(listing.available_seats) === 1; }); %>
+  <% if (lastSeat.length) { %>
+  <section class="wide marketplace-section" aria-labelledby="last-seat-title">
+    <div class="section-heading">
+      <div><h2 id="last-seat-title">Last Seat Available</h2><p>Almost full! Grab the remaining spot.</p></div>
+    </div>
+    <div class="listing-carousel" data-carousel tabindex="0" aria-label="Last seat subscriptions">
+      <button class="carousel-control carousel-control--prev" type="button" data-carousel-prev aria-label="Previous listings">&#8592;</button>
+      <div class="listing-track">
+        <% lastSeat.forEach(function (listing) { %>
+          <%- include('../partials/subscription-card', { listing }) %>
+        <% }) %>
+      </div>
+      <button class="carousel-control carousel-control--next" type="button" data-carousel-next aria-label="Next listings">&#8594;</button>
+    </div>
+  </section>
+  <% } %>
+
+  <% const affordable = listings.filter(function (listing) { return Number(listing.plan_price) < 200000; }); %>
+  <% if (affordable.length) { %>
+  <section class="wide marketplace-section" aria-labelledby="affordable-title">
+    <div class="section-heading">
+      <div><h2 id="affordable-title">Subscriptions Under &#8358;2,000</h2><p>Find subscriptions that fit your budget.</p></div>
+    </div>
+    <div class="listing-carousel" data-carousel tabindex="0" aria-label="Affordable subscriptions">
+      <button class="carousel-control carousel-control--prev" type="button" data-carousel-prev aria-label="Previous listings">&#8592;</button>
+      <div class="listing-track">
+        <% affordable.forEach(function (listing) { %>
+          <%- include('../partials/subscription-card', { listing }) %>
+        <% }) %>
+      </div>
+      <button class="carousel-control carousel-control--next" type="button" data-carousel-next aria-label="Next listings">&#8594;</button>
+    </div>
+  </section>
+  <% } %>
+  <% } else { %>
+  <section class="wide marketplace-section" id="subscriptions" aria-labelledby="empty-title">
+    <div class="empty-listings"><h2 id="empty-title">No subscriptions found</h2><p>Try another search or check back when hosts add active listings.</p></div>
+  </section>
+  <% } %>
+
+  <section class="wide marketplace-section" id="how-it-works" aria-labelledby="how-title">
+    <div class="section-heading section-heading--center"><div><h2 id="how-title">How SplitRush Works</h2></div></div>
+    <div class="steps">
+      <article class="step"><span class="step-number">1</span><h3>Find a subscription</h3><p>Browse available subscription groups.</p></article>
+      <article class="step"><span class="step-number">2</span><h3>Choose an available seat</h3><p>Review the live price and join the listing.</p></article>
+      <article class="step"><span class="step-number">3</span><h3>Pay securely and get access</h3><p>Complete payment and wait for the host to send an invitation.</p></article>
+    </div>
+  </section>
+
+  <section class="wide marketplace-section" aria-labelledby="trust-title">
+    <div class="section-heading section-heading--center"><div><h2 id="trust-title">Trust and Safety</h2></div></div>
+    <div class="trust-grid">
+      <article class="trust-card"><span aria-hidden="true">&#10003;</span><h3>Verified Hosts</h3><p>Host verification status is shown only when recorded by the platform.</p></article>
+      <article class="trust-card"><span aria-hidden="true">&#8383;</span><h3>Transparent Pricing</h3><p>Listing prices come from the backend, never the browser.</p></article>
+      <article class="trust-card"><span aria-hidden="true">&#128274;</span><h3>Secure Payments</h3><p>Payments are confirmed server-side before memberships activate.</p></article>
+    </div>
+  </section>
+
+  <section class="wide final-cta" aria-labelledby="final-title">
+    <h2 id="final-title">Ready to spend less on subscriptions?</h2>
+    <p>Explore available plans and find your next subscription on SplitRush.</p>
+    <a class="button" href="#subscriptions">Explore Subscriptions</a>
+  </section>
+</main>
+<%- include('../partials/footer') %>
+<%- include('../partials/auth-modal') %>
+<%- include('../partials/scripts', { pageJs: ['landing'] }) %>

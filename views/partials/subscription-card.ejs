@@ -1,0 +1,20 @@
+<article class="listing-card" data-listing-id="<%= listing.id %>" tabindex="0">
+  <a class="listing-card__link" href="/subscriptions/<%= listing.id %>" aria-label="View <%= listing.title %> listing">
+    <div class="listing-card__top">
+      <span class="listing-card__logo" aria-hidden="true"><%= String(listing.service_name || listing.title).charAt(0) %></span>
+      <div>
+        <h3><%= listing.title %></h3>
+        <p><%= listing.service_name %></p>
+      </div>
+    </div>
+    <div class="listing-card__meta">
+      <span><strong><%= Number(listing.available_seats) %></strong> seat<%= Number(listing.available_seats) === 1 ? '' : 's' %> left</span>
+      <span class="host-name"><%= listing.host_name || 'Marketplace host' %></span>
+    </div>
+    <div class="listing-card__price">
+      <strong>&#8358;<%= (Number(listing.plan_price) / 100).toLocaleString('en-NG') %></strong>
+      <span>/month</span>
+    </div>
+  </a>
+  <button class="listing-card__join button" type="button" data-join-id="<%= listing.id %>">Join Now</button>
+</article>

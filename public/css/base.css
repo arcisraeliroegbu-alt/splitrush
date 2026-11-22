@@ -1,0 +1,34 @@
+:root {
+  --ink:#14232d;
+  --ink-soft:#4d5a64;
+  --dark:#14232d;
+  --magenta:#ff28ff;
+  --magenta-dark:#731bb9;
+  --lemon:#faffc4;
+  --mint:#acf597;
+  --line:#e6e2ec;
+  --fd:"Geist",system-ui,sans-serif;
+  --fb:"Inter",system-ui,sans-serif;
+  --rl:24px;
+  --pill:999px;
+  --ease:.2s ease;
+  --gutter:clamp(20px,5vw,40px);
+  --gap-s:clamp(56px,9vw,104px);
+}
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+html{scroll-behavior:smooth;scrollbar-gutter:stable}
+body{color:var(--ink);background:#fff;font:1rem/1.6 var(--fb);-webkit-font-smoothing:antialiased}
+svg{display:block;max-width:100%}
+a{color:inherit}
+ul{list-style:none}
+h1,h2,h3{font-family:var(--fd);font-weight:700;line-height:1.1;letter-spacing:-.02em;text-wrap:balance}
+h1{font-size:clamp(2.75rem,7vw,5rem)}
+h2{font-size:clamp(1.75rem,4vw,2.5rem)}
+h3{font-size:1.25rem}
+p{font-weight:400;font-size:1.125rem;color:var(--ink-soft)}
+:focus-visible{outline:3px solid #6aa9ff;outline-offset:3px;border-radius:4px}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.container,.wide{width:70vw;max-width:none;margin-inline:auto}
+.section{padding-top:var(--gap-s)}
+body.is-locked{overflow:hidden}
+@media(max-width:900px){.container,.wide{width:calc(100% - var(--gutter) - var(--gutter))}}

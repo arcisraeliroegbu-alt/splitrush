@@ -1,0 +1,28 @@
+<dialog class="auth" id="auth" aria-labelledby="auth-title" data-mode="signup">
+  <button class="auth__close" type="button" data-auth-close aria-label="Close">&times;</button>
+  <div class="auth__panel">
+    <h2 class="auth__title" id="auth-title">Create your SplitRush account</h2>
+    <p class="auth__sub" id="auth-sub">Join a shared subscription or become a host.</p>
+    <form class="auth__form" novalidate>
+      <div class="auth__field">
+        <label for="auth-email">Email</label>
+        <input id="auth-email" name="email" type="email" autocomplete="email" required>
+      </div>
+      <div class="auth__field">
+        <label for="auth-password">Password</label>
+        <input id="auth-password" name="password" type="password" autocomplete="new-password" minlength="10" maxlength="128" required>
+      </div>
+      <div class="auth__field" data-for="signup">
+        <label for="auth-role">I want to join/share</label>
+        <select id="auth-role" name="role">
+          <option value="joiner">Join subscriptions</option>
+          <option value="sharer">Share subscriptions</option>
+        </select>
+      </div>
+      <button class="button auth__submit" type="submit">Get Started</button>
+      <p class="auth__status" role="status" aria-live="polite"></p>
+    </form>
+    <p class="auth__switch" data-for="signup">Already have an account? <button class="auth__link" type="button" data-auth-switch="login">Log in</button></p>
+    <p class="auth__switch" data-for="login" hidden>New to SplitRush? <button class="auth__link" type="button" data-auth-switch="signup">Sign up</button></p>
+  </div>
+</dialog>

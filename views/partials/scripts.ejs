@@ -1,0 +1,7 @@
+<script src="/js/nav.js"></script>
+<script src="/js/auth.js"></script>
+<% (locals.pageJs || []).forEach(function (file) { %>
+  <script src="/js/<%= file %>.js"></script>
+<% }) %>
+</body>
+</html>

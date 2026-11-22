@@ -1,0 +1,34 @@
+// Business-rule constants from the v2 specification. Durations are in milliseconds.
+const MIN = 60 * 1000;
+const HOUR = 60 * MIN;
+module.exports = {
+  CURRENCY: 'NGN',
+  COMMISSION_BPS: 1000,                 // 10% expressed in basis points (avoids float maths)
+  MEMBERSHIP_HOURS: 720,                // 30 days x 24h; the refund formula denominator
+  MEMBERSHIP_MS: 720 * HOUR,
+  CHECKOUT_HOLD_MS: 15 * MIN,           // seat held while the joiner pays
+  APPROVAL_HOLD_MS: 12 * HOUR,          // sharer's deadline to approve/reject
+  PAYMENT_HOLD_MS: 30 * MIN,            // time to pay after the sharer approves
+  UNCERTAIN_HOLD_MAX_MS: 60 * MIN,      // hard cap on holds while payment status is uncertain
+  INVITATION_DEADLINE_MS: 6 * HOUR,     // sharer must send the invite within this time
+  FINAL_WINDOW_MS: 48 * HOUR,           // dispute window after expiry
+  SHARER_RESPONSE_MS: 48 * HOUR,
+  APPEAL_WINDOW_MS: 72 * HOUR,
+  DE_MINIMIS_HOURS: 12,                 // restored interruptions totalling <= this are not refunded
+  MAX_PENDING_REQUESTS: 3,
+  PAYOUT_COOLING_OFF_MS: 72 * HOUR,
+  HOUR, MIN,
+  // Seats are "taken" by memberships in these states...
+  LIVE_MEMBERSHIP: ['pending_invitation', 'active', 'disputed'],
+  // ...and by reservations in these states.
+  LIVE_RESERVATION: ['active', 'pending_payment_hold'],
+  OPEN_DISPUTE: ['opened', 'awaiting_sharer', 'under_review', 'awaiting_evidence', 'appealed'],
+  ACCOUNTS: {                           // ledger accounts: value moves FROM debit_account TO credit_account
+    PROVIDER_CLEARING: 'provider_clearing',
+    HELD: 'held_customer_funds',
+    SHARER_PAYABLE: 'sharer_payable',
+    PLATFORM_REVENUE: 'platform_revenue',
+    REFUNDS_PAYABLE: 'refunds_payable',
+    PAYOUTS_CLEARING: 'payouts_clearing',
+  },
+};
