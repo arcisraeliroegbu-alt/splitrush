@@ -25,10 +25,6 @@
       <p class="tx-note" data-tx-note hidden></p>
     </section>
 
-    <footer class="dashboard-footer">
-      <nav aria-label="Footer"><a href="mailto:support@splitrush.com">Help</a><a href="/terms">Terms</a><a href="/privacy">Privacy</a><a href="mailto:support@splitrush.com">Contact</a></nav>
-      <p>© <%= new Date().getFullYear() %> SplitRush. All rights reserved.</p>
-    </footer>
   </main>
   <%- include('../partials/withdraw-dialog', { minWithdrawal: locals.minWithdrawal, payoutsEnabled: locals.payoutsEnabled }) %>
 </div>

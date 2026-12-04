@@ -58,7 +58,16 @@ async function getWallet(userId) {
       WHERE user_id=$1 AND status IN ('awaiting_settlement','sweeping')`,
     [userId]);
   const settlingBalance = Number(settling.amount);
+  // Which top-up flow the Fund Wallet modal uses. Paystack: a reusable dedicated account, ₦1,000–₦50,000
+  // on the amount screen, capped by what the wallet can still take.
+  const paystackFunding = require('./paystackFundingService');
+  const paystackOn = paystackFunding.enabled();
+  const fundingRoom = paystackOn ? await paystackFunding.roomFor(userId) : null;
   return {
+    fundingProvider: paystackOn ? 'paystack' : 'flutterwave',
+    fundingLimits: paystackOn
+      ? { minDeposit: paystackFunding.MIN_DEPOSIT, maxDeposit: paystackFunding.MAX_DEPOSIT, maxBalance: MAX_WALLET_BALANCE, room: fundingRoom }
+      : { minDeposit: MIN_DEPOSIT, maxDeposit: MAX_DEPOSIT, maxBalance: MAX_WALLET_BALANCE },
     id: wallet.id,
     currency: wallet.currency,
     availableBalance: Number(wallet.available_balance),            // Spending balance (pays for seats)
@@ -185,6 +194,9 @@ const walletTotal = (wallet) => Number(wallet.available_balance) + Number(wallet
   + Number(wallet.reserved_balance) + Number(wallet.funding_hold_balance);
 
 async function startWalletFunding(userId, amountKobo) {
+    if (require('./paystackFundingService').enabled()) {
+      throw new AppError(409, 'Wallet top-ups now use your dedicated account. Refresh the page and open Fund wallet again.', 'FUNDING_MOVED');
+    }
     if (!Number.isInteger(amountKobo) || amountKobo < MIN_DEPOSIT || amountKobo > MAX_DEPOSIT) {
       throw new AppError(422, 'Wallet deposits must be between ₦1,000 and ₦20,000', 'DEPOSIT_AMOUNT_INVALID');
     }
@@ -1301,6 +1313,10 @@ async function renewWithWallet(userId, membershipId) {
 }
 
 module.exports = {
+  MIN_DEPOSIT,
+  MAX_DEPOSIT,
+  MAX_WALLET_BALANCE,
+  walletTotal,
   ensureWallet,
   getWallet,
   provisionPayoutSubaccount,

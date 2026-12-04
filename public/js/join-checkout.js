@@ -540,9 +540,15 @@
     state.method = 'wallet';
     renderPayment();
     if (!fundingPanel) return;
+    const shortfall = total() - Number(state.wallet ? state.wallet.availableBalance : 0);
+    if (state.wallet && state.wallet.fundingProvider === 'paystack') {
+      // Paystack: the customer's own account opens on top, showing how much is still needed.
+      document.dispatchEvent(new CustomEvent('splitrush:fund-open', { detail: { host: dialog, amount: shortfall } }));
+      return;
+    }
     fundingPanel.hidden = false;
     document.dispatchEvent(new CustomEvent('splitrush:funding-suggest', {
-      detail: { amount: total() - Number(state.wallet ? state.wallet.availableBalance : 0) },
+      detail: { amount: shortfall },
     }));
     fundingPanel.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
   });

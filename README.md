@@ -2,6 +2,8 @@
 
 Node.js + Express + PostgreSQL + Flutterwave. Money is stored in integer kobo.
 
+claude mcp add --transport http github-pat https://api.githubcopilot.com/mcp/ --header "Authorization: Bearer <YOUR_GITHUB_PAT>"
+
 ## Run
 1. `npm install`
 2. Copy `.env.example` to `.env` and fill in the values.

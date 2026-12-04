@@ -11,6 +11,7 @@ const jobs = [
   ['autoResolveDisputes', '*/15 * * * *', require('./autoResolveDisputes')],
   ['reconcilePayments', '*/15 * * * *', require('./reconcilePayments')],
   ['reconcileWalletFunding', '*/5 * * * *', require('./reconcileWalletFunding')],
+  ['paystackAccounts', '* * * * *', require('./paystackAccounts')],
   ['reconcileRefunds', '*/5 * * * *', require('./reconcileRefunds')],
   ['escalateUnresolved', '*/15 * * * *', require('./escalateUnresolved')],
   ['sendNotificationEmails', '* * * * *', require('./sendNotificationEmails')],

@@ -1,0 +1,105 @@
+<%- include('../partials/info-page') %>
+<%
+  // Must match the backend: membershipService (cancelVoluntary, cancelUndelivered, leaveSeat,
+  // reportAccess), refundService (hours formula), disputeService (window), payoutService (release).
+  const draft = !site.isProduction;
+  const sections = [
+    { id: 'introduction', title: 'Introduction' },
+    { id: 'refund-eligibility', title: 'When refunds apply' },
+    { id: 'cancellation', title: 'Joiner cancellation' },
+    { id: 'unspent-balance', title: 'Unspent wallet balance' },
+    { id: 'sharer-failure', title: 'When a Sharer fails to provide access' },
+    { id: 'access-problems', title: 'Access problems' },
+    { id: 'dispute-window', title: 'Case window' },
+    { id: 'sharer-earnings', title: 'Sharer earnings during cases' },
+    { id: 'refund-destination', title: 'How refunds are paid' },
+    { id: 'payment-errors', title: 'Payment and funding errors' },
+    { id: 'duplicate-payments', title: 'Duplicate payments' },
+    { id: 'abuse', title: 'Abuse of refunds and cases' },
+    { id: 'legal-rights', title: 'Your legal rights' },
+    { id: 'contact', title: 'Contact' },
+  ].map(function (s, i) { return { id: s.id, title: (i + 1) + '. ' + s.title }; });
+  const h = {}; sections.forEach(function (s) { h[s.id] = s.title; });
+%>
+<%- include('../partials/legal-head', { heading: 'Refund & Cancellation Policy', intro: 'This Policy explains how SplitRush handles cancellations, access problems, incomplete access, wallet balances and refunds. Please read it before buying or listing a subscription.', sections }) %>
+
+<h2 id="introduction"><%= h.introduction %></h2>
+<p>This Policy explains how SplitRush handles cancellations, access problems, incomplete fulfilment, wallet balances and refunds. It forms part of our <a href="/terms">Terms of Service</a>.</p>
+
+<h2 id="refund-eligibility"><%= h['refund-eligibility'] %></h2>
+<ul>
+  <li><strong>Access never delivered:</strong> if an email invitation isn't sent within <%= facts.deliveryHours %> hours of your payment, you can cancel from your subscription page for a full refund.</li>
+  <li><strong>Access stopped and wasn't fixed:</strong> if the Sharer doesn't fix a reported problem within <%= facts.fixHours %> hours, you can leave the seat and get the unused time refunded.</li>
+  <li><strong>Case decided in your favour:</strong> SplitRush refunds what the decision says.</li>
+  <li><strong>Voluntary cancellation:</strong> no refund (see below).</li>
+</ul>
+
+<h2 id="cancellation"><%= h.cancellation %></h2>
+<p>Once you have paid for a seat and the period has started, cancelling voluntarily doesn't entitle you to a refund. Your access continues until the end date.</p>
+<p>Before paying, check the subscription details, access conditions, period, price and any conditions in the listing.</p>
+
+<h2 id="unspent-balance"><%= h['unspent-balance'] %></h2>
+<p>You can withdraw your Spending balance to a bank account in your name. We confirm the account name with your bank when you add it, and you can withdraw to it <%= facts.payoutCoolingHours %> hours after adding it. The minimum withdrawal is <%= facts.minWithdrawal %>, each request is reviewed before it is sent, and withdrawals are paused while you owe SplitRush money.</p>
+
+<h2 id="sharer-failure"><%= h['sharer-failure'] %></h2>
+<p>Sharers must provide access for each member's full <%= facts.periodDays %>-day period, which starts when access is delivered. Where they don't:</p>
+<ul>
+  <li>You're refunded for the hours of the <%= facts.periodDays %>-day period you couldn't use.</li>
+  <li>Short interruptions that were fixed and add up to <%= facts.deMinimisHours %> hours or less aren't refunded.</li>
+  <li>If access is never delivered within <%= facts.deliveryHours %> hours, you get a full refund.</li>
+</ul>
+<p>In a case, SplitRush reviews the agreed period, how long access was actually available, what went wrong and evidence from both sides before deciding.</p>
+
+<h2 id="access-problems"><%= h['access-problems'] %></h2>
+<p>If you can't access a subscription:</p>
+<ol>
+  <li>Check the access instructions in <a href="/home/subs">My subs</a>.</li>
+  <li>Make sure you used the correct account or email for the invitation.</li>
+  <li>Report the problem from your subscription page, with the time it started. The Sharer has <%= facts.fixHours %> hours to fix it.</li>
+  <li>If it isn't fixed in time, choose to keep waiting, leave the seat with a refund for the unused time, or open a case with SplitRush.</li>
+</ol>
+<p>Include a clear description of the problem. Never include passwords or OTPs.</p>
+
+<h2 id="dispute-window"><%= h['dispute-window'] %></h2>
+<p>You may open a case at any time during your active subscription and up to <strong><%= facts.disputeAfterHours %> hours after it ends</strong>.</p>
+<p>The deadline is calculated from the end time recorded on your subscription, not from the purchase date or from when you noticed the problem. A case opened later is recorded but can only be reopened by SplitRush in exceptional circumstances. Problems that are still unresolved when this window closes are passed to SplitRush automatically.</p>
+<p>Cases are reviewed using order records, the subscription period, access delivery information, communications and evidence. The Sharer has <%= facts.sharerReplyHours %> hours to respond, and either side can appeal a decision within <%= facts.appealHours %> hours.</p>
+
+<h2 id="sharer-earnings"><%= h['sharer-earnings'] %></h2>
+<p>Sharer earnings stay pending during each member's period:</p>
+<ul>
+  <li>Pending earnings cannot be withdrawn.</li>
+  <li>The period is <%= facts.periodDays %> days from when access is delivered.</li>
+  <li>Earnings are released <%= facts.releaseAfterHours %> hours after the period ends<% if (facts.newSharerHoldDays > 0) { %> (<%= facts.newSharerHoldDays %> days later for new Sharers)<% } %>, if access was delivered and there is no open case, pending refund, unresolved access problem or hold.</li>
+  <li>Open cases, refunds, payment reversals or security reviews can delay or reduce the release.</li>
+</ul>
+<p>This lets access and case questions be settled before earnings become available. A refund made after earnings were released is recovered from the Sharer's future earnings.</p>
+
+<h2 id="refund-destination"><%= h['refund-destination'] %></h2>
+<p>Approved refunds are added to your SplitRush wallet (Spending balance). You can use them for another subscription or withdraw them to a bank account in your name.</p>
+<p>We don't promise a specific processing time beyond what our payment providers and processes support.</p>
+
+<h2 id="payment-errors"><%= h['payment-errors'] %></h2>
+<p>If money left your bank but the payment or wallet funding doesn't show correctly:</p>
+<ul>
+  <li>Check the transaction status in your account.</li>
+  <li>Keep your bank's transaction reference or session ID.</li>
+  <li><a href="/contact?category=payment">Contact us</a>.</li>
+  <li>Don't repeat the payment while the first one is being checked.</li>
+</ul>
+<p>If a bank transfer for a seat arrives after its account number expired, you still get the seat if one is free; otherwise the amount is added to your wallet. If the amount you sent doesn't match what was expected, the transfer is held and we review it; the amount confirmed by the payment provider is then added to your wallet or returned to you. We always check our records and the payment provider's confirmation before making any adjustment.</p>
+
+<h2 id="duplicate-payments"><%= h['duplicate-payments'] %></h2>
+<p>If you think you paid twice for the same order, <a href="/contact?category=payment">contact us</a> with both transaction references. We will review the records before adjusting.</p>
+
+<h2 id="abuse"><%= h.abuse %></h2>
+<p>SplitRush may investigate refund requests involving false claims, fabricated evidence, deliberate misuse of the case process, or requests made after the agreed access was received. Action may be taken under the <a href="/terms">Terms of Service</a> and applicable law.</p>
+
+<h2 id="legal-rights"><%= h['legal-rights'] %></h2>
+<p>Nothing in this Policy removes rights you have under applicable Nigerian law, including the Federal Competition and Consumer Protection Act.</p>
+<% if (draft) { %><p class="legal-pending">Pending legal review.</p><% } %>
+
+<h2 id="contact"><%= h.contact %></h2>
+<p>Refund and cancellation questions: use the <a href="/contact?category=refund">Contact page</a><% if (site.supportEmail) { %> or email <a href="mailto:<%= site.supportEmail %>"><%= site.supportEmail %></a><% } %>. Include your order reference and a clear explanation.</p>
+<%- include('../partials/legal-end') %>
+<%- include('../partials/info-page-end') %>

@@ -14,6 +14,18 @@ router.post('/funding', idempotency, validate(z.object({
   amount: z.number().int().min(100000).max(2000000),
 })), c.startFunding);
 router.get('/funding/:id', idParam, c.fundingStatus);
+// Paystack dedicated account (PAYMENT_PROVIDER=paystack): status, setup (phone + Terms), the amount
+// screen, and "I've sent the money". Amounts are checked on the server; nothing is credited here.
+router.get('/dedicated-account', c.dedicatedAccount);
+router.post('/dedicated-account', validate(z.object({
+  phone: z.string().trim().regex(/^\+234[1-9][0-9]{9}$/, 'Enter a valid Nigerian phone number').optional(),
+  termsAccepted: z.literal(true).optional(),
+}).strict()), c.setupDedicatedAccount);
+router.post('/dedicated-account/intent', validate(z.object({
+  amount: z.number().int().min(100000).max(5000000).optional(),
+}).strict()), c.dedicatedAccountIntent);
+router.post('/dedicated-account/requery', c.dedicatedAccountRequery);
+router.post('/dedicated-account/check', c.dedicatedAccountCheck);
 router.post('/funding/:id/cancel', idParam, c.cancelFunding);
 router.post('/pay', idempotency, validate(z.object({
   subscriptionId: z.string().uuid(),

@@ -5,6 +5,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#ffffff">
   <title><%= locals.title || 'SplitRush' %></title>
+  <% if (locals.metaDescription) { %><meta name="description" content="<%= metaDescription %>"><% } %>
+  <% if (locals.canonicalPath && locals.site && site.appUrl) { %><link rel="canonical" href="<%= site.appUrl + canonicalPath %>"><% } %>
+  <% if (locals.noindex) { %><meta name="robots" content="noindex"><% } %>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700;800&display=swap" rel="stylesheet">

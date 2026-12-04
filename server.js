@@ -5,6 +5,18 @@ require('dotenv').config();
 ['DATABASE_URL', 'JWT_SECRET', 'FLW_SECRET_KEY', 'FLW_SECRET_HASH'].forEach((k) => {
   if (!process.env[k]) { console.error(`Missing required env var: ${k}`); process.exit(1); }
 });
+// PAYMENT_PROVIDER picks the flow for NEW wallet top-ups. Paystack needs its key and the bank for
+// dedicated accounts; Flutterwave stays configured either way for older payments and withdrawals.
+const provider = process.env.PAYMENT_PROVIDER || 'flutterwave';
+if (!['flutterwave', 'paystack'].includes(provider)) {
+  console.error('PAYMENT_PROVIDER must be "flutterwave" or "paystack"');
+  process.exit(1);
+}
+if (provider === 'paystack') {
+  ['PAYSTACK_SECRET_KEY', 'PAYSTACK_DVA_PREFERRED_BANK'].forEach((k) => {
+    if (!process.env[k]) { console.error(`Missing required env var for PAYMENT_PROVIDER=paystack: ${k}`); process.exit(1); }
+  });
+}
 if (!process.env.APP_URL && !process.env.APP_BASE_URL) {
   console.error('Missing required env var: APP_URL');
   process.exit(1);

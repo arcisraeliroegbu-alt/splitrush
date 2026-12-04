@@ -1,0 +1,175 @@
+<%- include('../partials/info-page') %>
+<%
+  const draft = !site.isProduction;
+  const sections = [
+    { id: 'introduction', title: 'Introduction' },
+    { id: 'about', title: 'About SplitRush' },
+    { id: 'eligibility', title: 'Eligibility and accounts' },
+    { id: 'roles', title: 'User roles' },
+    { id: 'listings', title: 'Listings' },
+    { id: 'fees', title: 'Fees' },
+    { id: 'payments', title: 'Payments' },
+    { id: 'wallets', title: 'Wallets, funding and earnings' },
+    { id: 'withdrawals', title: 'Withdrawals' },
+    { id: 'cancellations', title: 'Cancellations and refunds' },
+    { id: 'disputes', title: 'Cases (disputes)' },
+    { id: 'prohibited', title: 'Prohibited activities' },
+    { id: 'third-party', title: 'Third-party services' },
+    { id: 'termination', title: 'Account restriction and closure' },
+    { id: 'liability', title: 'Limitation of liability', show: draft },   // lawyer to draft; never published by us
+    { id: 'changes', title: 'Changes to these Terms' },
+    { id: 'governing-law', title: 'Governing law' },
+    { id: 'contact', title: 'Contact' },
+  ].filter(function (s) { return s.show !== false; }).map(function (s, i) { return { id: s.id, title: (i + 1) + '. ' + s.title }; });
+  const h = {}; sections.forEach(function (s) { h[s.id] = s.title; });
+%>
+<%- include('../partials/legal-head', { heading: 'Terms of Service', intro: 'These Terms explain the rules for using SplitRush. Please read them together with our Privacy Policy and Refund & Cancellation Policy.', sections }) %>
+
+<h2 id="introduction"><%= h.introduction %></h2>
+<p>Welcome to SplitRush. These Terms of Service ("Terms") govern your access to and use of the SplitRush website and platform.</p>
+<% if (site.legalEntity) { %><p>SplitRush is operated by <%= site.legalEntity %> ("SplitRush", "we", "us").</p><% } %>
+<p>By creating an account, accessing the marketplace or using any SplitRush service, you agree to these Terms, our <a href="/privacy">Privacy Policy</a> and our <a href="/refund-policy">Refund &amp; Cancellation Policy</a>. If you do not agree, do not use the platform.</p>
+
+<h2 id="about"><%= h.about %></h2>
+<p>SplitRush runs a marketplace that connects users who have eligible subscription seats ("Sharers") with users who want to use those seats and share the cost ("Joiners"). SplitRush also offers some seats itself through its Official Store.</p>
+<p>SplitRush provides functionality for:</p>
+<ul>
+  <li>Discovering subscription offers.</li>
+  <li>Listing eligible subscription seats.</li>
+  <li>Processing supported payments.</li>
+  <li>Managing subscription-sharing orders, access delivery and access problems.</li>
+  <li>Managing wallet transactions and withdrawals.</li>
+  <li>Order records, notifications, cases and support.</li>
+</ul>
+<p>SplitRush does not own, operate or provide the underlying third-party subscription services. A listing on SplitRush does not mean SplitRush is affiliated with, sponsored by or endorsed by the subscription provider.</p>
+
+<h2 id="eligibility"><%= h.eligibility %></h2>
+<p>To use SplitRush you must:</p>
+<ul>
+  <li>Be at least <%= site.minimumAge %> years old.</li>
+  <li>Provide accurate registration information and keep it up to date.</li>
+  <li>Keep your login credentials confidential.</li>
+  <li>Use the platform lawfully.</li>
+  <li>Not create accounts for fraudulent or abusive purposes, or hold more than one account to get around restrictions.</li>
+</ul>
+<p>You are responsible for activity on your account, subject to applicable law and SplitRush's own security obligations. Tell us immediately if you suspect unauthorised access.</p>
+<p>SplitRush may restrict accounts where there is reasonable evidence of fraud, abuse, impersonation or breach of these Terms.</p>
+
+<h2 id="roles"><%= h.roles %></h2>
+<h3>Joiners must</h3>
+<ul>
+  <li>Review listing information before paying.</li>
+  <li>Pay the displayed price.</li>
+  <li>Follow the access instructions and use the account or email they gave for invitations.</li>
+  <li>Respect the subscription provider's terms.</li>
+  <li>Not resell, transfer or redistribute access or login details.</li>
+  <li>Report problems promptly from their subscription page.</li>
+</ul>
+<h3>Sharers must</h3>
+<ul>
+  <li>Have genuine authority to offer the subscription access they list.</li>
+  <li>Only list services SplitRush has approved, and only where their plan permits the type of sharing offered.</li>
+  <li>Provide accurate listing details and make sure listed seats are genuinely available.</li>
+  <li>Deliver access on time (email invitations within <%= facts.deliveryHours %> hours of payment) and maintain it for each member's full <%= facts.periodDays %>-day period.</li>
+  <li>Fix reported access problems within <%= facts.fixHours %> hours.</li>
+  <li>Respond to cases within <%= facts.sharerReplyHours %> hours.</li>
+</ul>
+<p>Missed deliveries and unfixed problems are recorded against a Sharer's account and can lead to restrictions.</p>
+
+<h2 id="listings"><%= h.listings %></h2>
+<p>Listing information must be accurate and includes the subscription and plan, available seats, price, period, how access is delivered and any additional conditions. Every new listing is reviewed before it is published.</p>
+<p>Sharers choose their profit within SplitRush's pricing rules (currently between <%= facts.profitMin %> and <%= facts.profitMax %> of the plan's price); the seat price is the plan's price plus that profit, split across the member seats.</p>
+<p>SplitRush may remove or restrict listings that are misleading, unavailable, fraudulent, in breach of a provider's terms or otherwise prohibited. If <%= facts.groupReportThreshold %> or more members report access problems within <%= facts.groupReportHours %> hours, the listing is paused until SplitRush reviews it.</p>
+
+<h2 id="fees"><%= h.fees %></h2>
+<p>Joiners pay a <%= facts.serviceFee %> service fee on top of the seat price, for new seats and renewals. The seat price, the fee and the total are shown before you confirm payment.</p>
+<p>For Sharers, SplitRush keeps <%= facts.profitFee %> of the profit on each seat. Your earnings per seat are shown before you publish an offer. For seats sold by the SplitRush Official Store, SplitRush receives the full amount.</p>
+<p>We will give notice before changing fees; any change applies to payments made after it takes effect.</p>
+
+<h2 id="payments"><%= h.payments %></h2>
+<p>You may pay using the options available at checkout: your SplitRush wallet or a bank transfer to a one-time account number. <%= site.paymentsLine %></p>
+<p>A payment is only complete once SplitRush has verified it with the payment provider and processed the order. A payment screen, bank debit alert or screenshot alone does not confirm that payment was received by SplitRush.</p>
+<p>Payment providers process payments under their own terms. SplitRush does not collect or store payment card details.</p>
+
+<h2 id="wallets"><%= h.wallets %></h2>
+<p>Your SplitRush wallet records your platform transactions. It has two balances:</p>
+<ul>
+  <li><strong>Spending balance</strong>: money you add and any refunds. You use it to pay for seats.</li>
+  <li><strong>Earnings balance</strong>: Sharer earnings once they are released.</li>
+</ul>
+<% if (site.fundingProvider === 'paystack') { %>
+  <p><strong>Wallet funding.</strong> You can fund your Spending balance by bank transfer to a personal account number opened for you by our payment partner, Paystack. By accepting these Terms you agree to SplitRush asking Paystack to open that account using the details described in the <a href="/privacy#payment-information">Privacy Policy</a>. Your wallet is credited after the transfer is confirmed.</p>
+<% } else { %>
+  <p><strong>Wallet funding.</strong> You can fund your Spending balance by bank transfer to a one-time account number created for each top-up. Your wallet is credited after the transfer is confirmed by the payment provider.</p>
+<% } %>
+<p>Your Spending balance, together with money waiting in your wallet, may not go above <%= facts.walletCap %>. A transfer that would take it higher is held until SplitRush reviews it.</p>
+<p><strong>Unspent balance.</strong> You can withdraw your Spending balance to a bank account in your name, under the withdrawal rules below.</p>
+<p><strong>Sharer earnings.</strong></p>
+<ul>
+  <li>Earnings from a member's payment are recorded as pending.</li>
+  <li>A member's period is <%= facts.periodDays %> days and starts when access is delivered.</li>
+  <li>Pending earnings cannot be withdrawn.</li>
+  <li>Earnings are released to the Earnings balance <%= facts.releaseAfterHours %> hours after the period ends<% if (facts.newSharerHoldDays > 0) { %> (<%= facts.newSharerHoldDays %> days later for new Sharers)<% } %>, provided access was delivered and there is no open case, pending refund, unresolved access problem or hold.</li>
+  <li>Cases, refunds, payment reversals or security reviews may delay or reduce a release. A refund made after earnings were released becomes an amount the Sharer owes, recovered from later earnings.</li>
+</ul>
+<p>Wallet balances are records of amounts on the platform. They are not bank deposits and do not earn interest.</p>
+<% if (draft) { %><p class="legal-pending">Pending legal review: whether holding wallet balances needs a licence or provider arrangement, and this wording.</p><% } %>
+
+<h2 id="withdrawals"><%= h.withdrawals %></h2>
+<p>You may withdraw from your Spending or Earnings balance to a bank account in your name. SplitRush confirms the account name with your bank when you add the account, and you can withdraw to a new account <%= facts.payoutCoolingHours %> hours after adding it. The minimum withdrawal is <%= facts.minWithdrawal %>.</p>
+<p>Every withdrawal is reviewed before it is sent. Withdrawals may be delayed, held for review or declined where there are legitimate security, fraud, payment or case concerns, and are paused while you owe SplitRush money. Where a withdrawal fails or is reversed by the bank, the amount is returned to the balance it came from.</p>
+<p>You must provide accurate payout details. SplitRush is not responsible for losses caused by incorrect details you provide.</p>
+
+<h2 id="cancellations"><%= h.cancellations %></h2>
+<p>Cancellations and refunds are governed by the <a href="/refund-policy">Refund &amp; Cancellation Policy</a>. In summary:</p>
+<ul>
+  <li>Cancelling voluntarily during an active period does not give a refund; access continues until the end date.</li>
+  <li>If an email invitation isn't sent within <%= facts.deliveryHours %> hours, the Joiner can cancel for a full refund.</li>
+  <li>If a Sharer doesn't provide the agreed period, the Joiner may receive a refund for the unused time.</li>
+  <li>Refunds are credited to the Joiner's SplitRush wallet.</li>
+</ul>
+
+<h2 id="disputes"><%= h.disputes %></h2>
+<p>Report access and fulfilment problems promptly from your subscription page. A Joiner may open a case with SplitRush at any time during the subscription and up to <%= facts.disputeAfterHours %> hours after the end time recorded on the subscription.</p>
+<p>Cases are assessed using order records, access information, communications and evidence from both parties. The Sharer has <%= facts.sharerReplyHours %> hours to respond, and either party may appeal a decision within <%= facts.appealHours %> hours. A Sharer's pending earnings for the seat stay on hold while a case is open.</p>
+<p>The case process does not remove any rights you have under applicable Nigerian law, including consumer protection law.</p>
+
+<h2 id="prohibited"><%= h.prohibited %></h2>
+<p>You must not:</p>
+<ul>
+  <li>Create fraudulent or misleading listings.</li>
+  <li>List subscriptions you have no right to share.</li>
+  <li>Sell seats that are unavailable.</li>
+  <li>Manipulate transaction records or attempt unauthorised wallet credits.</li>
+  <li>Use another person's payment details or bank account without authorisation.</li>
+  <li>Get around platform pricing or payment rules, including arranging payment outside SplitRush for an order started on SplitRush.</li>
+  <li>Abuse the refund or case process.</li>
+  <li>Access another user's account without permission.</li>
+  <li>Upload malicious content or try to compromise the platform.</li>
+  <li>Use SplitRush for money laundering, fraud or any unlawful purpose.</li>
+</ul>
+
+<h2 id="third-party"><%= h['third-party'] %></h2>
+<p>Subscriptions on SplitRush are provided by third-party companies under their own terms. You are responsible for complying with those terms. Providers may change their plans, prices or sharing rules at any time, and SplitRush is not responsible for changes they make independently. Where a provider change ends access early, the Refund &amp; Cancellation Policy applies.</p>
+
+<h2 id="termination"><%= h.termination %></h2>
+<p>SplitRush may restrict or suspend an account to investigate fraud, payment irregularities, security breaches, repeated failure to fulfil orders, misuse of the marketplace or breaches of these Terms.</p>
+<p>Restrictions will not be used to improperly withhold money that is owed to a user. Balances, open cases and legal obligations will be handled appropriately on restriction or closure.</p>
+<p>You may close your account by <a href="/contact?category=account_security">contacting us</a>. Open subscriptions, cases and balances must be settled first. Some records are kept after closure, as described in the Privacy Policy.</p>
+
+<% if (draft) { %>
+  <h2 id="liability"><%= h.liability %></h2>
+  <p class="legal-pending">Pending legal review: this clause will be written by a qualified Nigerian lawyer. It is not shown in production until then.</p>
+<% } %>
+
+<h2 id="changes"><%= h.changes %></h2>
+<p>SplitRush may update these Terms to reflect changes in the platform, the business or the law. Material changes will be communicated by email or an in-app notice before they take effect<% if (site.legalLastUpdated) { %>, and the "Last updated" date will change<% } %>. Where a change affects how your personal wallet account works, we will ask you to accept the updated Terms.</p>
+
+<h2 id="governing-law"><%= h['governing-law'] %></h2>
+<p>These Terms are governed by the laws of the Federal Republic of Nigeria.</p>
+<% if (draft) { %><p class="legal-pending">Pending legal review: confirm jurisdiction and dispute-resolution wording.</p><% } %>
+
+<h2 id="contact"><%= h.contact %></h2>
+<p>Questions about these Terms: use the <a href="/contact">Contact page</a><% if (site.supportEmail) { %> or email <a href="mailto:<%= site.supportEmail %>"><%= site.supportEmail %></a><% } %>.</p>
+<%- include('../partials/legal-end') %>
+<%- include('../partials/info-page-end') %>

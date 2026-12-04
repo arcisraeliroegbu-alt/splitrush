@@ -25,6 +25,7 @@
   const fundButton = document.querySelector('[data-fund-wallet]');
   let offers = [];
   let wallet = null;
+  let depositCheckDone = false;
 
   function setText(element, value) {
     element.textContent = value;
@@ -135,6 +136,16 @@
       wallet = walletResult.value;
       renderWalletSummary();
       fundButton.disabled = false;
+      // The funding panel takes the provider and limits from this (wallet-funding.js).
+      document.dispatchEvent(new CustomEvent('splitrush:wallet-loaded', { detail: wallet }));
+      if (wallet.fundingProvider === 'paystack' && !depositCheckDone) {
+        // Money can arrive any time: look for transfers made while the user was away (once per load;
+        // the server limits how often it asks Paystack). Reload only if something new was recorded.
+        depositCheckDone = true;
+        requestJson('/api/wallet/dedicated-account/check', { method: 'POST', headers: { 'X-CSRF-Token': csrfToken() } })
+          .then((result) => { if (result && result.recorded > 0) loadDashboard(); })
+          .catch(() => {});
+      }
     } else {
       setText(walletBalance, 'Unavailable');
       walletStatus.textContent = walletResult.status === 'rejected' ? walletResult.reason.message : 'Wallet data could not be loaded.';
@@ -145,6 +156,11 @@
 
   fundButton.addEventListener('click', () => {
     walletDialogStatus.textContent = '';
+    if (wallet.fundingProvider === 'paystack') {
+      // No amount step: the customer's own account opens straight away (wallet-funding.js).
+      document.dispatchEvent(new CustomEvent('splitrush:fund-open', { detail: { host: walletDialog } }));
+      return;
+    }
     document.querySelector('[data-wallet-funding-panel]').hidden = false;
     if (wallet.virtualAccount && wallet.virtualAccount.status === 'active') {
       showWalletAccount(wallet.virtualAccount);

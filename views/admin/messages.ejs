@@ -1,0 +1,45 @@
+<%- include('_shell-open', { title, activePage, user }) %>
+<%
+  // Contact form messages (POST /api/contact). Everything a sender typed is escaped by EJS output tags.
+  const when = (d) => new Date(d).toLocaleString('en-NG', { timeZone: 'Africa/Lagos', day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' });
+  const open = messages.filter(function (m) { return m.status === 'new'; }).length;
+%>
+<section class="admin-section">
+  <h2>Messages</h2>
+  <p class="admin-muted">Messages sent through the Contact page, newest first. Reply from your own email to the sender's address, then mark the message handled. <%= open %> new.</p>
+  <div class="admin-table-wrap">
+    <table class="admin-table">
+      <thead><tr><th>From</th><th>Category</th><th>Message</th><th>Received</th><th>Status</th></tr></thead>
+      <tbody>
+      <% messages.forEach(function (m) { %>
+        <tr>
+          <td>
+            <%= m.full_name %>
+            <p class="admin-muted"><a href="mailto:<%= m.email %>"><%= m.email %></a></p>
+            <% if (m.user_id) { %><p class="admin-muted">Signed in<% if (m.account_email && m.account_email !== m.email) { %> as <%= m.account_email %><% } %></p><% } %>
+          </td>
+          <td><%= m.categoryLabel %><% if (m.reference) { %><p class="admin-muted">Ref: <%= m.reference %></p><% } %></td>
+          <td><strong><%= m.subject %></strong><p class="admin-muted admin-message-text"><%= m.message %></p></td>
+          <td><%= when(m.created_at) %></td>
+          <td>
+            <% if (m.status === 'handled') { %>
+              Handled<% if (m.handled_by_name) { %><p class="admin-muted">by <%= m.handled_by_name %>, <%= when(m.handled_at) %></p><% } %>
+            <% } else { %>New<% } %>
+            <% if (m.user_id === user.id) { %>
+              <p class="admin-muted">Your own message: another admin must handle it.</p>
+            <% } else { %>
+              <form class="admin-inline-form" data-api-form data-endpoint="/api/admin/contact-messages/<%= m.id %>/status" data-method="POST" data-reload>
+                <input type="hidden" name="status" value="<%= m.status === 'handled' ? 'new' : 'handled' %>">
+                <button class="button button--secondary" type="submit"><%= m.status === 'handled' ? 'Mark as new' : 'Mark handled' %></button>
+                <p class="admin-status" data-form-status role="status" aria-live="polite"></p>
+              </form>
+            <% } %>
+          </td>
+        </tr>
+      <% }) %>
+      <% if (!messages.length) { %><tr><td colspan="5" class="admin-empty">No messages yet.</td></tr><% } %>
+      </tbody>
+    </table>
+  </div>
+</section>
+<%- include('_shell-close') %>

@@ -31,7 +31,13 @@ async function listHeld() {
             (SELECT t.amount FROM wallet_transactions t WHERE t.reference = 'FUND-HOLD-' || a.id) AS held_amount
        FROM wallet_funding_attempts a JOIN users u ON u.id = a.user_id
       WHERE a.status = 'manual_review' ORDER BY a.created_at`);
-  return { payments, deposits };
+  // Paystack dedicated-account top-ups held for review (user_id NULL = not matched to any customer).
+  const { rows: paystackDeposits } = await db.query(
+    `SELECT d.id, d.amount, d.failure_reason, d.created_at, d.paid_at, d.reference, d.receiver_account_number, d.sender_name,
+            u.id AS user_id, u.full_name AS payer, u.email AS payer_email
+       FROM paystack_deposits d LEFT JOIN users u ON u.id = d.user_id
+      WHERE d.status = 'manual_review' ORDER BY d.created_at`);
+  return { payments, deposits, paystackDeposits };
 }
 
 // Re-asks Flutterwave about a reference. Uncertain answers stop the action (never guessed).
@@ -141,4 +147,54 @@ async function resolveDeposit(adminId, attemptId, action, note) {
   });
 }
 
-module.exports = { listHeld, resolvePayment, resolveDeposit, ACTIONS };
+// A Paystack top-up held for review. Its amount was verified with Paystack when it was held and is
+// already in held customer funds (and, when the customer is known, in their wallet's review hold).
+async function resolvePaystackDeposit(adminId, depositId, action, note) {
+  if (!ACTIONS.includes(action)) throw new AppError(422, 'Unknown action');
+  return db.withTransaction(async (c) => {
+    const { rows: [d] } = await c.query('SELECT * FROM paystack_deposits WHERE id=$1 FOR UPDATE', [depositId]);
+    if (!d) throw new AppError(404, 'Wallet deposit not found');
+    if (d.status !== 'manual_review') throw new AppError(409, 'This deposit is not waiting for review');
+    if (action === 'credit_wallet' && !d.user_id) {
+      throw new AppError(409, 'No customer is linked to this transfer, so it can only be returned to the sender.', 'NO_CUSTOMER');
+    }
+    const amount = Number(d.amount);
+    let wallet = null;
+    if (d.wallet_id) {
+      ({ rows: [wallet] } = await c.query('SELECT * FROM wallets WHERE id=$1 FOR UPDATE', [d.wallet_id]));
+      if (amount > Number(wallet.funding_hold_balance)) throw new AppError(409, 'The wallet\'s review hold no longer covers this deposit. Check it manually.');
+      await c.query('UPDATE wallets SET funding_hold_balance=funding_hold_balance-$2,updated_at=now() WHERE id=$1', [wallet.id, amount]);
+    }
+    if (action === 'credit_wallet') {
+      // Already in held customer funds, so no new ledger entry; it just becomes spendable.
+      await creditWallet(c, {
+        userId: d.user_id, amount, reference: `PSDEP-RELEASE-${d.id}`, refType: 'paystack_deposit', refId: d.id,
+        description: 'Wallet top-up credited after review', ledgerType: 'wallet_funding_reviewed', fromProvider: false,
+      });
+    } else {
+      if (wallet) {
+        await c.query(
+          `INSERT INTO wallet_transactions(wallet_id,user_id,type,amount,currency,status,reference,reference_type,reference_id,description)
+           VALUES ($1,$2,'funding',$3,'NGN','reversed',$4,'paystack_deposit',$5,'Held top-up returned to you outside SplitRush')
+           ON CONFLICT(reference) DO NOTHING`,
+          [wallet.id, d.user_id, amount, `PSDEP-RETURN-${d.id}`, d.id]);
+      }
+      await ledger.record(c, { type: 'wallet_funding_returned', refType: 'paystack_deposit', refId: d.id, from: C.ACCOUNTS.HELD, to: C.ACCOUNTS.PROVIDER_CLEARING, amount });
+    }
+    const credited = action === 'credit_wallet';
+    await c.query(
+      `UPDATE paystack_deposits SET status=$2, resolution=$3, resolved_by=$4, resolved_at=now(), resolution_note=$5, updated_at=now() WHERE id=$1`,
+      [d.id, credited ? 'credited' : 'returned', credited ? 'credited_to_wallet' : 'returned_externally', adminId, note]);
+    await audit(c, { userId: adminId, action: `wallet.paystack_deposit.review_${action}`, entityType: 'paystack_deposit', entityId: d.id,
+      details: { amount, note } });
+    if (d.user_id) {
+      await notify(c, d.user_id, 'wallet_funding_review_resolved', credited
+        ? 'We checked your wallet top-up and added it to your SplitRush wallet.'
+        : 'We checked your wallet top-up and returned the money to you outside SplitRush. Contact support if you have questions.',
+      { paystackDepositId: d.id });
+    }
+    return { id: d.id, status: credited ? 'credited' : 'returned', credited: credited ? amount : 0 };
+  });
+}
+
+module.exports = { listHeld, resolvePayment, resolveDeposit, resolvePaystackDeposit, ACTIONS };

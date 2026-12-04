@@ -22,6 +22,10 @@ module.exports = {
   DE_MINIMIS_HOURS: 12,                 // restored interruptions totalling <= this are not refunded
   MAX_PENDING_REQUESTS: 3,
   PAYOUT_COOLING_OFF_MS: 72 * HOUR,
+  // Version of the Terms/Privacy text accepted at signup. Bump it whenever that text changes in a way
+  // users must accept again. 2026-12-04 added the Paystack wallet account (consent is in the Terms):
+  // a Paystack account is only requested for users who accepted this version or later.
+  TERMS_VERSION: '2026-12-04',
   HOUR, MIN,
   // Seats are "taken" by memberships in these states...
   LIVE_MEMBERSHIP: ['pending_invitation', 'active', 'disputed'],

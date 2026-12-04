@@ -1,0 +1,9 @@
+<%#
+  Opening of every information/legal page (design/FOOTER.md §18): head, landing-style nav, <main>.
+  Close with: include('../partials/info-page-end')
+  Locals from infoPageController: title, metaDescription, canonicalPath, noindex, user, pageJs.
+%>
+<%- include('./head') %>
+<a class="sr-only info-skip" href="#main">Skip to content</a>
+<%- include('./site-nav', { navVariant: 'info' }) %>
+<main class="info" id="main">

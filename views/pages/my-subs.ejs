@@ -162,7 +162,9 @@
              const renewHref = '/home/subs/' + m.id + '?renew=1';
              const supportHref = support.whatsapp
                ? 'https://wa.me/' + support.whatsapp + '?text=' + encodeURIComponent('Hi SplitRush, I need help with my ' + m.service_name + ' subscription (ref ' + String(m.id).slice(0, 8) + ').')
-               : 'mailto:' + support.email + '?subject=' + encodeURIComponent('Help with my ' + m.service_name + ' subscription (ref ' + String(m.id).slice(0, 8) + ')'); %>
+               : support.email
+                 ? 'mailto:' + support.email + '?subject=' + encodeURIComponent('Help with my ' + m.service_name + ' subscription (ref ' + String(m.id).slice(0, 8) + ')')
+                 : '/contact?category=subscription_access'; %>
           <article class="card subs-card subs-card--joined is-<%= state %>" style="--i:<%= index++ %>" data-subs-card
                    data-tabs="all joined<%= isRenewal(m) ? ' renewal' : '' %>" data-member-card data-membership-id="<%= m.id %>"
                    data-state="<%= state %>" data-method="<%= m.sharing_method %>"
@@ -225,7 +227,7 @@
                 <% } else { %>
                   <p class="subs-access__note">This plan can't be renewed right now. <a href="/home/explore">Find a similar plan</a>.</p>
                 <% } %>
-                <a class="btn btn--outline subs-access__btn" href="<%= supportHref %>" target="_blank" rel="noopener noreferrer"><%- support.whatsapp ? ICON.whatsapp : ICON.mail %>Support</a>
+                <a class="btn btn--outline subs-access__btn" href="<%= supportHref %>"<% if (support.whatsapp) { %> target="_blank" rel="noopener noreferrer"<% } %>><%- support.whatsapp ? ICON.whatsapp : ICON.mail %>Support</a>
               </div>
             <% } else if (state === 'waiting') { %>
               <p class="subs-access__note">Paid. Your host must send the invite<% if (m.invite_email) { %> to <strong><%= m.invite_email %></strong><% } %> by <%= dayTime(m.invitation_deadline) %>. We'll notify you when it's sent.</p>
@@ -284,10 +286,6 @@
       </div>
     </section>
 
-    <footer class="dashboard-footer">
-      <nav aria-label="Footer"><a href="mailto:support@splitrush.com">Help</a><a href="/terms">Terms</a><a href="/privacy">Privacy</a><a href="mailto:support@splitrush.com">Contact</a></nav>
-      <p>© <%= new Date().getFullYear() %> SplitRush. All rights reserved.</p>
-    </footer>
   </main>
 </div>
 <%- include('../partials/scripts', { pageJs: ['dashboard-shared', 'my-subs'] }) %>

@@ -48,6 +48,9 @@ test('landing template renders listings, categories and the join hook; escapes t
     title: 'SplitRush', offers, search: '', maxDiscount: 74, user: null,
     categories: [{ id: 'c1', name: 'Streaming', slug: 'streaming', icon_path: null }], category: 'all',
     bodyClass: 'page-home', pageCss: ['home'],
+    // What the controller and app middleware add (rule numbers in the copy; footer facts and links).
+    rules: { fixHours: 24, releaseHours: 48, serviceFee: '10%' },
+    site: require('../src/config/site').siteLocals(), footerLinks: require('../src/config/footerLinks'),
   }, { root: path.join(__dirname, '..', 'views') });
   assert.match(html, /<b>2 plans<\/b> · 3 open seats/);
   assert.match(html, /data-join-id="11111111-1111-4111-8111-111111111111"/);

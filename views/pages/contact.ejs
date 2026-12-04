@@ -1,0 +1,87 @@
+<%- include('../partials/info-page') %>
+<% const form = contactForm; %>
+<section class="info-hero">
+  <div class="container">
+    <h1>We're here to help.</h1>
+    <p class="lead">Questions about a subscription, payment, wallet transaction or your account? Get in touch with the SplitRush support team.</p>
+  </div>
+</section>
+
+<section class="info-band">
+  <div class="container">
+    <div class="info-prose">
+      <div class="info-callout">
+        <h2 class="sr-only">Before you write</h2>
+        <p>Many answers are in the <a href="/help">Help Centre</a> and <a href="/faqs">FAQs</a>. For a problem with a subscription you joined, use <a href="/home/report-problem">Report a Problem</a> so it's linked to that subscription.</p>
+      </div>
+
+      <% if (site.whatsappUrl || site.supportEmail) { %>
+        <h2>Other ways to reach us</h2>
+        <ul class="contact-options">
+          <% if (site.whatsappUrl) { %><li><a href="<%= site.whatsappUrl %>" target="_blank" rel="noopener noreferrer">Chat with us on WhatsApp</a></li><% } %>
+          <% if (site.supportEmail) { %><li>Email: <a href="mailto:<%= site.supportEmail %>"><%= site.supportEmail %></a></li><% } %>
+        </ul>
+      <% } %>
+
+      <h2 id="contact-form-title">Send us a message</h2>
+      <form class="info-form" data-contact-form novalidate aria-labelledby="contact-form-title">
+        <p class="info-form__warning">Never include your password, PIN, OTP or full card details in a message.</p>
+        <div class="info-form__row">
+          <div class="info-field">
+            <label for="contact-name">Full name</label>
+            <input id="contact-name" name="fullName" type="text" autocomplete="name" minlength="2" maxlength="100" required value="<%= form.name %>" aria-describedby="contact-name-error">
+            <p class="field-error" id="contact-name-error" data-error-for="fullName" role="alert"></p>
+          </div>
+          <div class="info-field">
+            <label for="contact-email">Email address</label>
+            <input id="contact-email" name="email" type="email" autocomplete="email" maxlength="254" required value="<%= form.email %>" aria-describedby="contact-email-error">
+            <p class="field-error" id="contact-email-error" data-error-for="email" role="alert"></p>
+          </div>
+        </div>
+        <div class="info-form__row">
+          <div class="info-field">
+            <label for="contact-category">Category</label>
+            <select id="contact-category" name="category" required aria-describedby="contact-category-error">
+              <option value="">Choose a category</option>
+              <% Object.entries(form.categories).forEach(function ([value, label]) { %>
+                <option value="<%= value %>"<% if (value === form.category) { %> selected<% } %>><%= label %></option>
+              <% }) %>
+            </select>
+            <p class="field-error" id="contact-category-error" data-error-for="category" role="alert"></p>
+          </div>
+          <div class="info-field">
+            <label for="contact-reference">Order or transaction reference <span class="hint">(optional)</span></label>
+            <input id="contact-reference" name="reference" type="text" maxlength="60" pattern="[A-Za-z0-9_-]{4,60}" aria-describedby="contact-reference-hint contact-reference-error">
+            <p class="hint" id="contact-reference-hint">4–60 letters, numbers, - or _</p>
+            <p class="field-error" id="contact-reference-error" data-error-for="reference" role="alert"></p>
+          </div>
+        </div>
+        <div class="info-field">
+          <label for="contact-subject">Subject</label>
+          <input id="contact-subject" name="subject" type="text" minlength="3" maxlength="150" required aria-describedby="contact-subject-error">
+          <p class="field-error" id="contact-subject-error" data-error-for="subject" role="alert"></p>
+        </div>
+        <div class="info-field">
+          <label for="contact-message">Message</label>
+          <textarea id="contact-message" name="message" minlength="20" maxlength="3000" required aria-describedby="contact-message-hint contact-message-error"></textarea>
+          <p class="hint" id="contact-message-hint">20–3,000 characters.</p>
+          <p class="field-error" id="contact-message-error" data-error-for="message" role="alert"></p>
+        </div>
+        <%# Spam checks: people never see or fill the "website" field; the token proves the form was loaded here. %>
+        <div class="hp" aria-hidden="true">
+          <label for="contact-website">Leave this empty</label>
+          <input id="contact-website" name="website" type="text" tabindex="-1" autocomplete="off">
+        </div>
+        <input type="hidden" name="formToken" value="<%= form.token %>">
+        <button class="btn btn--primary" type="submit">Send message</button>
+        <p class="info-form__status" data-contact-status role="status" aria-live="polite"></p>
+      </form>
+
+      <% if (site.location) { %>
+        <h2>Where we are</h2>
+        <p><%= site.location %></p>
+      <% } %>
+    </div>
+  </div>
+</section>
+<%- include('../partials/info-page-end') %>

@@ -5,6 +5,9 @@
        below; the script moves it to <body>). A host dialog marked data-funding-host="replace" (Home)
        closes first; the join modal stays open underneath so its checkout is not lost.
   Options: fundingInputId (unique per page), showTitle (default true), showDedicated (default true).
+  With PAYMENT_PROVIDER=paystack (wallet.fundingProvider) there is no amount step: Add money (Home) or
+  Fund wallet (join modal) sends `splitrush:fund-open` and the transfer modal shows the customer's
+  reusable Paystack account (or the one-time setup). No expiry, no cancel; any amount, any time.
 %>
 <% const fid = fundingInputId; %>
 <section class="wallet-funding" data-wallet-funding-panel hidden aria-label="Fund your wallet">
@@ -24,7 +27,7 @@
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
       </button>
     </div>
-    <p class="wallet-funding__hint" id="<%= fid %>-hint">Deposit between &#8358;1,000 and &#8358;20,000 per transfer. Your wallet balance cannot exceed &#8358;50,000.</p>
+    <p class="wallet-funding__hint" id="<%= fid %>-hint" data-funding-hint>Deposit between &#8358;1,000 and &#8358;20,000 per transfer. Your wallet balance cannot exceed &#8358;50,000.</p>
     <div class="wallet-funding__presets" role="group" aria-label="Suggested amounts">
       <button type="button" data-funding-preset="1000" aria-pressed="false">&#8358;1,000</button>
       <button type="button" data-funding-preset="5000" aria-pressed="true">&#8358;5,000</button>
@@ -52,10 +55,35 @@
 <dialog class="funding-dialog" data-funding-transfer aria-labelledby="<%= fid %>-transfer-title">
   <div class="funding-dialog__panel">
     <div class="funding-dialog__head">
-      <h2 id="<%= fid %>-transfer-title" tabindex="-1" autofocus>Bank transfer</h2>
+      <h2 id="<%= fid %>-transfer-title" tabindex="-1" autofocus data-funding-transfer-title>Bank transfer</h2>
       <button class="funding-dialog__close" type="button" data-funding-close aria-label="Close">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
       </button>
+    </div>
+    <%# Paystack mode only: first-time setup of the reusable wallet account (phone and/or Terms), then a
+        short wait while Paystack creates it. The server decides which fields are needed. %>
+    <div class="funding-setup" data-funding-setup hidden>
+      <p class="funding-dialog__note">We’ll ask our payment partner Paystack to open a bank account number for your SplitRush wallet. You can reuse it for every top-up.</p>
+      <form class="auth__form" data-funding-setup-form novalidate>
+        <div class="auth__field" data-funding-setup-phone hidden>
+          <label for="<%= fid %>-setup-phone">Phone Number (+234) <span class="auth__required" aria-hidden="true">*</span></label>
+          <div class="auth__phone-control">
+            <span class="auth__phone-prefix" aria-hidden="true">+234</span>
+            <input class="auth__phone-input" id="<%= fid %>-setup-phone" name="phone" type="tel" inputmode="numeric" autocomplete="tel-national" placeholder="8012345678" minlength="10">
+          </div>
+        </div>
+        <div class="auth__field" data-funding-setup-terms hidden>
+          <div class="auth__consent">
+            <input id="<%= fid %>-setup-terms" name="termsAccepted" type="checkbox" value="true">
+            <label for="<%= fid %>-setup-terms">I agree to the updated <a href="/terms" target="_blank" rel="noopener noreferrer">Terms</a> and <a href="/privacy" target="_blank" rel="noopener noreferrer">Privacy Policy</a>, including sharing my name, email and phone number with Paystack to open my wallet account.</label>
+          </div>
+        </div>
+        <button class="button" type="submit" data-funding-setup-submit>Create my wallet account</button>
+      </form>
+    </div>
+    <div class="funding-preparing" data-funding-preparing hidden>
+      <span class="funding-preparing__spinner" aria-hidden="true"></span>
+      <p>Paystack is creating your wallet account. This usually takes less than a minute.</p>
     </div>
     <div data-funding-account>
       <div class="join-timer" data-funding-timer>
@@ -63,14 +91,14 @@
         <strong data-funding-countdown>--:--</strong>
       </div>
       <dl class="join-account">
-        <div><dt>Amount to transfer</dt><dd data-funding-provider-amount></dd><button class="join-copy" type="button" data-funding-copy-amount aria-label="Copy amount"><%- copyIcon %></button></div>
-        <div><dt>Wallet credit</dt><dd data-funding-credit-amount></dd></div>
+        <div data-funding-amount-row><dt data-funding-amount-label>Amount to transfer</dt><dd data-funding-provider-amount></dd><button class="join-copy" type="button" data-funding-copy-amount aria-label="Copy amount"><%- copyIcon %></button></div>
+        <div data-funding-credit-row><dt>Wallet credit</dt><dd data-funding-credit-amount></dd></div>
         <div><dt>Bank name</dt><dd data-funding-bank></dd><button class="join-copy" type="button" data-funding-copy-bank aria-label="Copy bank name"><%- copyIcon %></button></div>
         <div><dt>Account number</dt><dd data-funding-account-number></dd><button class="join-copy" type="button" data-funding-copy aria-label="Copy account number"><%- copyIcon %></button></div>
         <div data-funding-account-name-row hidden><dt>Account name</dt><dd data-funding-account-name></dd><button class="join-copy" type="button" data-funding-copy-name aria-label="Copy account name"><%- copyIcon %></button></div>
       </dl>
       <p class="wallet-funding__instructions" data-funding-instructions hidden></p>
-      <p class="funding-dialog__note">Transfer the exact amount shown before the account expires. We credit your wallet only after Flutterwave verifies the payment.<span data-funding-expires-at></span></p>
+      <p class="funding-dialog__note"><span data-funding-note>Transfer the exact amount shown before the account expires. We credit your wallet only after Flutterwave verifies the payment.</span><span data-funding-expires-at></span></p>
       <div class="funding-dialog__actions" data-funding-actions>
         <button class="button" type="button" data-funding-sent>I've sent the money</button>
         <button class="button button--secondary" type="button" data-funding-cancel>Cancel deposit</button>

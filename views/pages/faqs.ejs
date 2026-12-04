@@ -1,0 +1,111 @@
+<%- include('../partials/info-page') %>
+<%
+  const paystack = site.fundingProvider === 'paystack';
+  // One accordion item. Answers are trusted template HTML written below (no user input).
+  function q(id, question, answerHtml) {
+    return '<details id="' + id + '"><summary>' + question + ' <span class="faq__icon" aria-hidden="true"></span></summary><div>' + answerHtml + '</div></details>';
+  }
+%>
+<section class="info-hero">
+  <div class="container">
+    <h1>Frequently asked questions</h1>
+    <p class="lead">Answers about joining and sharing subscriptions, your wallet, earnings, withdrawals, refunds and cases.</p>
+  </div>
+</section>
+
+<section class="info-band info-faq">
+  <div class="container">
+    <div class="info-prose">
+      <nav class="legal-toc" aria-label="FAQ categories">
+        <h2>Jump to</h2>
+        <ol>
+          <li><a href="#general">General</a></li>
+          <li><a href="#joining">Joining subscriptions</a></li>
+          <li><a href="#sharing">Sharing subscriptions</a></li>
+          <li><a href="#wallet-and-payments">Wallet and payments</a></li>
+          <li><a href="#disputes-and-refunds">Cases and refunds</a></li>
+          <li><a href="#account-and-security">Account and security</a></li>
+        </ol>
+      </nav>
+    </div>
+
+    <div class="info-prose">
+      <div class="info-faq__group" id="general">
+        <h2>General</h2>
+        <div class="faq">
+          <%- q('what-is-splitrush', 'What is SplitRush?', '<p>SplitRush is a subscription-sharing marketplace. It connects people who have spare seats on eligible subscriptions with people who want to share the cost.</p>') %>
+          <%- q('how-it-works-faq', 'How does it work?', '<p>Joiners pick an offer, review its conditions, pay, then follow the access instructions. Sharers list their spare seats, deliver access and manage members and earnings from their account. See <a href="/how-it-works">How it works</a>.</p>') %>
+          <%- q('provider', 'Is SplitRush a subscription provider?', '<p>No. SplitRush is a marketplace. The subscriptions themselves are provided by their own companies, and SplitRush is not affiliated with or endorsed by them. Some seats are offered by SplitRush itself through its Official Store, marked with the SplitRush badge.</p>') %>
+          <%- q('both-roles', 'Can I be both a Joiner and a Sharer?', '<p>Yes. One account can join offers and list seats, as long as you follow the platform rules. Your wallet keeps money you can spend (Spending balance) separate from money you have earned (Earnings balance).</p>') %>
+          <%- q('fees', 'Does SplitRush charge a fee?', '<p>Yes. Joiners pay a ' + facts.serviceFee + ' service fee on top of the seat price. You see the seat price, the fee and the total before you pay. Sharers: SplitRush keeps ' + facts.profitFee + ' of your profit, and you see your earnings per seat when you set up an offer.</p>') %>
+        </div>
+      </div>
+
+      <div class="info-faq__group" id="joining">
+        <h2>Joining subscriptions</h2>
+        <div class="faq">
+          <%- q('join-offer', 'How do I join a subscription?', '<p>Browse the available offers, choose one, review the details and complete checkout. Some offers ask the Sharer to approve you first; you then pay within the time shown. After payment, follow the access instructions in My subs.</p>') %>
+          <%- q('pay', 'How can I pay?', '<p>From your SplitRush wallet, or by bank transfer to a one-time account number created for that payment. Always check the options and the total on the checkout screen.</p>') %>
+          <% if (paystack) { %>
+            <%- q('fund-wallet', 'How do I fund my wallet?', '<p>Your wallet has its own bank account number, opened for you by our payment partner Paystack. Transfer any amount to it from any Nigerian bank app, at any time, and your wallet is updated once the transfer is confirmed. Your Spending balance can hold up to ' + facts.walletCap + '; anything that would take it higher is held until we review it.</p>') %>
+            <%- q('funding-details', 'Why do you need my name and phone number to create a funding account?', '<p>Our payment partner needs your name, email address and phone number to open a bank account number in your name. We only ask for it after you have accepted our Terms, which explain this. See the <a href="/privacy#payment-information">Privacy Policy</a>.</p>') %>
+          <% } else { %>
+            <%- q('fund-wallet', 'How do I fund my wallet?', '<p>Choose Add money, enter an amount between ' + facts.flwMinDeposit + ' and ' + facts.flwMaxDeposit + ', and you get a one-time bank account number to transfer to. Your wallet is credited once the payment provider confirms the transfer. Your Spending balance can hold up to ' + facts.walletCap + '.</p>') %>
+            <%- q('funding-details', 'Why do you need my name and phone number for a bank transfer?', '<p>Our payment partner needs your name, email address and phone number to create the account number you transfer to. See the <a href="/privacy#payment-information">Privacy Policy</a>.</p>') %>
+          <% } %>
+          <%- q('funding-not-showing', 'I transferred money but my wallet hasn\'t updated. What should I do?', '<p>Bank transfers are usually confirmed within minutes but can take longer when banks are slow. Check your wallet transactions first. If the money left your bank but your wallet is not credited after a reasonable time, <a href="/contact?category=wallet_funding">contact us</a> with your bank\'s transaction reference or session ID. Don\'t send the money again while the first transfer is being checked. Never share your password, PIN or OTP.</p>') %>
+          <%- q('access-instructions', 'When will I get access to my subscription?', '<p>Access is delivered the way the offer says. For email invitations, the Sharer has ' + facts.deliveryHours + ' hours after your payment to send the invite to the email you chose at checkout. If it doesn\'t arrive in time, you can cancel from your subscription page for a full refund to your wallet. Login details and invite links appear in My subs once your payment is confirmed. Your ' + facts.periodDays + ' days start when access is delivered.</p>') %>
+          <%- q('unspent-balance', 'Can I get back money in my wallet that I haven\'t spent?', '<p>Yes. You can withdraw your Spending balance to a bank account in your name from your wallet. The minimum withdrawal is ' + facts.minWithdrawal + ', you can withdraw to a bank account ' + facts.payoutCoolingHours + ' hours after adding it, each request is reviewed before it is sent, and withdrawals are paused while you owe SplitRush money.</p>') %>
+          <%- q('cancelling', 'Can I cancel an active subscription?', '<p>Yes, but cancelling during an active period doesn\'t give you a refund: your access continues until the end of your current month. Read the <a href="/refund-policy">Refund &amp; Cancellation Policy</a> before you buy.</p>') %>
+          <%- q('expiry', 'What happens when my month ends?', '<p>Your access ends at the end date shown in My subs and we let you know. You then have ' + facts.disputeAfterHours + ' hours to report any access problem from that month. You can renew at the same price from My subs; the new month starts right after the current one. Renewal isn\'t available while a problem or case is still open.</p>') %>
+          <%- q('access-problem', 'What if I can\'t access the subscription?', '<p>Check your access instructions first and make sure you used the right account or email. If it still doesn\'t work, report the problem from your subscription page in <a href="/home/subs">My subs</a>, with the time it started. The Sharer then has ' + facts.fixHours + ' hours to fix it. After that you can keep waiting, leave the seat and get the unused time refunded to your wallet, or open a case with SplitRush.</p>') %>
+        </div>
+      </div>
+
+      <div class="info-faq__group" id="sharing">
+        <h2>Sharing subscriptions</h2>
+        <div class="faq">
+          <%- q('become-sharer', 'How do I become a Sharer?', '<p>Sign in, choose Share a subscription, pick an approved service and your plan, choose your profit and how members get access, and confirm you are allowed to share the plan. Every offer is reviewed before it goes live. New Sharers can have up to ' + facts.newSharerListingCap + ' open offers at a time.</p>') %>
+          <%- q('allowed-services', 'Which subscriptions can I list?', '<p>Only services SplitRush has reviewed and approved for sharing, and only if your plan lets you share the seat the way you offer it. You are responsible for following your provider\'s terms. SplitRush may remove offers that break provider rules or these policies.</p>') %>
+          <%- q('pricing', 'Can I set my own price?', '<p>You choose your profit, between ' + facts.profitMin + ' and ' + facts.profitMax + ' of the plan\'s price. The seat price is the plan\'s price plus your profit, split across the member seats, and you see it before you publish.</p>') %>
+          <%- q('earnings-release', 'When will I receive my earnings?', '<p>A member\'s payment first appears as pending earnings. It is released to your Earnings balance ' + facts.releaseAfterHours + ' hours after the member\'s ' + facts.periodDays + '-day period ends' + (facts.newSharerHoldDays > 0 ? ' (' + facts.newSharerHoldDays + ' days later for new Sharers)' : '') + ', as long as access was delivered and there is no open case, pending refund, unresolved access problem or hold.</p>') %>
+          <%- q('withdraw-pending', 'Can I withdraw pending earnings?', '<p>No. Only released earnings in your Earnings balance can be withdrawn.</p>') %>
+          <%- q('withdrawals', 'How do withdrawals work?', '<p>Add a bank account in your name; we confirm the account name with your bank when you add it. You can withdraw to it ' + facts.payoutCoolingHours + ' hours after adding it, from your Earnings or Spending balance. The minimum is ' + facts.minWithdrawal + '. Each request is reviewed before it is sent, and withdrawals are paused while you owe SplitRush money. Bank downtime or security checks can delay a withdrawal.</p>') %>
+          <%- q('sharer-failure', 'What happens if I can\'t provide access for the full period?', '<p>Members can report problems, and you then have ' + facts.fixHours + ' hours to fix them. If you can\'t, the member may leave and get the unused time refunded from your earnings for that seat, or open a case. Invites not sent within ' + facts.deliveryHours + ' hours give the member a full refund. Missed deliveries and unfixed problems are recorded against your account. If a refund is made after your earnings were released, the amount is recovered from your future earnings first.</p>') %>
+        </div>
+      </div>
+
+      <div class="info-faq__group" id="wallet-and-payments">
+        <h2>Wallet and payments</h2>
+        <div class="faq">
+          <%- q('wallet', 'What is my SplitRush wallet?', '<p>Your wallet records your platform transactions. It has two balances: your Spending balance (money you add and refunds, used to pay for seats) and your Earnings balance (released Sharer earnings). Both can be withdrawn to a bank account in your name.</p>') %>
+          <%- q('pending-vs-available', 'What\'s the difference between pending and released earnings?', '<p>Pending earnings come from members whose period hasn\'t ended or whose release conditions aren\'t met yet. Released earnings have met them, sit in your Earnings balance and can be withdrawn.</p>') %>
+          <%- q('withdrawal-status', 'Why hasn\'t my withdrawal arrived?', '<p>Check its status in your Transactions. Requests are reviewed first, then sent to your bank. Bank or network delays can slow a transfer down. If a withdrawal fails, the amount is returned to the balance it came from. <a href="/contact?category=withdrawal">Contact us</a> if it remains unresolved.</p>') %>
+        </div>
+      </div>
+
+      <div class="info-faq__group" id="disputes-and-refunds">
+        <h2>Cases and refunds</h2>
+        <div class="faq">
+          <%- q('report-problem-faq', 'What if a Sharer doesn\'t provide the promised access?', '<p>Report it from your subscription page in <a href="/home/subs">My subs</a>. If it isn\'t fixed, open a case there and describe what happened, including when it started. See <a href="/home/report-problem">Report a Problem</a>.</p>') %>
+          <%- q('dispute-window', 'When can I open a case?', '<p>At any time during your active subscription and up to <strong>' + facts.disputeAfterHours + ' hours after it ends</strong>. The deadline is based on the end time recorded on your subscription. The Sharer gets ' + facts.sharerReplyHours + ' hours to respond, and either side can appeal a decision within ' + facts.appealHours + ' hours.</p>') %>
+          <%- q('refund-eligibility', 'Are all purchases refundable?', '<p>No. Refunds depend on what happened and are decided under the <a href="/refund-policy">Refund &amp; Cancellation Policy</a>. Cancelling voluntarily during an active period doesn\'t give a refund.</p>') %>
+          <%- q('partial-refunds', 'How are partial refunds worked out?', '<p>You\'re refunded for the hours of the ' + facts.periodDays + '-day period you couldn\'t use. Short interruptions that were fixed and add up to ' + facts.deMinimisHours + ' hours or less aren\'t refunded. If access is never delivered within ' + facts.deliveryHours + ' hours, you get a full refund.</p>') %>
+          <%- q('refund-destination', 'Where do refunds go?', '<p>Approved refunds are added to your SplitRush wallet (Spending balance). You can use them for another subscription or withdraw them to a bank account in your name.</p>') %>
+        </div>
+      </div>
+
+      <div class="info-faq__group" id="account-and-security">
+        <h2>Account and security</h2>
+        <div class="faq">
+          <%- q('change-password', 'How do I change my password?', '<p>Open <a href="/?auth=login">sign in</a>, choose Forgot password and follow the link we email you. If you signed up with Google, you can also add a password this way.</p>') %>
+          <%- q('contact-details', 'How do I change my email or phone number?', '<p>There isn\'t a self-service option yet. <a href="/contact?category=account_security">Contact us</a> and we\'ll help.</p>') %>
+          <%- q('close-account', 'How do I close my account?', '<p><a href="/contact?category=account_security">Contact us</a>. Open subscriptions, cases and balances need to be settled first.</p>') %>
+          <%- q('contact-us', 'How do I contact SplitRush?', '<p>Use the <a href="/contact">Contact page</a>' + (site.supportEmail ? ' or email ' + site.supportEmail : '') + '.</p>') %>
+          <%- q('stay-safe', 'Will SplitRush ever ask for my password or OTP?', '<p>No. SplitRush staff will never ask for your password, PIN or OTP. Don\'t share them with anyone, including people claiming to be from SplitRush.</p>') %>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+<%- include('../partials/info-page-end') %>

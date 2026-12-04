@@ -12,6 +12,8 @@ const validate = require('../middleware/validate');
 const { singleUpload } = require('../middleware/uploads');
 // Admins never act on their own account, listings, cases, refunds, earnings or withdrawals.
 const notOwn = require('../middleware/noSelfReview');
+const contactService = require('../services/contactService');
+const { asyncHandler } = require('../utils/errors');
 
 router.use(authenticate, authorize('admin'));        // every admin route requires the admin role
 const id = validate(z.object({ id: z.string().uuid() }), 'params');
@@ -89,6 +91,11 @@ router.post('/funds/:id/unhold', id, notOwn('fund'), reason, access.unholdFund);
 const heldResolution = validate(z.object({ action: z.enum(['credit_wallet', 'returned_externally']), note: z.string().trim().min(10).max(1000) }));
 router.post('/held-payments/:id/resolve', id, notOwn('payment'), heldResolution, access.resolveHeldPayment);
 router.post('/held-deposits/:id/resolve', id, notOwn('deposit'), heldResolution, access.resolveHeldDeposit);
+router.post('/held-paystack-deposits/:id/resolve', id, notOwn('paystack_deposit'), heldResolution, access.resolveHeldPaystackDeposit);
+// Contact form inbox: mark a message handled (or back to new).
+router.post('/contact-messages/:id/status', id, notOwn('contact_message'),
+  validate(z.object({ status: z.enum(['new', 'handled']) }).strict()),
+  asyncHandler(async (req, res) => res.json(await contactService.setStatus(req.user.id, req.params.id, req.body.status))));
 router.post('/withdrawals/:id/review', id, notOwn('withdrawal'), validate(z.object({ action: z.enum(['approve', 'reject']), note: z.string().trim().max(1000).optional() })
   .refine((b) => b.action === 'approve' || (b.note && b.note.length >= 10), { message: 'Give a reason (at least 10 characters) when rejecting' })), access.reviewWithdrawal);
 router.post('/withdrawals/:id/resolve', id, notOwn('withdrawal'), validate(z.object({ outcome: z.enum(['successful', 'failed']), note: z.string().trim().min(10).max(1000) })), access.resolveWithdrawal);

@@ -20,7 +20,11 @@ const IS_JOINER_SQL = `(SELECT m.user_id = n.user_id FROM memberships m WHERE m.
 // Where a notification leads (same for the bell and the email). Built only from our own ids.
 function linkFor(n) {
   const data = n.data || {};
-  if (n.role === 'admin') return data.disputeId ? `/admin/cases/${data.disputeId}` : (data.withdrawalId ? '/admin/money' : '/admin/access');
+  if (n.role === 'admin') {
+    if (data.contactMessageId) return '/admin/messages';
+    if (data.paystackDepositId) return '/admin/money';
+    return data.disputeId ? `/admin/cases/${data.disputeId}` : (data.withdrawalId ? '/admin/money' : '/admin/access');
+  }
   if (data.disputeId) return `/home/cases/${data.disputeId}`;
   if (data.membershipId) return n.is_joiner ? `/home/subs/${data.membershipId}` : '/home/listings';
   if (data.withdrawalId || data.fundId || data.debtId) return '/home/earnings';

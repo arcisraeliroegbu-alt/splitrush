@@ -1,16 +1,28 @@
 // Wallet funding (dashboard wallet dialog and the join-checkout modal), in two steps:
 //   1. the amount panel ([data-wallet-funding-panel]) inside its host;
-//   2. "Create bank transfer" -> a separate modal ([data-funding-transfer]) with the dynamic account.
+//   2. a separate modal ([data-funding-transfer]) with the account to pay into.
 //      If the host dialog has data-funding-host="replace" (Home) it closes first; otherwise (join
 //      modal) the transfer modal opens on top so the checkout underneath is kept.
-// Events:  listens  splitrush:wallet-loaded   {detail: wallet}       -> shows the dedicated account
-//          listens  splitrush:funding-suggest {detail: {amount}}     -> prefills a deposit (kobo)
+// Two providers (wallet.fundingProvider, decided by the server):
+//   flutterwave  a one-time account for the exact amount, with a countdown and cancel.
+//   paystack     no amount step: the customer's own reusable account (bank, number, name) opens
+//                straight away; any amount, any time, no expiry. The first time, a setup step asks
+//                for a missing phone number / the updated Terms and waits while Paystack creates it.
+// Events:  listens  splitrush:wallet-loaded   {detail: wallet}       -> provider, limits, dedicated account
+//          listens  splitrush:funding-suggest {detail: {amount}}     -> prefills a deposit (kobo; Flutterwave)
+//          listens  splitrush:fund-open       {detail: {host, amount}} -> Paystack: opens the account for the
+//                                                                      panel inside `host` ("send at least" amount)
 //          emits    splitrush:wallet-funded                          -> after a VERIFIED deposit
-// The server checks every amount and credits the wallet only after Flutterwave verifies the transfer.
+// The server checks every amount and credits the wallet only after the provider verifies the transfer.
 (() => {
   const MIN = 1000;
-  const MAX = 20000;
+  const FLW_MAX = 20000;
+  const PAYSTACK_MAX = 50000;
   const STEP = 1000;
+  const PREPARE_POLL_MS = 4000;
+  const PREPARE_GIVE_UP_MS = 120000;
+  const DEPOSIT_POLL_MS = 8000;
+  const DEPOSIT_GIVE_UP_MS = 30 * 60 * 1000;
 
   const csrfToken = () => document.cookie
     .split('; ')
@@ -21,6 +33,7 @@
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   })}`;
+  const naira = (value) => `₦${Number(value).toLocaleString('en-NG')}`;
 
   async function requestJson(url, options = {}) {
     const response = await fetch(url, {
@@ -32,10 +45,18 @@
     const body = await response.json().catch(() => ({}));
     if (!response.ok) {
       const message = typeof body.message === 'string' ? body.message : body.message?.error;
-      throw new Error(message || body.error || `Request failed (${response.status})`);
+      const error = new Error(message || body.error || `Request failed (${response.status})`);
+      error.code = body.code;
+      error.details = body.details;
+      throw error;
     }
     return body;
   }
+  const postJson = (url, payload) => requestJson(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrfToken() },
+    body: JSON.stringify(payload || {}),
+  });
 
   // Text buttons ("Copy") show "Copied"; icon buttons (.join-copy) turn green for a moment.
   async function copyText(button, text) {
@@ -56,11 +77,18 @@
 
   const openModal = (dialog) => { if (!dialog.open) { if (typeof dialog.showModal === 'function') dialog.showModal(); else dialog.setAttribute('open', ''); } };
   const closeModal = (dialog) => { if (dialog.open) { if (typeof dialog.close === 'function') dialog.close(); else dialog.removeAttribute('open'); } };
+  const normalizePhone = (value) => {
+    let digits = String(value || '').replace(/\D/g, '');
+    if (digits.startsWith('234')) digits = digits.slice(3);
+    if (digits.startsWith('0')) digits = digits.slice(1);
+    return digits.slice(0, 10);
+  };
 
   document.querySelectorAll('[data-wallet-funding-panel]').forEach((panel) => {
     const form = panel.querySelector('[data-funding-form]');
     const amount = form.querySelector('[name="amount"]');
     const submit = form.querySelector('[data-funding-submit]');
+    const hint = panel.querySelector('[data-funding-hint]');
     const status = panel.querySelector('[data-funding-status]');
     const resume = panel.querySelector('[data-funding-resume]');
     const host = panel.closest('dialog');
@@ -71,17 +99,30 @@
     if (!transfer) return;
     document.body.append(transfer);
     const t = (selector) => transfer.querySelector(selector);
+    const title = t('[data-funding-transfer-title]');
     const account = t('[data-funding-account]');
+    const setup = t('[data-funding-setup]');
+    const setupForm = t('[data-funding-setup-form]');
+    const preparing = t('[data-funding-preparing]');
     const transferStatus = t('[data-funding-transfer-status]');
     const cancelConfirm = t('[data-funding-cancel-confirm]');
     const done = t('[data-funding-done]');
     const finish = t('[data-funding-finish]');
     const actions = t('[data-funding-actions]');
-    let activeFundingId = null;
+    const defaultSubmitLabel = submit.textContent;
+    const defaultHint = hint ? hint.textContent : '';
+    const defaultResumeLabel = resume.textContent;
+    let mode = 'flutterwave';
+    let max = FLW_MAX;
+    let atLimit = false;
+    let activeFundingId = null;        // Flutterwave attempt id, or 'paystack' while waiting on the account
     let finished = false;
     let pollTimer = null;
     let countdownTimer = null;
     let expiresAt = null;
+    let accountHint = null;            // Paystack: kobo the join modal says is still needed for a seat
+    let baseline = null;               // Paystack: wallet history ids before the transfer
+    let watchStarted = 0;
 
     const setPanelStatus = (message, state) => {
       status.textContent = message;
@@ -99,15 +140,17 @@
       const value = Number(amount.value);
       amount.style.width = `${Math.max(String(amount.value || '').length, 1) + 0.2}ch`;
       panel.querySelectorAll('[data-funding-preset]').forEach((button) => {
-        button.setAttribute('aria-pressed', String(Number(button.dataset.fundingPreset) === value));
+        const preset = Number(button.dataset.fundingPreset);
+        button.setAttribute('aria-pressed', String(preset === value));
+        button.disabled = preset > max;
       });
       panel.querySelectorAll('[data-funding-step]').forEach((button) => {
         const step = Number(button.dataset.fundingStep);
-        button.disabled = step < 0 ? !(value > MIN) : !(value < MAX);
+        button.disabled = step < 0 ? !(value > MIN) : !(value < max);
       });
     };
-    const setAmount = (naira) => {
-      amount.value = String(Math.min(MAX, Math.max(MIN, Math.round(naira))));
+    const setAmount = (value) => {
+      amount.value = String(Math.min(max, Math.max(MIN, Math.round(value))));
       syncAmount();
     };
     panel.querySelectorAll('[data-funding-preset]').forEach((button) => {
@@ -125,11 +168,41 @@
     amount.addEventListener('input', syncAmount);
     syncAmount();
 
+    // Provider and limits come from the server's wallet response.
+    function applyWallet(wallet) {
+      mode = wallet.fundingProvider === 'paystack' ? 'paystack' : 'flutterwave';
+      if (mode === 'paystack') {
+        const room = Number(wallet.fundingLimits && wallet.fundingLimits.room);
+        const roomNaira = Number.isFinite(room) ? Math.floor(room / 100) : PAYSTACK_MAX;
+        atLimit = roomNaira < MIN;
+        max = Math.max(MIN, Math.min(PAYSTACK_MAX, roomNaira));
+        submit.textContent = 'Continue';
+        resume.textContent = 'View your account details';
+        if (hint) {
+          hint.textContent = atLimit
+            ? 'Your wallet is at its ₦50,000 limit. Spend some of your balance before adding more.'
+            : `Add between ₦1,000 and ${naira(max)}. Your wallet balance cannot exceed ₦50,000.`;
+        }
+      } else {
+        atLimit = false;
+        max = FLW_MAX;
+        submit.textContent = defaultSubmitLabel;
+        resume.textContent = defaultResumeLabel;
+        if (hint) hint.textContent = defaultHint;
+      }
+      amount.max = String(max);
+      submit.disabled = atLimit;
+      if (Number(amount.value) > max) setAmount(max);
+      else syncAmount();
+    }
+
     document.addEventListener('splitrush:wallet-loaded', (event) => {
+      const wallet = event.detail || {};
+      applyWallet(wallet);
       const block = panel.querySelector('[data-funding-dedicated]');
       if (!block) return;
-      const wallet = event.detail || {};
-      const dedicated = wallet.virtualAccount && wallet.virtualAccount.status === 'active' ? wallet.virtualAccount : null;
+      const dedicated = mode === 'flutterwave' && wallet.virtualAccount && wallet.virtualAccount.status === 'active'
+        ? wallet.virtualAccount : null;
       block.hidden = !dedicated;
       if (!dedicated) return;
       panel.querySelector('[data-funding-dedicated-bank]').textContent = dedicated.bank_name;
@@ -152,8 +225,25 @@
       countdownTimer = null;
     };
 
+    // Shows one of the modal's views: 'setup', 'preparing' or 'account'.
+    const showView = (view) => {
+      setup.hidden = view !== 'setup';
+      preparing.hidden = view !== 'preparing';
+      account.hidden = view !== 'account';
+      done.hidden = true;
+      finish.hidden = true;
+      title.textContent = {
+        setup: 'Set up your wallet account',
+        preparing: 'Preparing your account',
+        account: mode === 'paystack' ? 'Your wallet account' : 'Bank transfer',
+        message: 'Your wallet account',
+      }[view];
+    };
+
     const showFinished = (message, state, verified) => {
       finished = true;
+      setup.hidden = true;
+      preparing.hidden = true;
       account.hidden = true;
       done.hidden = !verified;
       finish.hidden = false;
@@ -207,73 +297,287 @@
       openModal(transfer);
     };
 
+    // Which parts of the account view belong to which provider.
+    const setAccountLayout = (paystack) => {
+      t('[data-funding-timer]').hidden = paystack;
+      t('[data-funding-credit-row]').hidden = paystack;
+      t('[data-funding-cancel]').hidden = paystack;
+      t('[data-funding-amount-row]').hidden = false;          // Paystack: showPaystackAccount decides
+      t('[data-funding-amount-label]').textContent = paystack ? 'Send at least' : 'Amount to transfer';
+      cancelConfirm.hidden = true;
+      actions.hidden = false;
+    };
+
+    // ---- Flutterwave: a one-time account for the exact amount ---------------------------------------
+    async function startFlutterwave(value) {
+      setPanelStatus('Creating a secure transfer account…');
+      const result = await requestJson('/api/wallet/funding', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-CSRF-Token': csrfToken(),
+          'Idempotency-Key': crypto.randomUUID(),
+        },
+        body: JSON.stringify({ amount: value * 100 }),
+      });
+      stopTimers();
+      activeFundingId = result.id;
+      finished = false;
+      expiresAt = new Date(result.expiresAt).getTime();
+      setAccountLayout(false);
+      t('[data-funding-provider-amount]').textContent = formatMoney(result.providerAmount);
+      t('[data-funding-credit-amount]').textContent = formatMoney(result.amount);
+      t('[data-funding-bank]').textContent = result.bankName;
+      t('[data-funding-account-name-row]').hidden = !result.accountName;
+      t('[data-funding-account-name]').textContent = result.accountName || '';
+      t('[data-funding-account-number]').textContent = result.accountNumber;
+      const instructions = t('[data-funding-instructions]');
+      instructions.hidden = !result.instructions;
+      instructions.textContent = result.instructions || '';
+      t('[data-funding-note]').textContent = 'Transfer the exact amount shown before the account expires. We credit your wallet only after Flutterwave verifies the payment.';
+      const expiry = new Date(expiresAt);
+      t('[data-funding-expires-at]').textContent = Number.isNaN(expiry.getTime()) ? ''
+        : ` Expires at ${expiry.toLocaleString('en-NG', { hour: 'numeric', minute: '2-digit', day: 'numeric', month: 'short', year: 'numeric' })}.`;
+      showView('account');
+      resume.hidden = true;
+      setPanelStatus('');
+      setStatus('Transfer the exact amount shown. “I’ve sent the money” only starts status checks — your wallet is credited when Flutterwave confirms the transfer.', 'pending');
+      updateCountdown();
+      countdownTimer = window.setInterval(updateCountdown, 1000);
+      startPolling();
+      openTransfer();
+    }
+
+    // ---- Paystack: the customer's reusable account ----------------------------------------------------
+    const fundingIds = (wallet) => new Set(((wallet && wallet.transactions) || [])
+      .filter((tx) => tx.type === 'funding').map((tx) => String(tx.id)));
+
+    // Watches the wallet history for a new top-up (credited, or held for review).
+    async function checkPaystackDeposit() {
+      if (!baseline) return;
+      if (Date.now() - watchStarted > DEPOSIT_GIVE_UP_MS) {
+        stopTimers();
+        setStatus('We haven’t seen your transfer yet. It will still be added once Paystack confirms it, and we’ll notify you. You can close this window.', 'pending');
+        return;
+      }
+      try {
+        // Asks the server to look for the transfer at Paystack (it limits how often it really asks),
+        // so a top-up shows even if Paystack's notice is late or can't reach us.
+        await postJson('/api/wallet/dedicated-account/requery', {}).catch(() => {});
+        const wallet = await requestJson('/api/wallet');
+        const fresh = ((wallet && wallet.transactions) || [])
+          .filter((tx) => tx.type === 'funding' && !baseline.has(String(tx.id)));
+        if (!fresh.length) return;
+        stopTimers();
+        document.dispatchEvent(new CustomEvent('splitrush:wallet-funded'));
+        if (fresh.some((tx) => tx.status === 'successful')) {
+          showFinished('Paystack confirmed your transfer. Your wallet balance is updated.', 'success', true);
+        } else {
+          showFinished('We received your transfer, but it needs a quick check before you can use it. Contact support if it is not resolved within one business day.', 'error', false);
+        }
+      } catch {
+        // A failed check is retried on the next tick.
+      }
+    }
+
+    // The account view: bank, number, name. "Send at least" only when the join modal says how much
+    // is missing for a seat. Any amount can be sent at any time; the cap note uses the server's room.
+    async function showPaystackAccount(result) {
+      stopTimers();
+      finished = false;
+      activeFundingId = 'paystack';
+      setAccountLayout(true);
+      t('[data-funding-amount-row]').hidden = !accountHint;
+      t('[data-funding-amount-label]').textContent = 'Send at least';
+      t('[data-funding-provider-amount]').textContent = accountHint ? formatMoney(accountHint) : '';
+      t('[data-funding-bank]').textContent = result.account.bankName;
+      t('[data-funding-account-name-row]').hidden = !result.account.accountName;
+      t('[data-funding-account-name]').textContent = result.account.accountName || '';
+      t('[data-funding-account-number]').textContent = result.account.accountNumber;
+      t('[data-funding-instructions]').hidden = true;
+      const room = Number(result.room);
+      const capNote = room >= MIN * 100
+        ? ` Your wallet can hold up to ₦50,000, so up to ${formatMoney(room)} more is added right away; anything above that is held for review.`
+        : ' Your wallet is at its ₦50,000 limit, so a transfer now is held for review. Spend some of your balance first.';
+      t('[data-funding-note]').textContent = `This account number is yours. Send any amount, any time, from any Nigerian bank app, and your wallet is updated once Paystack confirms the transfer.${capNote}`;
+      t('[data-funding-expires-at]').textContent = '';
+      showView('account');
+      resume.hidden = true;
+      setPanelStatus('');
+      setStatus('');
+      try {
+        baseline = fundingIds(await requestJson('/api/wallet'));
+      } catch {
+        baseline = null;          // without a baseline we can't tell a new top-up apart; the balance still updates
+      }
+      watchStarted = Date.now();
+      window.clearInterval(pollTimer);
+      if (baseline) pollTimer = window.setInterval(checkPaystackDeposit, DEPOSIT_POLL_MS);
+      openTransfer();
+    }
+
+    function showSetup(accountState) {
+      const phoneField = t('[data-funding-setup-phone]');
+      const termsField = t('[data-funding-setup-terms]');
+      phoneField.hidden = !accountState.needsPhone;
+      termsField.hidden = !accountState.needsTerms;
+      showView('setup');
+      setStatus(accountState.status === 'failed'
+        ? 'We couldn’t create your wallet account last time. Try again.'
+        : '', accountState.status === 'failed' ? 'error' : undefined);
+      openTransfer();
+    }
+
+    async function waitForAccount() {
+      showView('preparing');
+      setStatus('');
+      openTransfer();
+      const started = Date.now();
+      window.clearInterval(pollTimer);
+      pollTimer = window.setInterval(async () => {
+        try {
+          const state = await requestJson('/api/wallet/dedicated-account');
+          if (state.status === 'active') {
+            window.clearInterval(pollTimer);
+            await openPaystack(accountHint);
+          } else if (state.status === 'failed' || state.status === 'needs_setup') {
+            window.clearInterval(pollTimer);
+            showSetup(state);
+          } else if (Date.now() - started > PREPARE_GIVE_UP_MS) {
+            window.clearInterval(pollTimer);
+            setStatus('Paystack is still creating your account. We’ll notify you when it’s ready; you can close this window.', 'pending');
+          }
+        } catch {
+          // Retried on the next tick.
+        }
+      }, PREPARE_POLL_MS);
+    }
+
+    // Routes the user to setup, the wait, or straight to the account, from the server's state.
+    async function handleAccountState(state) {
+      if (state.status === 'active') return openPaystack(accountHint);
+      if (state.status === 'pending') return waitForAccount();
+      if (state.needsPhone || state.needsTerms || state.status === 'failed') return showSetup(state);
+      // Nothing to ask (e.g. an older account that just needs the request sent): send it now.
+      const next = await postJson('/api/wallet/dedicated-account', {});
+      return handleAccountState(next.status === 'not_started' ? { ...next, status: 'pending' } : next);
+    }
+
+    // Add money / Fund wallet in Paystack mode: straight to the account (or its setup). Errors are
+    // shown in the modal itself, since there is no amount panel on screen.
+    async function openPaystack(hintKobo) {
+      accountHint = Number(hintKobo) > 0 ? Number(hintKobo) : null;
+      try {
+        const result = await postJson('/api/wallet/dedicated-account/intent', {});
+        await showPaystackAccount(result);
+      } catch (error) {
+        try {
+          if (error.code !== 'ACCOUNT_NOT_READY') throw error;
+          await handleAccountState(error.details || {});
+        } catch (shown) {
+          showView('message');
+          setStatus(shown.message || 'Your wallet account could not be loaded. Try again.', 'error');
+          openTransfer();
+        }
+      }
+    }
+
+    // Home's Add money and the join modal's Fund wallet open the account for THEIR panel only.
+    document.addEventListener('splitrush:fund-open', (event) => {
+      const detail = event.detail || {};
+      if (detail.host !== host) return;
+      openPaystack(detail.amount);
+    });
+
+    setupForm.addEventListener('submit', async (event) => {
+      event.preventDefault();
+      const payload = {};
+      const phoneField = t('[data-funding-setup-phone]');
+      const termsField = t('[data-funding-setup-terms]');
+      if (!phoneField.hidden) {
+        const input = phoneField.querySelector('input');
+        const digits = normalizePhone(input.value);
+        if (!/^[1-9][0-9]{9}$/.test(digits)) {
+          input.setAttribute('aria-invalid', 'true');
+          setStatus('Enter a valid Nigerian phone number.', 'error');
+          input.focus();
+          return;
+        }
+        payload.phone = `+234${digits}`;
+      }
+      if (!termsField.hidden) {
+        const box = termsField.querySelector('input');
+        if (!box.checked) {
+          setStatus('Please agree to the updated Terms to create your wallet account.', 'error');
+          box.focus();
+          return;
+        }
+        payload.termsAccepted = true;
+      }
+      const button = t('[data-funding-setup-submit]');
+      button.disabled = true;
+      setStatus('Setting up…');
+      try {
+        const state = await postJson('/api/wallet/dedicated-account', payload);
+        await handleAccountState(state.status === 'not_started' ? { ...state, status: 'pending' } : state);
+      } catch (error) {
+        setStatus(error.message, 'error');
+      } finally {
+        button.disabled = false;
+      }
+    });
+    const setupPhone = t('[data-funding-setup-phone] input');
+    setupPhone.addEventListener('input', () => {
+      setupPhone.value = normalizePhone(setupPhone.value);
+      setupPhone.removeAttribute('aria-invalid');
+    });
+
     form.addEventListener('submit', async (event) => {
       event.preventDefault();
       if (!form.reportValidity()) return;
-      const naira = Number(amount.value);
-      if (!Number.isInteger(naira) || naira < MIN || naira > MAX) {
-        setPanelStatus('Enter a whole-Naira amount from ₦1,000 to ₦20,000.', 'error');
+      const value = Number(amount.value);
+      if (atLimit) {
+        setPanelStatus('Your wallet is at its ₦50,000 limit.', 'error');
+        return;
+      }
+      if (!Number.isInteger(value) || value < MIN || value > max) {
+        setPanelStatus(`Enter a whole-Naira amount from ₦1,000 to ${naira(max)}.`, 'error');
         return;
       }
       submit.disabled = true;
-      setPanelStatus('Creating a secure transfer account…');
       try {
-        const result = await requestJson('/api/wallet/funding', {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'X-CSRF-Token': csrfToken(),
-            'Idempotency-Key': crypto.randomUUID(),
-          },
-          body: JSON.stringify({ amount: naira * 100 }),
-        });
-        stopTimers();
-        activeFundingId = result.id;
-        finished = false;
-        expiresAt = new Date(result.expiresAt).getTime();
-        t('[data-funding-provider-amount]').textContent = formatMoney(result.providerAmount);
-        t('[data-funding-credit-amount]').textContent = formatMoney(result.amount);
-        t('[data-funding-bank]').textContent = result.bankName;
-        t('[data-funding-account-name-row]').hidden = !result.accountName;
-        t('[data-funding-account-name]').textContent = result.accountName || '';
-        t('[data-funding-account-number]').textContent = result.accountNumber;
-        const instructions = t('[data-funding-instructions]');
-        instructions.hidden = !result.instructions;
-        instructions.textContent = result.instructions || '';
-        const expiry = new Date(expiresAt);
-        t('[data-funding-expires-at]').textContent = Number.isNaN(expiry.getTime()) ? ''
-          : ` Expires at ${expiry.toLocaleString('en-NG', { hour: 'numeric', minute: '2-digit', day: 'numeric', month: 'short', year: 'numeric' })}.`;
-        account.hidden = false;
-        actions.hidden = false;
-        done.hidden = true;
-        finish.hidden = true;
-        cancelConfirm.hidden = true;
-        resume.hidden = true;
-        setPanelStatus('');
-        setStatus('Transfer the exact amount shown. “I’ve sent the money” only starts status checks — your wallet is credited when Flutterwave confirms the transfer.', 'pending');
-        updateCountdown();
-        countdownTimer = window.setInterval(updateCountdown, 1000);
-        startPolling();
-        openTransfer();
+        if (mode === 'paystack') await openPaystack(null);   // not normally reachable: Paystack mode skips this form
+        else await startFlutterwave(value);
       } catch (error) {
         setPanelStatus(error.message, 'error');
       } finally {
-        submit.disabled = false;
+        submit.disabled = atLimit;
       }
     });
 
-    // Closing the transfer modal (X, Escape, backdrop, Done) never cancels the deposit: polling goes
-    // on, and the amount panel offers to reopen the details while it is still waiting.
+    // Closing the transfer modal (X, Escape, backdrop, Done) never cancels anything: checks go on,
+    // and the amount panel offers to reopen the details while it is still waiting.
     transfer.addEventListener('close', () => {
-      const waiting = Boolean(activeFundingId) && !finished;
+      const waiting = Boolean(activeFundingId) && !finished && !account.hidden;
       resume.hidden = !waiting;
-      if (waiting) setPanelStatus('Your transfer account is still open. We keep checking for your payment.', 'pending');
+      if (waiting) {
+        setPanelStatus(mode === 'paystack'
+          ? 'We keep checking for your transfer. Your wallet is updated once Paystack confirms it.'
+          : 'Your transfer account is still open. We keep checking for your payment.', 'pending');
+      }
     });
     transfer.querySelectorAll('[data-funding-close]').forEach((button) => button.addEventListener('click', () => closeModal(transfer)));
     transfer.addEventListener('click', (event) => { if (event.target === transfer) closeModal(transfer); });
     resume.addEventListener('click', openTransfer);
 
-    t('[data-funding-sent]').addEventListener('click', () => {
+    t('[data-funding-sent]').addEventListener('click', async () => {
+      if (mode === 'paystack') {
+        setStatus('Waiting for Paystack to confirm your transfer. This usually takes a few minutes; you can keep this window open.', 'pending');
+        watchStarted = Date.now();
+        if (baseline && !pollTimer) pollTimer = window.setInterval(checkPaystackDeposit, DEPOSIT_POLL_MS);
+        checkPaystackDeposit();          // looks for the transfer at Paystack, then refreshes the wallet
+        return;
+      }
       setStatus('Waiting for Flutterwave to confirm your transfer. This can take a few minutes; you can keep this window open.', 'pending');
       startPolling();
     });
@@ -305,7 +609,7 @@
       actions.hidden = false;
     });
     t('[data-funding-confirm-cancel]').addEventListener('click', async () => {
-      if (!activeFundingId) return;
+      if (!activeFundingId || mode !== 'flutterwave') return;
       try {
         await requestJson(`/api/wallet/funding/${encodeURIComponent(activeFundingId)}/cancel`, {
           method: 'POST',
@@ -313,8 +617,7 @@
         });
         window.clearInterval(countdownTimer);
         cancelConfirm.hidden = true;
-        // Keep polling quietly so a late, verified transfer still shows up.
-        // (Polling continues, so a late verified transfer still reports success here.)
+        // Polling continues, so a late verified transfer still reports success here.
         showFinished('Deposit cancelled. If a transfer still arrives, it will be credited to your wallet once verified.', 'error', false);
       } catch (error) {
         setStatus(error.message, 'error');

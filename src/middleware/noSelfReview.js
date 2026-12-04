@@ -26,6 +26,8 @@ const PARTIES = {
   withdrawal: { label: 'your own withdrawal', sql: 'SELECT user_id AS a FROM wallet_withdrawals WHERE id = $1' },
   payment: { label: 'your own payment', sql: 'SELECT user_id AS a FROM payments WHERE id = $1' },
   deposit: { label: 'your own wallet deposit', sql: 'SELECT user_id AS a FROM wallet_funding_attempts WHERE id = $1' },
+  paystack_deposit: { label: 'your own wallet deposit', sql: 'SELECT user_id AS a FROM paystack_deposits WHERE id = $1' },
+  contact_message: { label: 'your own contact message', sql: 'SELECT user_id AS a FROM contact_messages WHERE id = $1' },
 };
 
 module.exports = (kind) => {

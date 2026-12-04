@@ -18,11 +18,12 @@
 </div>
 
 <%
-  const DEPOSIT_REASON = { funding_amount_mismatch: 'Amount does not match the deposit', wallet_limit_exceeded: 'Would exceed the ₦50,000 wallet limit', invalid_provider_amount: 'Flutterwave reported an unusable amount' };
+  const DEPOSIT_REASON = { funding_amount_mismatch: 'Amount does not match the deposit', wallet_limit_exceeded: 'Would exceed the ₦50,000 wallet limit', invalid_provider_amount: 'Flutterwave reported an unusable amount',
+    unmatched_account: 'Sent to an account number we can\'t match to this customer', customer_mismatch: 'Paystack\'s customer differs from the account owner', wallet_frozen: 'The customer\'s wallet is frozen' };
 %>
 <section class="admin-section">
   <h2>Transfers held for review</h2>
-  <p class="admin-muted">Money Flutterwave verified but that didn't match what we expected. Nothing reaches the customer until you decide. <strong>Credit to wallet</strong> adds the verified amount to the payer's SplitRush wallet (re-checked with Flutterwave for seat payments). <strong>Returned outside SplitRush</strong> only records that you sent the money back another way; nothing is credited.</p>
+  <p class="admin-muted">Money the payment provider (Flutterwave or Paystack) verified but that didn't match what we expected. Nothing reaches the customer until you decide. <strong>Credit to wallet</strong> adds the verified amount to the payer's SplitRush wallet (re-checked with Flutterwave for seat payments). <strong>Returned outside SplitRush</strong> only records that you sent the money back another way; nothing is credited.</p>
   <div class="admin-table-wrap">
     <table class="admin-table">
       <thead><tr><th>Payer</th><th>What</th><th>Expected</th><th>Received</th><th>Why</th><th>Resolve</th></tr></thead>
@@ -63,7 +64,25 @@
           </td>
         </tr>
       <% }) %>
-      <% if (!heldTransfers.payments.length && !heldTransfers.deposits.length) { %><tr><td colspan="6" class="admin-empty">Nothing held for review.</td></tr><% } %>
+      <% (heldTransfers.paystackDeposits || []).forEach(function (d) { %>
+        <tr>
+          <td><% if (d.user_id) { %><%= d.payer %><p class="admin-muted"><%= d.payer_email %></p><% } else { %>Unknown customer<% if (d.sender_name) { %><p class="admin-muted">Sender: <%= d.sender_name %></p><% } %><% } %></td>
+          <td>Wallet top-up (Paystack account)<p class="admin-muted"><%= when(d.paid_at || d.created_at) %> · <%= d.reference %><% if (d.receiver_account_number) { %> · to <%= d.receiver_account_number %><% } %></p></td>
+          <td>—</td>
+          <td><%= naira(d.amount) %></td>
+          <td><%= DEPOSIT_REASON[d.failure_reason] || d.failure_reason || 'Needs review' %></td>
+          <td>
+            <% if (d.user_id && d.user_id === user.id) { %><span class="admin-muted">Your own deposit: another admin must resolve it.</span><% } else { %>
+              <form class="admin-inline-form" data-api-form data-endpoint="/api/admin/held-paystack-deposits/<%= d.id %>/resolve" data-method="POST" data-reload>
+                <label>Decision<select name="action"><% if (d.user_id) { %><option value="credit_wallet">Credit to wallet</option><% } %><option value="returned_externally">Returned outside SplitRush</option></select></label>
+                <label>Note<input name="note" minlength="10" maxlength="1000" required></label>
+                <button class="button button--secondary" type="submit">Resolve</button><p class="admin-status" data-form-status role="status" aria-live="polite"></p>
+              </form>
+            <% } %>
+          </td>
+        </tr>
+      <% }) %>
+      <% if (!heldTransfers.payments.length && !heldTransfers.deposits.length && !(heldTransfers.paystackDeposits || []).length) { %><tr><td colspan="6" class="admin-empty">Nothing held for review.</td></tr><% } %>
       </tbody>
     </table>
   </div>

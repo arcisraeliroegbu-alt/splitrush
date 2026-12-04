@@ -57,3 +57,6 @@
 .admin-section h3{margin:18px 0 8px;font:700 1rem var(--fd)}
 .admin-section ul{margin:0;padding-left:18px;display:grid;gap:6px;font-size:.85rem}
 .admin-section > p.admin-muted{margin:-4px 0 14px;line-height:1.5}
+
+/* Contact message text (views/admin/messages.ejs): keep the sender's line breaks */
+.admin-message-text { max-width: 60ch; white-space: pre-wrap; overflow-wrap: anywhere; }

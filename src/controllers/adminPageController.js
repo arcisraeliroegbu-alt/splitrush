@@ -129,3 +129,9 @@ exports.members = render('members', 'members');
 exports.orders = render('orders', 'orders');
 exports.transactions = render('transactions', 'transactions');
 exports.settings = render('settings', 'settings');
+// Contact form inbox (design/FOOTER.md §12): new messages first. Text is escaped by EJS (<%= %>).
+exports.messages = asyncHandler(async (req, res) => {
+  const messages = await require('../services/contactService').list();
+  res.set('Cache-Control', 'private, no-store');
+  res.render('admin/messages', { title: 'Admin | Messages | SplitRush', activePage: 'messages', user: req.user, messages });
+});

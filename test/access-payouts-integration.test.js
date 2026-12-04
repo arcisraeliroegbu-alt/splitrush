@@ -8,6 +8,10 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 require('dotenv').config({ path: path.join(__dirname, '..', '.env') });
+// Tests never use the developer's real Paystack settings from .env (no real Paystack calls).
+process.env.PAYMENT_PROVIDER = 'flutterwave';
+delete process.env.PAYSTACK_SECRET_KEY;
+delete process.env.PAYSTACK_DVA_PREFERRED_BANK;
 const { Client } = require('pg');
 
 const ADMIN_URL = process.env.TEST_DATABASE_ADMIN_URL || process.env.DATABASE_URL;

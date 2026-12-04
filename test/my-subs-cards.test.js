@@ -8,6 +8,10 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 require('dotenv').config({ path: path.join(__dirname, '..', '.env') });
+// Tests never use the developer's real Paystack settings from .env (no real Paystack calls).
+process.env.PAYMENT_PROVIDER = 'flutterwave';
+delete process.env.PAYSTACK_SECRET_KEY;
+delete process.env.PAYSTACK_DVA_PREFERRED_BANK;
 const { Client } = require('pg');
 
 const ADMIN_URL = process.env.TEST_DATABASE_ADMIN_URL || process.env.DATABASE_URL;
@@ -97,6 +101,7 @@ test.before(async () => {
     SUBSCRIPTION_CREDENTIALS_KEY: crypto.randomBytes(32).toString('base64'), SUBSCRIPTION_CREDENTIALS_KEY_VERSION: '1',
   });
   delete process.env.SUPPORT_WHATSAPP_NUMBER;
+  delete process.env.SUPPORT_EMAIL;
   jwt = require('jsonwebtoken');
   db = require('../src/config/database');
   pool = db.pool;
@@ -160,7 +165,9 @@ test('once the end date passes the card is expired and locked, even before the e
   assert.match(card, /100% elapsed/);
   assert.ok(!/data-reveal-login|data-open-link|data-copy-link/.test(card), 'no access controls');
   assert.match(card, new RegExp(`href="/home/subs/${id}\\?renew=1"`), 'renew uses the existing renewal flow');
-  assert.match(card, /mailto:support@splitrush\.com/, 'support falls back to email without a WhatsApp number');
+  // No WhatsApp number and no SUPPORT_EMAIL: Support goes to the Contact page (no invented address).
+  assert.match(card, /href="\/contact\?category=subscription_access"/, 'support falls back to the contact page');
+  assert.doesNotMatch(card, /mailto:/);
   assert.match(attr(card, 'data-tabs'), /renewal/);
   assert.ok(!page.text.includes(PASSWORD) && !page.text.includes(USERNAME));
   const access = await api(joiner, 'GET', `/api/memberships/${id}/credentials`);

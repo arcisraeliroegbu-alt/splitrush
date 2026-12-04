@@ -7,6 +7,7 @@ const pricing = require('../services/pricingService');
 const trust = require('../services/trustService');
 const memberships = require('../services/membershipService');
 const { asyncHandler } = require('../utils/errors');
+const site = require('../config/site');
 
 // Drop-in category icons live at public/images/categories/<category-slug>.svg (or .png/.webp).
 // An icon uploaded through the admin catalogue (categories.icon_path) always takes precedence.
@@ -57,10 +58,10 @@ function joinedCardState(m) {
 }
 
 // Support contact for the cards. WhatsApp only when SUPPORT_WHATSAPP_NUMBER is set to a valid
-// international number (digits, e.g. 2348012345678); otherwise the existing support email.
+// international number (digits, e.g. 2348012345678); otherwise SUPPORT_EMAIL, otherwise the Contact page.
 function supportContact() {
-  const digits = String(process.env.SUPPORT_WHATSAPP_NUMBER || '').replace(/[\s()+-]/g, '');
-  return { whatsapp: /^\d{8,15}$/.test(digits) ? digits : null, email: 'support@splitrush.com' };
+  // From src/config/site.js: no address is shown unless SUPPORT_EMAIL is set (the Contact page is the fallback).
+  return { whatsapp: site.whatsappNumber(), email: site.supportEmail() };
 }
 
 // "My subs": everything the user has created, joined or bookmarked, plus payout totals. Read-only;

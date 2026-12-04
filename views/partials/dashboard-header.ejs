@@ -4,14 +4,15 @@
   const headerFirstName = String(user.full_name || user.email || 'there').trim().split(/\s+/)[0];
   const navItems = [
     { key: 'home', href: '/home', icon: 'dashboard-home', label: 'Home' },
-    { key: 'explore', href: '/home/explore', icon: 'dashboard-join', label: 'Explore subs' },
+    { key: 'explore', href: '/home/explore', icon: 'dashboard-explore', label: 'Explore subs' },
     { key: 'subs', href: '/home/subs', icon: 'dashboard-subs', label: 'My subs' },
   ];
 %>
 <svg class="dashboard-icons" aria-hidden="true" focusable="false">
-  <symbol id="dashboard-home" viewBox="0 0 24 24"><path d="M3 11l9-8 9 8M5 10v10h14V10"/></symbol>
-  <symbol id="dashboard-join" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/></symbol>
-  <symbol id="dashboard-subs" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8 9h8M8 13h8M8 17h5"/></symbol>
+  <%# Nav icons (Home.svg, Explore subs.svg, My subs.svg): filled shapes, coloured by currentColor. %>
+  <symbol id="dashboard-home" viewBox="0 0 228.02 251.66"><path d="M228.02,251.66h-82.77v-87.31h-62.47v87.31H0V107.76L114.01,0l114.01,107.76V251.66Zm-73.71-9.06h64.65V111.67L114.01,12.47,9.06,111.67V242.6H73.71v-87.31h80.59v87.31Z"/></symbol>
+  <symbol id="dashboard-explore" viewBox="0 0 251.66 248.8"><path d="M91.5,183C41.05,183,0,141.95,0,91.5S41.05,0,91.5,0s91.5,41.05,91.5,91.5-41.05,91.5-91.5,91.5Zm0-172.65C46.75,10.35,10.35,46.75,10.35,91.5s36.4,81.15,81.15,81.15,81.15-36.4,81.15-81.15S136.25,10.35,91.5,10.35Z"/><rect x="197.78" y="136.39" width="10.35" height="127.4" transform="translate(-82.04 202.12) rotate(-45)"/></symbol>
+  <symbol id="dashboard-subs" viewBox="0 0 251.66 189.55"><path d="M251.66,189.55H0V0H251.66V189.55ZM7.92,181.63H243.74V7.92H7.92V181.63Z"/><rect x="37.84" y="136.46" width="56.46" height="7.92"/><rect x="3.96" y="79.05" width="243.74" height="7.92"/><rect x="3.96" y="45.17" width="243.74" height="7.92"/></symbol>
   <symbol id="dashboard-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></symbol>
 </svg>
 

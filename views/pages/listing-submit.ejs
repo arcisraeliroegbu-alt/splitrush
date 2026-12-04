@@ -49,7 +49,7 @@
             </div>
             <div class="join-methods share-options" role="radiogroup" aria-label="Services" data-service-list></div>
             <p class="share-error" data-err="service" role="alert"></p>
-            <p class="share-small">Can’t find your service? <a href="mailto:support@splitrush.com?subject=Please%20add%20a%20service">Ask us to add it</a>. We only list services whose terms allow sharing.</p>
+            <p class="share-small">Can’t find your service? <a href="/contact?category=general">Ask us to add it</a>. We only list services whose terms allow sharing.</p>
           </div>
 
           <!-- Step 2: plan -->
@@ -211,10 +211,6 @@
 
     </div>
 
-    <footer class="dashboard-footer">
-      <nav aria-label="Footer"><a href="mailto:support@splitrush.com">Help</a><a href="/terms">Terms</a><a href="/privacy">Privacy</a><a href="mailto:support@splitrush.com">Contact</a></nav>
-      <p>© <%= new Date().getFullYear() %> SplitRush. All rights reserved.</p>
-    </footer>
   </main>
 </div>
 <%- include('../partials/scripts', { pageJs: ['dashboard-shared', 'share-flow'] }) %>

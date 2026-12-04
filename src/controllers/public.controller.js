@@ -58,6 +58,8 @@ exports.landing = async (req, res, next) => {
       search,
       maxDiscount,
       user: req.user || null,
+      // Rule numbers quoted in the landing copy, from the same constants the code enforces.
+      rules: { fixHours: Math.round(C.FIX_WINDOW_MS / C.HOUR), releaseHours: Math.round(C.FINAL_WINDOW_MS / C.HOUR), serviceFee: `${C.COMMISSION_BPS / 100}%` },
       bodyClass: 'page-home',
       pageCss: ['home'],
     });
@@ -93,12 +95,14 @@ exports.detail = async (req, res, next) => {
       return res.status(404).render('pages/listing-detail', {
         title: 'Listing not found | SplitRush',
         listing: null,
+        user: req.user || null,
         pageCss: ['landing'],
       });
     }
     res.render('pages/listing-detail', {
       title: `${listing.title} | SplitRush`,
       listing,
+      user: req.user || null,
       pageCss: ['landing'],
     });
   } catch (error) {

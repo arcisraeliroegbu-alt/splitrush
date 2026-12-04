@@ -1,0 +1,35 @@
+<%- include('../partials/head') %>
+<main class="auth-page">
+  <section class="auth-page__card" aria-labelledby="wallet-setup-title">
+    <a class="auth-page__logo" href="/home">Split<b>Rush</b></a>
+    <h1 class="auth-page__title" id="wallet-setup-title">Set up your wallet</h1>
+    <p class="auth-page__sub">We’ll ask our payment partner Paystack to open a bank account number for your SplitRush wallet. Money you send to it is added to your wallet.</p>
+    <form class="auth__form" data-wallet-setup-form data-next="<%= next %>" novalidate>
+      <% if (needsPhone) { %>
+        <div class="auth__field">
+          <label for="wallet-setup-phone">Phone Number (+234) <span class="auth__required" aria-hidden="true">*</span></label>
+          <div class="auth__phone-control">
+            <span class="auth__phone-prefix" aria-hidden="true">+234</span>
+            <input class="auth__phone-input" id="wallet-setup-phone" name="phone" type="tel" inputmode="numeric" autocomplete="tel-national" placeholder="8012345678" minlength="10" aria-describedby="wallet-setup-phone-hint" required>
+          </div>
+          <p class="auth__hint" id="wallet-setup-phone-hint">Enter 10 digits, or paste a number with +234, 234, or a leading 0.</p>
+        </div>
+      <% } %>
+      <% if (needsTerms) { %>
+        <div class="auth__field">
+          <div class="auth__consent">
+            <input id="wallet-setup-terms" name="termsAccepted" type="checkbox" value="true" required aria-describedby="wallet-setup-terms-hint">
+            <label for="wallet-setup-terms">I agree to the Terms and Privacy Policy, including sharing my name, email and phone number with Paystack to open my wallet account.</label>
+          </div>
+          <p class="auth__hint auth__consent-links" id="wallet-setup-terms-hint">
+            Read the <a href="/terms" target="_blank" rel="noopener noreferrer">Terms</a> and <a href="/privacy" target="_blank" rel="noopener noreferrer">Privacy Policy</a>.
+          </p>
+        </div>
+      <% } %>
+      <button class="button auth__submit" type="submit">Create my wallet account</button>
+      <p class="auth-page__message" data-wallet-setup-status role="status" aria-live="polite"></p>
+    </form>
+    <a class="auth-page__back" href="<%= next %>">Skip for now</a>
+  </section>
+</main>
+<%- include('../partials/scripts', { pageJs: locals.pageJs }) %>

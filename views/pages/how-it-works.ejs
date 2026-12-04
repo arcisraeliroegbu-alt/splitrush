@@ -1,0 +1,152 @@
+<%- include('../partials/info-page') %>
+<%
+  const signedIn = Boolean(locals.user);
+  const exploreHref = signedIn ? '/home/explore' : '/#offers';
+  const shareHref = signedIn ? '/home/share' : '/?auth=signup';
+%>
+<section class="info-hero">
+  <div class="container">
+    <h1>Share subscriptions. Split the cost. Save more.</h1>
+    <p class="lead">Why pay the full price alone? SplitRush connects people who have available subscription seats with people looking for a more affordable way to enjoy their favourite services.</p>
+    <div class="btn-row">
+      <a class="btn btn--primary" href="<%= exploreHref %>">Explore Subscriptions</a>
+      <a class="btn btn--outline" href="<%= shareHref %>">Become a Sharer</a>
+    </div>
+  </div>
+</section>
+
+<section class="info-band info-band--grey" aria-labelledby="how-title">
+  <div class="container">
+    <div class="section-head">
+      <h2 id="how-title">A simpler way to share subscriptions.</h2>
+      <p class="lead">SplitRush helps you discover available subscription seats, join existing plans and share the cost with other people.</p>
+    </div>
+    <ol class="steps info-steps">
+      <li class="step">
+        <span class="step__num" aria-hidden="true">1</span>
+        <h3>Explore available subscriptions</h3>
+        <p>Browse the marketplace to find subscriptions with open seats. Compare prices, plan details and how access is delivered before you decide.</p>
+      </li>
+      <li class="step">
+        <span class="step__num" aria-hidden="true">2</span>
+        <h3>Choose an offer</h3>
+        <p>Pick an offer that suits you and review the listing details:</p>
+        <ul>
+          <li>Subscription and plan</li>
+          <li>Seats available</li>
+          <li>Price for <%= facts.periodDays %> days</li>
+          <li>How access is delivered</li>
+          <li>Any extra conditions set by the Sharer</li>
+        </ul>
+      </li>
+      <li class="step">
+        <span class="step__num" aria-hidden="true">3</span>
+        <h3>Pay</h3>
+        <p>Pay from your SplitRush wallet or by bank transfer to a one-time account number. Your order summary shows the seat price and the <%= facts.serviceFee %> service fee before you confirm. Some offers ask the Sharer to approve you first.</p>
+      </li>
+      <li class="step">
+        <span class="step__num" aria-hidden="true">4</span>
+        <h3>Receive access</h3>
+        <p>Once your payment is confirmed, follow the access instructions in My subs. Depending on the offer, you get an email invitation from the Sharer (within <%= facts.deliveryHours %> hours), login details, or an invite link. Your <%= facts.periodDays %> days start when access is delivered.</p>
+      </li>
+      <li class="step">
+        <span class="step__num" aria-hidden="true">5</span>
+        <h3>Enjoy your subscription</h3>
+        <p>Use the subscription according to the offer's conditions and the subscription provider's own terms. If something stops working, report it from your subscription page.</p>
+      </li>
+    </ol>
+  </div>
+</section>
+
+<section class="info-band" id="joiners" aria-labelledby="joiners-title">
+  <div class="container">
+    <div class="info-prose">
+      <h2 id="joiners-title">Enjoy more without paying the full price alone.</h2>
+      <p>As a Joiner, you find available seats on subscriptions you want and pay a share of the cost instead of the full price.</p>
+      <h3>What you can do</h3>
+      <ul>
+        <li>Browse and compare subscription offers.</li>
+        <li>Pay from your wallet or by bank transfer at checkout.</li>
+        <% if (site.fundingProvider === 'paystack') { %>
+          <li>Fund your wallet by bank transfer to your own wallet account number.</li>
+        <% } else { %>
+          <li>Fund your wallet by bank transfer to a one-time account number.</li>
+        <% } %>
+        <li>Track your subscriptions in My subs, and renew at the same price when your month ends.</li>
+        <li>Get notified about your orders, your access and when your month ends.</li>
+        <li>Find your access instructions in your account.</li>
+      </ul>
+      <p class="btn-row btn-row--left"><a class="btn btn--primary" href="<%= exploreHref %>">Explore Subscriptions</a></p>
+    </div>
+  </div>
+</section>
+
+<section class="info-band info-band--grey" id="sharers" aria-labelledby="sharers-title">
+  <div class="container">
+    <div class="info-prose">
+      <h2 id="sharers-title">Have an available subscription seat? Share it.</h2>
+      <p>If you own an eligible subscription with spare seats, you can list them on SplitRush and let others share the cost.</p>
+      <h3>What you can do</h3>
+      <ul>
+        <li>Create offers for subscriptions SplitRush has reviewed and approved for sharing.</li>
+        <li>Choose your profit, between <%= facts.profitMin %> and <%= facts.profitMax %> of the plan's price. The seat price is the plan's price plus your profit, split across the member seats.</li>
+        <li>Manage your seats, approve join requests and deliver access.</li>
+        <li>Track your members and orders in My shared plans.</li>
+        <li>Follow your pending and released earnings.</li>
+        <li>Withdraw released earnings to a bank account in your name.</li>
+      </ul>
+      <p>SplitRush keeps <%= facts.profitFee %> of your profit as its fee; you see your earnings per seat before you publish. Every new offer is reviewed before it goes live.</p>
+
+      <div class="info-callout">
+        <h3>How earnings work</h3>
+        <p>Money from a member's payment is not withdrawable straight away. It stays <strong>pending</strong> during the member's <%= facts.periodDays %>-day period and is released to your Earnings balance <%= facts.releaseAfterHours %> hours after that period ends<% if (facts.newSharerHoldDays > 0) { %> (<%= facts.newSharerHoldDays %> days later for new Sharers)<% } %>, as long as access was delivered and there is no open case, pending refund, unresolved access problem or hold.</p>
+      </div>
+      <div class="info-callout">
+        <h3>Only list subscriptions you are allowed to share</h3>
+        <p>Many providers restrict sharing outside a household or family plan. You confirm you have the right to share when you create an offer, and you are responsible for following your provider's terms.</p>
+      </div>
+      <p class="btn-row btn-row--left"><a class="btn btn--primary" href="<%= shareHref %>">Start Sharing</a></p>
+    </div>
+  </div>
+</section>
+
+<section class="info-band" aria-labelledby="money-title">
+  <div class="container">
+    <div class="info-prose">
+      <h2 id="money-title">Know where your money stands.</h2>
+      <p>Your SplitRush wallet keeps money you can spend separate from money you have earned, so every platform transaction is clear.</p>
+      <table class="info-table">
+        <tbody>
+          <tr><th scope="row">Spending balance</th><td>Money you add by bank transfer, plus any refunds. You use it to pay for seats, and you can withdraw it to a bank account in your name.</td></tr>
+          <tr><th scope="row">Pending earnings</th><td>A Sharer's earnings from members whose period hasn't finished or that are waiting to be released. Not withdrawable yet.</td></tr>
+          <tr><th scope="row">Earnings balance</th><td>Earnings that have been released. You can withdraw them.</td></tr>
+          <tr><th scope="row">Withdrawals</th><td>Transfers from your Spending or Earnings balance to a bank account in your name, after a review.</td></tr>
+        </tbody>
+      </table>
+      <p>Pending earnings are never shown as withdrawable money. Release follows the rules in the <a href="/refund-policy">Refund &amp; Cancellation Policy</a>.</p>
+      <p class="btn-row btn-row--left">
+        <a class="btn btn--outline" href="/faqs#wallet-and-payments">Learn more in the FAQs</a>
+        <% if (signedIn) { %><a class="btn btn--outline" href="/home/transactions">Go to my wallet</a><% } %>
+      </p>
+    </div>
+  </div>
+</section>
+
+<section class="info-band info-band--grey" aria-labelledby="know-title">
+  <div class="container">
+    <div class="info-prose">
+      <h2 id="know-title">Know what you're joining.</h2>
+      <p>Before you pay, check:</p>
+      <ul>
+        <li>The listing details.</li>
+        <li>How access will be delivered.</li>
+        <li>The <%= facts.periodDays %>-day period, which starts when access is delivered.</li>
+        <li>The cancellation rules.</li>
+        <li>The <a href="/refund-policy">Refund &amp; Cancellation Policy</a>.</li>
+      </ul>
+      <p>If something goes wrong, report it from your subscription page. You can open a case with SplitRush at any time during your subscription and up to <%= facts.disputeAfterHours %> hours after it ends.</p>
+      <p class="btn-row btn-row--left"><a class="btn btn--outline" href="/refund-policy">Read our policies</a></p>
+    </div>
+  </div>
+</section>
+<%- include('../partials/info-page-end') %>

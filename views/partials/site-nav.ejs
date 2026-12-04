@@ -3,17 +3,28 @@
   <div class="container nav__inner">
     <%- include('./site-logo') %>
 
-    <nav class="nav__links" aria-label="Main">
-      <a href="#offers">Marketplace</a>
-      <a href="#how">How it works</a>
-      <a href="#faq">Support</a>
-    </nav>
+    <% if (locals.navVariant === 'info') { %>
+      <%# Info pages (how-it-works, legal…): absolute links, no plan search (that lives on the landing). %>
+      <nav class="nav__links" aria-label="Main">
+        <a href="/#offers">Marketplace</a>
+        <a href="/how-it-works">How it works</a>
+        <a href="/help">Support</a>
+      </nav>
+    <% } else { %>
+      <nav class="nav__links" aria-label="Main">
+        <a href="#offers">Marketplace</a>
+        <a href="#how">How it works</a>
+        <a href="#faq">Support</a>
+      </nav>
+    <% } %>
 
     <div class="nav__actions">
-      <button class="icon-btn" id="search-toggle" type="button" aria-label="Search plans" aria-expanded="false" aria-controls="search-panel">
-        <svg class="icon-search" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
-        <svg class="icon-close" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
-      </button>
+      <% if (locals.navVariant !== 'info') { %>
+        <button class="icon-btn" id="search-toggle" type="button" aria-label="Search plans" aria-expanded="false" aria-controls="search-panel">
+          <svg class="icon-search" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+          <svg class="icon-close" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+        </button>
+      <% } %>
       <% if (locals.user) { %>
         <a href="/home" class="btn btn--primary btn--nav">Dashboard</a>
       <% } else { %>
@@ -23,6 +34,7 @@
     </div>
   </div>
 
+  <% if (locals.navVariant !== 'info') { %>
   <div class="search-panel" id="search-panel" hidden>
     <div class="container">
       <form class="search" role="search" id="search-form" action="/" method="get">
@@ -32,4 +44,5 @@
       </form>
     </div>
   </div>
+  <% } %>
 </header>

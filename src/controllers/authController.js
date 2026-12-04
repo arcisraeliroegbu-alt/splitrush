@@ -9,6 +9,8 @@ const { AppError, asyncHandler } = require('../utils/errors');
 const { notify } = require('../services/notificationService');
 const { isSafeReturnPath } = require('../utils/returnPath');
 const emailService = require('../services/emailService');
+const paystackFunding = require('../services/paystackFundingService');
+const C = require('../config/constants');
 
 const sha256 = (value) => crypto.createHash('sha256').update(value).digest('hex');
 const sessionLifetime = 8 * 60 * 60 * 1000;
@@ -110,10 +112,10 @@ exports.register = asyncHandler(async (req, res) => {
     user = await db.withTransaction(async (client) => {
       const { rows: [created] } = await client.query(
         `INSERT INTO users(email, username, first_name, last_name, full_name, phone, password_hash, role,
-                           email_verification_hash, email_verification_expires_at)
-         VALUES (lower($1), lower($2), $3, $4, $5, $6, $7, 'user', $8, now() + interval '24 hours')
+                           email_verification_hash, email_verification_expires_at, terms_version, terms_accepted_at)
+         VALUES (lower($1), lower($2), $3, $4, $5, $6, $7, 'user', $8, now() + interval '24 hours', $9, now())
          RETURNING id, email, role, token_version`,
-        [email, username, firstName, lastName, fullName, phone, hash, sha256(verifyToken)],
+        [email, username, firstName, lastName, fullName, phone, hash, sha256(verifyToken), C.TERMS_VERSION],
       );
       await client.query('INSERT INTO owner_profiles(user_id) VALUES ($1)', [created.id]);
       await client.query(
@@ -121,6 +123,8 @@ exports.register = asyncHandler(async (req, res) => {
         [created.id],
       );
       await notify(client, created.id, 'verify_email', 'Verify your email address.');
+      // Paystack wallet account, requested in the background (consent is part of the Terms just accepted).
+      created.paystackAccountId = await paystackFunding.queueAccount(client, created.id);
       return created;
     });
   } catch (error) {
@@ -136,6 +140,7 @@ exports.register = asyncHandler(async (req, res) => {
     throw error;
   }
 
+  paystackFunding.kick(user.paystackAccountId);     // never delays or fails the signup
   const emailVerificationSent = await sendVerificationEmail(user.email, verifyToken, firstName);
   setSessionCookie(res, user);
   res.status(201).json({
@@ -361,8 +366,12 @@ exports.googleCallback = (req, res, next) => {
     }
     return finish(() => {
       setSessionCookie(res, user);
-      if (!joinListing) return res.redirect(nextPath || '/home');
-      return joinDestination(joinListing).then((destination) => res.redirect(destination));
+      // A brand-new Google account has no phone number, which Paystack needs for the wallet account:
+      // ask for it (and the Terms) once, then continue to where they were going.
+      const setup = (destination) => (user.isNewGoogleAccount && paystackFunding.enabled()
+        ? `/home/wallet-setup?next=${encodeURIComponent(destination)}` : destination);
+      if (!joinListing) return res.redirect(setup(nextPath || '/home'));
+      return joinDestination(joinListing).then((destination) => res.redirect(setup(destination)));
     });
   })(req, res, next);
 };

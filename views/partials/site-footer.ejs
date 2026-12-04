@@ -1,45 +1,39 @@
-<%# Landing footer (DESIGN.md §5.13). Category links use the categories table. %>
-<footer class="footer">
-  <div class="container">
-    <div class="footer__grid">
-      <div class="footer__brand">
-        <%- include('./site-logo') %>
-        <p>Split premium subscriptions with verified hosts. Pay in naira.</p>
+<%#
+  Site footer (design/FOOTER.md §4–7, DESIGN.md §5.13): brand block + link groups + bottom bar, on the
+  landing, listing and information pages. Signed-in pages (dashboard header) have no footer (owner decision).
+  Links come from src/config/footerLinks.js and business facts from src/config/site.js (res.locals).
+  Anything not confirmed there (legal entity, location…) is simply not rendered. No database access.
+%>
+<%
+  const siteInfo = locals.site || {};
+  const linkConfig = locals.footerLinks;
+  const footerYear = new Date().getFullYear();
+%>
+  <footer class="footer" role="contentinfo">
+    <div class="container">
+      <div class="footer__grid">
+        <div class="footer__brand">
+          <%- include('./site-logo') %>
+          <p class="footer__tagline"><%= siteInfo.tagline %></p>
+          <p><%= siteInfo.subline %></p>
+        </div>
+        <% linkConfig.footerGroups(Boolean(locals.user)).forEach(function (group) { %>
+          <nav class="footer__group" aria-labelledby="footer-<%= group.id %>">
+            <h2 class="footer__heading" id="footer-<%= group.id %>"><%= group.heading %></h2>
+            <ul>
+              <% group.links.forEach(function (link) { %>
+                <li><a href="<%= link.href %>"><%= link.label %></a></li>
+              <% }) %>
+            </ul>
+          </nav>
+        <% }) %>
       </div>
-      <div>
-        <h4>Explore</h4>
-        <ul>
-          <li><a href="#offers" data-jump-cat="all">All plans</a></li>
-          <% (locals.categories || []).slice(0, 3).forEach(function (category) { %>
-            <li><a href="/?category=<%= encodeURIComponent(category.slug) %>#offers" data-jump-cat="<%= category.slug %>"><%= category.name %></a></li>
-          <% }) %>
-        </ul>
-      </div>
-      <div>
-        <h4>Hosts</h4>
-        <ul>
-          <% if (locals.user) { %>
-            <li><a href="/home/share">List a plan</a></li>
-            <li><a href="/home/listings">Your listings</a></li>
-          <% } else { %>
-            <li><a href="/?auth=signup" data-auth="signup">List a plan</a></li>
-          <% } %>
-          <li><a href="#how" data-goto-path="host">How hosting works</a></li>
-        </ul>
-      </div>
-      <div>
-        <h4>Company</h4>
-        <ul>
-          <li><a href="#how">How it works</a></li>
-          <li><a href="#faq">FAQ</a></li>
-          <li><a href="mailto:support@splitrush.com">Contact</a></li>
-          <li><a href="/terms">Terms</a> · <a href="/privacy">Privacy</a></li>
-        </ul>
+      <div class="footer__bottom">
+        <p>© <%= footerYear %> SplitRush. All rights reserved.</p>
+        <% if (siteInfo.legalEntity) { %><p>SplitRush is operated by <%= siteInfo.legalEntity %>.</p><% } %>
+        <% if (siteInfo.paymentsLine) { %><p><%= siteInfo.paymentsLine %></p><% } %>
+        <% if (siteInfo.location) { %><p><%= siteInfo.location %></p><% } %>
+        <p>Not affiliated with the services listed. Trademarks belong to their owners.</p>
       </div>
     </div>
-    <div class="footer__bottom">
-      <p>© <%= new Date().getFullYear() %> SplitRush</p>
-      <p>Not affiliated with the services listed. Trademarks belong to their owners.</p>
-    </div>
-  </div>
-</footer>
+  </footer>

@@ -1,0 +1,24 @@
+<%#
+  Top of a legal page (design/FOOTER.md §18): title, "Last updated" (only once site.legalLastUpdated
+  is set), the non-production draft notice, intro and a numbered table of contents.
+  Locals: heading, intro, sections [{ id, title }] (already filtered), site.
+%>
+<section class="info-hero">
+  <div class="container">
+    <h1><%= heading %></h1>
+    <% if (site.legalLastUpdated) { %><p class="legal-meta">Last updated: <%= site.legalLastUpdated %></p><% } %>
+  </div>
+</section>
+<section class="info-band">
+  <div class="container">
+    <% if (!site.isProduction) { %>
+      <p class="legal-draft" role="note"><strong>Draft — pending legal review.</strong> This notice only shows outside production.</p>
+    <% } %>
+    <div class="info-prose">
+      <p><%= intro %></p>
+      <nav class="legal-toc" aria-label="Contents">
+        <h2>Contents</h2>
+        <ol>
+          <% sections.forEach(function (section) { %><li><a href="#<%= section.id %>"><%= section.title %></a></li><% }) %>
+        </ol>
+      </nav>

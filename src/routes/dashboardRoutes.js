@@ -8,6 +8,8 @@ const C = require('../config/constants');
 const { asyncHandler, AppError } = require('../utils/errors');
 const listingPages = require('../controllers/memberListingPageController');
 const { getSetting } = require('../config/settings');
+const { isSafeReturnPath } = require('../utils/returnPath');
+const paystackFunding = require('../services/paystackFundingService');
 
 const ACCESS_CSS = ['dashboard', 'share', 'access'];
 // Withdrawal settings shown in the withdraw dialog (the server enforces them).
@@ -49,6 +51,48 @@ router.get('/', authenticate, asyncHandler(async (req, res) => {
     pageCss: ['dashboard'],
     shareableServices: shareableServices.map((service) => service.name),
     sharerTasks: tasks,
+  });
+}));
+
+// After a new Google sign-up (Paystack on): the phone number (and Terms) the Paystack wallet account
+// needs, asked once, then on to where the user was going. Skippable; Fund Wallet asks again later.
+const JOIN_RETURN = /^\/subscriptions\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\?join=1$/i;
+router.get('/wallet-setup', authenticate, asyncHandler(async (req, res) => {
+  const requested = String(req.query.next || '');
+  const next = isSafeReturnPath(requested) || JOIN_RETURN.test(requested) ? requested : '/home';
+  const status = await paystackFunding.accountStatus(req.user.id);
+  if (!status.enabled || ['pending', 'active'].includes(status.status)) return res.redirect(next);
+  res.set('Cache-Control', 'private, no-store');
+  return res.render('pages/wallet-setup', {
+    title: 'SplitRush | Set up your wallet', user: req.user, next, needsPhone: status.needsPhone, needsTerms: status.needsTerms, pageJs: ['wallet-setup'],
+  });
+}));
+
+// Report a Problem (design/FOOTER.md §17, owner decision: no new report system). Access problems use
+// the existing per-subscription report/case flow, so this page lists the signed-in user's OWN joined
+// subscriptions that can still be reported (live, or ended within the case window); payment,
+// withdrawal and account issues go to the contact form. noindex.
+router.get('/report-problem', authenticate, asyncHandler(async (req, res) => {
+  const { rows: subs } = await db.query(
+    `SELECT m.id, m.status, m.end_date, sv.name AS service_name, COALESCE(pl.name, s.title) AS plan_name
+       FROM memberships m
+       JOIN subscriptions s ON s.id = m.subscription_id
+       JOIN services sv ON sv.id = s.service_id
+       LEFT JOIN subscription_plans pl ON pl.id = s.plan_id
+      WHERE m.user_id = $1
+        AND (m.status = ANY($2) OR (m.status = 'expired' AND m.end_date + make_interval(secs => $3) > now()))
+      ORDER BY m.created_at DESC
+      LIMIT 50`,
+    [req.user.id, C.LIVE_MEMBERSHIP, C.FINAL_WINDOW_MS / 1000]);
+  res.set('Cache-Control', 'private, no-store');
+  res.render('pages/report-problem', {
+    title: 'SplitRush | Report a problem',
+    user: req.user,
+    pageCss: ['dashboard', 'info'],
+    noindex: true,
+    subs,
+    fixHours: Math.round(C.FIX_WINDOW_MS / C.HOUR),
+    windowHours: Math.round(C.FINAL_WINDOW_MS / C.HOUR),
   });
 }));
 

@@ -1,0 +1,43 @@
+<%- include('../partials/head') %>
+<div class="dashboard-page">
+  <%- include('../partials/dashboard-header', { user, active: 'subs' }) %>
+
+  <main class="container dashboard-container">
+    <div class="info-prose">
+      <h1 class="dashboard-greeting">Report a problem</h1>
+      <p class="info-form__warning">Never share your password, PIN, OTP or full card details with anyone, including people claiming to be from SplitRush.</p>
+
+      <h2>A subscription you joined</h2>
+      <p>Open the subscription, then choose <strong>Report a problem</strong> and tell us when it started. The Sharer has <%= fixHours %> hours to fix it. If they don't, you can keep waiting, leave the seat with a refund for the unused time, or open a case with SplitRush. You can open a case up to <%= windowHours %> hours after your month ends.</p>
+      <% if (subs.length) { %>
+        <ul class="report-subs" aria-label="Your subscriptions">
+          <% subs.forEach(function (s) { %>
+            <li>
+              <a href="/home/subs/<%= s.id %>">
+                <strong><%= s.service_name %><% if (s.plan_name) { %> · <%= s.plan_name %><% } %></strong>
+                <span><%= s.status === 'expired' ? 'Ended' : s.status === 'disputed' ? 'Case open' : s.status === 'pending_invitation' ? 'Waiting for access' : 'Active' %></span>
+              </a>
+            </li>
+          <% }) %>
+        </ul>
+      <% } else { %>
+        <p class="info-callout">You have no subscriptions that can be reported right now. <a href="/home/subs">See all your subscriptions</a>.</p>
+      <% } %>
+
+      <h2>A seat you share</h2>
+      <p>Member reports, cases and invitations for your offers are in <a href="/home/listings">My shared plans</a>.</p>
+
+      <h2>Payments, withdrawals or your account</h2>
+      <p>Send us a message and choose the right category so it reaches the right person:</p>
+      <ul>
+        <li><a href="/contact?category=payment">A payment issue</a></li>
+        <li><a href="/contact?category=wallet_funding">Wallet funding</a></li>
+        <li><a href="/contact?category=withdrawal">A withdrawal</a></li>
+        <li><a href="/contact?category=refund">A refund</a></li>
+        <li><a href="/contact?category=account_security">Account and security</a></li>
+      </ul>
+    </div>
+
+  </main>
+</div>
+<%- include('../partials/scripts', { pageJs: ['dashboard-shared'] }) %>

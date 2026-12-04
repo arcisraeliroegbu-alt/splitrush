@@ -1,0 +1,70 @@
+<%- include('../partials/info-page') %>
+<section class="info-hero">
+  <div class="container">
+    <h1>How can we help?</h1>
+    <p class="lead">Find answers about subscriptions, payments, wallets, withdrawals and your SplitRush account.</p>
+  </div>
+</section>
+
+<section class="info-band">
+  <div class="container">
+    <div class="info-cards">
+      <section class="info-card" aria-labelledby="help-start">
+        <h2 id="help-start">Getting started</h2>
+        <p>New to SplitRush? Start here.</p>
+        <ul>
+          <li><a href="/?auth=signup">Create an account</a></li>
+          <li><a href="/how-it-works">How SplitRush works</a></li>
+          <li><a href="/faqs#join-offer">Join an offer</a></li>
+          <li><a href="/faqs#become-sharer">Become a Sharer</a></li>
+        </ul>
+      </section>
+      <section class="info-card" aria-labelledby="help-subs">
+        <h2 id="help-subs">Subscriptions</h2>
+        <p>Access, problems and the end of your month.</p>
+        <ul>
+          <li><a href="/faqs#access-instructions">Getting your access</a></li>
+          <li><a href="/faqs#expiry">When your month ends</a></li>
+          <li><a href="/faqs#access-problem">Can't access a subscription</a></li>
+          <li><a href="/faqs#cancelling">Cancelling</a></li>
+        </ul>
+      </section>
+      <section class="info-card" aria-labelledby="help-money">
+        <h2 id="help-money">Payments &amp; wallet</h2>
+        <p>Funding, balances, earnings and withdrawals.</p>
+        <ul>
+          <li><a href="/faqs#fund-wallet">Funding your wallet</a></li>
+          <li><a href="/faqs#funding-not-showing">Funding not showing</a></li>
+          <li><a href="/faqs#pending-vs-available">Pending vs released earnings</a></li>
+          <li><a href="/faqs#withdrawals">Withdrawals</a></li>
+        </ul>
+      </section>
+      <section class="info-card" aria-labelledby="help-cases">
+        <h2 id="help-cases">Refunds &amp; cases</h2>
+        <p>When something goes wrong.</p>
+        <ul>
+          <li><a href="/home/report-problem">Reporting a problem</a></li>
+          <li><a href="/faqs#dispute-window">When you can open a case</a></li>
+          <li><a href="/refund-policy#refund-eligibility">Refund eligibility</a></li>
+          <li><a href="/faqs#partial-refunds">Incomplete access</a></li>
+        </ul>
+      </section>
+      <section class="info-card" aria-labelledby="help-account">
+        <h2 id="help-account">Account &amp; security</h2>
+        <p>Keep your account safe.</p>
+        <ul>
+          <li><a href="/faqs#change-password">Changing your password</a></li>
+          <li><a href="/faqs#contact-details">Updating your contact details</a></li>
+          <li><a href="/faqs#close-account">Closing your account</a></li>
+          <li><a href="/faqs#stay-safe">Staying safe</a></li>
+        </ul>
+      </section>
+    </div>
+
+    <div class="info-cta">
+      <h2>Still need help?</h2>
+      <p><a href="/contact">Contact us</a><% if (locals.user) { %> or <a href="/home/report-problem">report a problem</a> with one of your subscriptions<% } %>.</p>
+    </div>
+  </div>
+</section>
+<%- include('../partials/info-page-end') %>

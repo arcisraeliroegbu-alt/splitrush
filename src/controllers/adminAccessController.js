@@ -21,6 +21,8 @@ exports.resolveHeldPayment = asyncHandler(async (req, res) =>
   res.json(await heldTransfers.resolvePayment(req.user.id, req.params.id, req.body.action, req.body.note)));
 exports.resolveHeldDeposit = asyncHandler(async (req, res) =>
   res.json(await heldTransfers.resolveDeposit(req.user.id, req.params.id, req.body.action, req.body.note)));
+exports.resolveHeldPaystackDeposit = asyncHandler(async (req, res) =>
+  res.json(await heldTransfers.resolvePaystackDeposit(req.user.id, req.params.id, req.body.action, req.body.note)));
 exports.reviewWithdrawal = asyncHandler(async (req, res) =>
   res.json(await wallet.reviewWithdrawal(req.user.id, req.params.id, req.body.action, req.body.note)));
 exports.resolveWithdrawal = asyncHandler(async (req, res) =>

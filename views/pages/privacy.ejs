@@ -1,0 +1,173 @@
+<%- include('../partials/info-page') %>
+<%
+  // Every item below matches what the application actually collects (checked against db/schema.sql,
+  // the auth, payment and email code on 2026-12-04). Update this page when that changes.
+  const draft = !site.isProduction;
+  const sections = [
+    { id: 'introduction', title: 'Introduction' },
+    { id: 'information-we-collect', title: 'Information we collect' },
+    { id: 'how-we-use', title: 'How we use your information' },
+    { id: 'payment-information', title: 'Payment information' },
+    { id: 'sharing', title: 'Who we share information with' },
+    { id: 'international', title: 'International transfers' },
+    { id: 'security', title: 'Data security' },
+    { id: 'retention', title: 'Data retention' },
+    { id: 'rights', title: 'Your rights' },
+    { id: 'cookies', title: 'Cookies and browser storage' },
+    { id: 'children', title: 'Children' },
+    { id: 'third-party-links', title: 'Third-party links' },
+    { id: 'changes', title: 'Changes to this Policy' },
+    { id: 'contact', title: 'Contact' },
+  ].map(function (s, i) { return { id: s.id, title: (i + 1) + '. ' + s.title }; });
+  const h = {}; sections.forEach(function (s) { h[s.id] = s.title; });
+  const paystack = site.fundingProvider === 'paystack';
+%>
+<%- include('../partials/legal-head', { heading: 'Privacy Policy', intro: 'This Policy explains what personal information SplitRush collects when you use the platform, why, who we share it with and your rights.', sections }) %>
+
+<h2 id="introduction"><%= h.introduction %></h2>
+<p><% if (site.legalEntity) { %><%= site.legalEntity %> ("SplitRush")<% } else { %>SplitRush<% } %> respects your privacy. This Policy explains what personal information we collect when you use SplitRush, why, who we share it with and your rights under the Nigeria Data Protection Act 2023 (NDPA) and other applicable law.</p>
+<p>SplitRush is the data controller for the information described here.</p>
+
+<h2 id="information-we-collect"><%= h['information-we-collect'] %></h2>
+<h3>Account information</h3>
+<ul>
+  <li>Your name, username, email address and phone number.</li>
+  <li>Your profile picture, if you sign in with Google.</li>
+  <li>When you created your account, whether your email is verified, and which version of our Terms you accepted and when.</li>
+  <li>A securely hashed password, or your Google account identifier if you sign in with Google. We never store your password in plain text.</li>
+</ul>
+<h3>Payment account information</h3>
+<ul>
+  <% if (paystack) { %>
+    <li>To open the bank account number for your wallet, we send your name, email address and phone number to our payment partner Paystack, and store the account number, bank, account name and reference it returns.</li>
+  <% } %>
+  <li>To create a one-time bank account number for a payment, we send your name, email address and phone number to our payment partner Flutterwave, and store the account details and references it returns.</li>
+</ul>
+<h3>Transaction information</h3>
+<ul>
+  <li>Wallet top-ups, seat payments, renewals, refunds, Sharer earnings and withdrawals.</li>
+  <li>Transaction references, amounts, dates and payment status.</li>
+  <li>Details the payment provider returns about incoming transfers, such as the sender's name and bank.</li>
+</ul>
+<h3>Payout information</h3>
+<ul>
+  <li>The bank, account number and account name (as confirmed by your bank) of the accounts you add for withdrawals.</li>
+</ul>
+<p>We do not collect or store payment card numbers or card security codes, or your BVN or NIN.</p>
+<h3>Subscription and order information</h3>
+<ul>
+  <li>Offers you list: service, plan, seats, prices, access method and conditions.</li>
+  <li>Proof documents Sharers upload when listing an offer (stored privately; seen only by the Sharer and SplitRush staff).</li>
+  <li>Login details and invite links Sharers save for their members. These are stored encrypted and shown only to members who have paid and received access.</li>
+  <li>Seats you join, the email you chose for invitations, delivery times, start and end dates, and whether you confirmed access.</li>
+</ul>
+<h3>Problems, cases and messages</h3>
+<ul>
+  <li>Access problems you report (reason, when it started) and Sharers' replies.</li>
+  <li>Case details, messages and decisions.</li>
+  <li>Messages you send through our contact form, including your name, email address and, for spam and abuse checks, your IP address.</li>
+  <li>Notifications we send you in the app and by email about your account, payments, access and cases.</li>
+</ul>
+<h3>Records and technical information</h3>
+<ul>
+  <li>A log of important account and payment actions (for example, when you accepted the Terms or requested a withdrawal), kept for security and record-keeping.</li>
+  <li>Your IP address is used briefly in memory to limit repeated requests (rate limiting); it isn't stored except with contact form messages.</li>
+  <li>The cookies and browser storage listed in section <%= h.cookies.split('.')[0] %>.</li>
+</ul>
+<p>We don't use analytics or advertising trackers.</p>
+
+<h2 id="how-we-use"><%= h['how-we-use'] %></h2>
+<table class="info-table">
+  <thead><tr><th scope="col">Purpose</th><th scope="col">Legal basis (NDPA)</th></tr></thead>
+  <tbody>
+    <tr><td>Create and manage your account; sign you in</td><td>Performance of contract</td></tr>
+    <tr><td>Create your bank account numbers for payments and wallet funding</td><td>Consent (given by accepting our Terms) and performance of contract</td></tr>
+    <tr><td>Process payments, wallet funding, earnings, refunds and withdrawals</td><td>Performance of contract</td></tr>
+    <tr><td>Deliver access information to Joiners and member details to Sharers</td><td>Performance of contract</td></tr>
+    <tr><td>Send order, payment, access and security notifications</td><td>Performance of contract</td></tr>
+    <tr><td>Handle contact messages, access problems and cases</td><td>Performance of contract; legitimate interest</td></tr>
+    <tr><td>Prevent fraud, abuse and unauthorised access</td><td>Legitimate interest; legal obligation</td></tr>
+    <tr><td>Keep financial records</td><td>Legal obligation</td></tr>
+  </tbody>
+</table>
+<% if (draft) { %><p class="legal-pending">Pending legal review: confirm the legal bases.</p><% } %>
+
+<h2 id="payment-information"><%= h['payment-information'] %></h2>
+<p>SplitRush uses payment providers to process transactions:</p>
+<ul>
+  <% if (paystack) { %><li><strong>Paystack</strong>: your personal bank account number for wallet funding, and confirming transfers into it.</li><% } %>
+  <li><strong>Flutterwave</strong>: one-time bank account numbers for payments<% if (!paystack) { %> and wallet top-ups<% } %>, confirming payments, checking bank account names and sending withdrawals.</li>
+</ul>
+<% if (paystack) { %>
+  <p>Your personal wallet account is only requested after you have accepted our Terms, which cover it. If you signed up with Google or before this was introduced, we ask you to confirm before it is created.</p>
+<% } %>
+<p>These providers process your information under their own terms and privacy policies. We receive and store only what we need to verify and record transactions.</p>
+
+<h2 id="sharing"><%= h.sharing %></h2>
+<p>We share only what is necessary for each purpose:</p>
+<ul>
+  <li><strong>Payment providers</strong> (<%= paystack ? 'Paystack and Flutterwave' : 'Flutterwave' %>): to create account numbers, process payments and send withdrawals.</li>
+  <li><strong>Email provider</strong> (Resend): to send account and notification emails.</li>
+  <li><strong>Google</strong>: if you choose to sign in with Google.</li>
+  <li><strong>Hosting and infrastructure providers</strong>: to run the platform.</li>
+  <li><strong>Other users</strong>, only what is needed for a seat: Joiners see the Sharer's name on offers; Sharers see their members' names and, for invitation offers, the email a member chose for the invitation.</li>
+  <li><strong>Authorities</strong>: where required by law or a valid legal request.</li>
+</ul>
+<p>We never disclose your password or sign-in tokens. We do not publicly display bank details, and we do not show your email address or phone number to unrelated users. We do not sell your personal information.</p>
+<% if (draft) { %><p class="legal-pending">Pending: name the hosting provider once confirmed.</p><% } %>
+
+<h2 id="international"><%= h.international %></h2>
+<p>Some of our providers may process data outside Nigeria. Where this happens, we rely on the safeguards permitted under the NDPA.</p>
+<% if (draft) { %><p class="legal-pending">Pending legal review: list providers and locations once confirmed.</p><% } %>
+
+<h2 id="security"><%= h.security %></h2>
+<p>We use reasonable technical and organisational measures, including access controls, password hashing, encryption of saved login details and invite links, secure sessions, encrypted connections (HTTPS), parameterised database queries and restricted access to sensitive data.</p>
+<p>No online system is completely secure. Protect your login details and contact us immediately if you suspect unauthorised access.</p>
+
+<h2 id="retention"><%= h.retention %></h2>
+<p>We keep personal information only as long as needed for the purposes above. In particular:</p>
+<ul>
+  <li>Account information: while your account is open, and for a limited period after closure.</li>
+  <li>Transaction and financial records: for as long as required by law, even after account closure.</li>
+  <li>Problem reports, cases and contact messages: as long as needed to resolve the matter and defend legal claims.</li>
+</ul>
+<% if (draft) { %><p class="legal-pending">Pending legal review: confirm retention periods.</p><% } %>
+
+<h2 id="rights"><%= h.rights %></h2>
+<p>Under the NDPA you may have the right to:</p>
+<ul>
+  <li>Access the personal information we hold about you.</li>
+  <li>Correct inaccurate information.</li>
+  <li>Request deletion, where the law allows.</li>
+  <li>Object to or restrict certain processing.</li>
+  <li>Withdraw consent where processing relies on consent (this does not affect processing already done, and may mean we cannot provide a funding account).</li>
+  <li>Data portability, where applicable.</li>
+  <li>Complain to the Nigeria Data Protection Commission (NDPC).</li>
+</ul>
+<p>Send requests through the <a href="/contact?category=account_security">Contact page</a><% if (site.supportEmail) { %> or to <a href="mailto:<%= site.supportEmail %>"><%= site.supportEmail %></a><% } %>. We may need to verify your identity first.</p>
+
+<h2 id="cookies"><%= h.cookies %></h2>
+<p>SplitRush only uses cookies and browser storage that the platform needs to work:</p>
+<table class="info-table">
+  <thead><tr><th scope="col">Name</th><th scope="col">What it does</th><th scope="col">How long</th></tr></thead>
+  <tbody>
+    <tr><td><code>token</code></td><td>Keeps you signed in</td><td>8 hours</td></tr>
+    <tr><td><code>csrf_token</code></td><td>Protects forms against cross-site request forgery</td><td>Until you close the browser</td></tr>
+    <tr><td><code>splitrush.google.oauth</code></td><td>Used only while you sign in with Google</td><td>10 minutes</td></tr>
+    <tr><td>Browser storage (on your device only)</td><td>Remembers whether you hid your balance, keeps an unfinished share-offer draft and the offer you were joining before signing in</td><td>Until you clear it, or close the tab for drafts</td></tr>
+  </tbody>
+</table>
+
+<h2 id="children"><%= h.children %></h2>
+<p>SplitRush is not intended for anyone under <%= site.minimumAge %>. We do not knowingly collect information from children.</p>
+
+<h2 id="third-party-links"><%= h['third-party-links'] %></h2>
+<p>SplitRush may link to external websites, including subscription providers. We are not responsible for their privacy practices.</p>
+
+<h2 id="changes"><%= h.changes %></h2>
+<p>We may update this Policy as SplitRush changes. Material changes will be communicated by email or an in-app notice<% if (site.legalLastUpdated) { %>, and the "Last updated" date will change<% } %>.</p>
+
+<h2 id="contact"><%= h.contact %></h2>
+<p>Privacy questions and requests: use the <a href="/contact">Contact page</a><% if (site.supportEmail) { %> or email <a href="mailto:<%= site.supportEmail %>"><%= site.supportEmail %></a><% } %>.</p>
+<%- include('../partials/legal-end') %>
+<%- include('../partials/info-page-end') %>

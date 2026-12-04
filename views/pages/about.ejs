@@ -1,0 +1,57 @@
+<%- include('../partials/info-page') %>
+<%
+  const signedIn = Boolean(locals.user);
+  const exploreHref = signedIn ? '/home/explore' : '/#offers';
+  const shareHref = signedIn ? '/home/share' : '/?auth=signup';
+%>
+<section class="info-hero">
+  <div class="container">
+    <h1>Making subscriptions more affordable through sharing.</h1>
+    <p class="lead">SplitRush is a subscription-sharing marketplace that connects people who have available subscription seats with people who want to share the cost.</p>
+  </div>
+</section>
+
+<section class="info-band">
+  <div class="container">
+    <div class="info-prose">
+      <h2>Why SplitRush exists</h2>
+      <p>Subscriptions are part of everyday digital life, from productivity and creative tools to entertainment. Paying for each one on your own adds up quickly.</p>
+      <p>SplitRush is built on a simple idea: where a subscription provider allows shared plans and someone has an eligible spare seat, there should be a simple, transparent way to share the cost.</p>
+
+      <h2>What we do</h2>
+      <p>SplitRush connects:</p>
+      <ul>
+        <li><strong>Joiners</strong>: people looking for an available seat at a shared cost.</li>
+        <li><strong>Sharers</strong>: people with eligible spare seats they want to make available.</li>
+      </ul>
+      <p>The platform lets users discover offers, pay in naira, track subscriptions, orders and earnings, and get help when something goes wrong. Some seats are also offered by SplitRush itself through its Official Store, marked with the SplitRush badge.</p>
+
+      <h2>Our approach</h2>
+      <ul>
+        <li><strong>Affordability</strong>: shared costs instead of full price.</li>
+        <li><strong>Transparency</strong>: clear listing details, prices and fees before you pay.</li>
+        <li><strong>Clear records</strong>: every wallet transaction, order and withdrawal is recorded in your account.</li>
+        <li><strong>Accountability</strong>: rules for Sharers and Joiners, reviewed offers, and a case process when something goes wrong.</li>
+        <li><strong>Support</strong>: a clear way to <a href="/contact">contact us</a>.</li>
+      </ul>
+
+      <h2>Our commitment</h2>
+      <p>We want every user to understand what they are paying for, what is expected of them and how to get help. We keep improving SplitRush based on how people use it.</p>
+
+      <% if (site.legalEntity) { %>
+        <h2>Who runs SplitRush</h2>
+        <p>SplitRush is operated by <%= site.legalEntity %><% if (site.location) { %>, <%= site.location %><% } %>.</p>
+      <% } %>
+    </div>
+
+    <div class="info-cta">
+      <h2>Ready to share smarter?</h2>
+      <p>Find an available subscription or start sharing your eligible seats.</p>
+      <div class="btn-row">
+        <a class="btn btn--primary" href="<%= exploreHref %>">Explore Subscriptions</a>
+        <a class="btn btn--outline" href="<%= shareHref %>">Become a Sharer</a>
+      </div>
+    </div>
+  </div>
+</section>
+<%- include('../partials/info-page-end') %>

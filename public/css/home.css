@@ -228,16 +228,7 @@ input[type="range"]::-moz-range-thumb { width: 16px; height: 16px; border-radius
 .faq details[open] .faq__icon::after { transform: rotate(0); }
 .faq details p { padding: 0 48px 28px 0; max-width: 720px; }
 
-/* ---------- Footer ---------- */
-.footer { padding: 72px 0 40px; background: var(--ink-900); color: var(--text-dark); font-size: 16px; }
-.footer .logo { color: var(--white); }
-.footer__grid { display: grid; grid-template-columns: 2fr repeat(3, 1fr); gap: 40px; }
-.footer__brand p { margin-top: 16px; max-width: 300px; color: var(--text-dark); }
-.footer h4 { margin-bottom: 16px; font-size: 16px; font-weight: 700; color: var(--white); }
-.footer li + li { margin-top: 10px; }
-.footer li a { color: var(--text-dark); }
-.footer li a:hover { color: var(--white); text-decoration: underline; }
-.footer__bottom { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 12px; margin-top: 56px; padding-top: 24px; border-top: 1px solid var(--line-dark); font-size: 14px; color: var(--text-dark); }
+/* Footer: components.css (shared by every page that uses partials/site-footer.ejs). */
 
 /* ---------- Responsive ---------- */
 @media (max-width: 1100px) {
@@ -270,8 +261,6 @@ input[type="range"]::-moz-range-thumb { width: 16px; height: 16px; border-radius
   .calc { padding: 24px; }
   .faq summary { font-size: 18px; padding: 22px 0; }
   .faq details p { padding-right: 0; }
-  .footer__grid { grid-template-columns: 1fr 1fr; }
-  .footer__brand { grid-column: 1 / -1; }
 }
 
 @media (prefers-reduced-motion: reduce) {
