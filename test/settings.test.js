@@ -536,3 +536,55 @@ it('signup uses the same password rule: 10–72 characters, not the email or use
   const asUsername = await api(null, 'POST', '/api/auth/register', { ...base, username, email, password: `${username}` + '' });
   assert.equal(asUsername.status, 400);
 });
+
+// ---- Remaining Part 14 checks --------------------------------------------------------------------------
+it('profile and preference changes persist after signing out and in again', async () => {
+  const u = await makeUser();
+  await api(u, 'PATCH', '/api/settings/profile', { displayName: 'Ada Persisted' });
+  await api(u, 'PATCH', '/api/settings/notifications', { emailReminders: false });
+  await api(u, 'POST', '/api/auth/logout', {});
+  const login = await api(null, 'POST', '/api/auth/login', { email: u.email, password: PASSWORD });
+  assert.equal(login.status, 200);
+  const view = await api(null, 'GET', '/api/settings', undefined, { token: login.newToken });
+  assert.equal(view.body.displayName, 'Ada Persisted');
+  assert.equal(view.body.emailReminders, false);
+});
+
+it('phone numbers never appear on public pages or in listing responses', async () => {
+  const host = await makeUser({ first: 'Halima', last: 'Musa' });
+  const { rows: [{ phone }] } = await db.query('SELECT phone FROM users WHERE id=$1', [host.id]);
+  const { rows: [service] } = await db.query(
+    `INSERT INTO services(name,slug,status,eligibility_status,invitation_sharing_allowed) VALUES ($1,$1,'active','approved',true) RETURNING id`, [`svc-${uid()}`]);
+  const { rows: [listing] } = await db.query(
+    `INSERT INTO subscriptions(owner_id,service_id,title,plan_price,total_seats,status,approval_status,sharing_method)
+     VALUES ($1,$2,'Phone check plan',300000,3,'active','approved','invitation') RETURNING id`, [host.id, service.id]);
+  const digits = phone.replace(/\D/g, '').slice(-10);
+  const viewer = await makeUser({ first: 'Viewer', last: 'One' });
+  for (const [who, url] of [[null, '/'], [null, `/subscriptions/${listing.id}`], [null, '/api/subscriptions'], [null, `/api/subscriptions/${listing.id}`],
+    [viewer, '/home/explore'], [viewer, `/subscriptions/${listing.id}`]]) {
+    const res = await api(who, 'GET', url);
+    assert.equal(res.status, 200, url);
+    assert.ok(!res.text.replace(/\D/g, ' ').includes(digits) && !res.text.includes(phone), `phone in ${url}`);
+  }
+  assert.ok((await api(null, 'GET', `/api/subscriptions/${listing.id}`)).text.includes('Phone check plan'), 'the listing itself was returned');
+});
+
+it('the bank list comes from the server, cached (Flutterwave is not asked again)', async () => {
+  const u = await makeUser();
+  const first = await api(u, 'GET', '/api/wallet/banks');
+  flwCalls.length = 0;
+  const second = await api(u, 'GET', '/api/wallet/banks');
+  assert.equal(first.status, 200);
+  assert.deepEqual(first.body, second.body);
+  assert.ok(first.body.some((b) => b.name === 'Access Bank'));
+  assert.equal(flwCalls.filter((c) => c.path.endsWith('/banks/NG')).length, 0, 'the second request is served from the server cache');
+});
+
+it('starting an email change is limited to 3 an hour per user', async () => {
+  const u = await makeUser();
+  const statuses = [];
+  for (let i = 0; i < 4; i += 1) statuses.push((await api(u, 'POST', '/api/settings/email/change', { newEmail: `n${i}-${uid()}@example.com`, password: PASSWORD })).status);
+  assert.deepEqual(statuses, [202, 202, 202, 429]);
+  const { rows } = await db.query('SELECT count(*)::int n FROM email_change_requests WHERE user_id=$1 AND used_at IS NULL AND cancelled_at IS NULL', [u.id]);
+  assert.equal(rows[0].n, 1, 'a new request replaces the open one');
+});
