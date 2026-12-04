@@ -7,8 +7,11 @@ const DEFAULTS = {
   min_payout: 500000,            // kobo (₦5,000)
   dispute_threshold: 1000000,    // kobo (₦10,000) - above this, disputes need full admin review
   new_tier_holdback_days: 7,
-  new_tier_seat_cap: 3,
+  new_tier_listing_cap: 5,       // new/restricted sharers: open listings at a time (any plan size); established: no limit
   audit_sample_rate: 0.1,
+  profit_min_bps: 1500,          // sharer profit limits (basis points); clamped to 15%-25% in code
+  profit_max_bps: 2500,
+  profit_default_bps: 2500,
 };
 let cache = { at: 0, values: DEFAULTS };
 
@@ -30,4 +33,21 @@ async function setSetting(key, value, adminId) {
     [key, JSON.stringify(value), adminId]);
   cache.at = 0; // invalidate cache
 }
-module.exports = { getSetting, setSetting, DEFAULTS };
+// What admins may change on /admin/settings, and the allowed range of each value (stored units:
+// kobo for money, basis points for profit, a 0-1 fraction for the audit rate).
+const RULES = {
+  new_tier_listing_cap:    { integer: true, min: 1, max: 20 },
+  profit_min_bps:          { integer: true, min: 1500, max: 2500 },
+  profit_max_bps:          { integer: true, min: 1500, max: 2500 },
+  profit_default_bps:      { integer: true, min: 1500, max: 2500 },
+  max_listing_price:       { integer: true, min: 10000, max: 100000000 },
+  min_listing_price:       { integer: true, min: 100, max: 100000000 },
+  min_payout:              { integer: true, min: 10000, max: 10000000 },
+  new_tier_holdback_days:  { integer: true, min: 0, max: 60 },
+  dispute_threshold:       { integer: true, min: 0, max: 100000000 },
+  audit_sample_rate:       { integer: false, min: 0, max: 1 },
+};
+
+async function getAll() { return { ...(await loadAll()) }; }
+
+module.exports = { getSetting, setSetting, getAll, DEFAULTS, RULES };

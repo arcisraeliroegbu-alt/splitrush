@@ -1,0 +1,28 @@
+<%- include('_shell-open', { title, activePage, user }) %>
+<section class="admin-metrics" aria-label="Platform metrics">
+  <article class="admin-metric"><span>Total members</span><strong><%= Number(metrics.total_members).toLocaleString() %></strong></article>
+  <article class="admin-metric"><span>Active members</span><strong><%= Number(metrics.active_members).toLocaleString() %></strong></article>
+  <article class="admin-metric"><span>Published listings</span><strong><%= Number(metrics.published_listings).toLocaleString() %></strong></article>
+  <article class="admin-metric"><span>Awaiting approval</span><strong><%= Number(metrics.pending_approvals).toLocaleString() %></strong></article>
+  <article class="admin-metric"><span>Total orders</span><strong><%= Number(metrics.total_orders).toLocaleString() %></strong></article>
+  <article class="admin-metric"><span>Successful orders</span><strong><%= Number(metrics.successful_orders).toLocaleString() %></strong></article>
+  <article class="admin-metric"><span>Gross successful payments</span><strong>&#8358;<%= (Number(metrics.gross_revenue_kobo) / 100).toLocaleString('en-NG') %></strong></article>
+</section>
+<section class="admin-section">
+  <h2>Recent orders</h2>
+  <div class="admin-table-wrap">
+    <table class="admin-table">
+      <thead><tr><th>Member</th><th>Listing</th><th>Amount</th><th>Status</th><th>Date</th></tr></thead>
+      <tbody>
+      <% recentOrders.forEach(function (order) { %>
+        <tr><td><strong><%= order.full_name %></strong></td><td><%= order.title %></td>
+          <td>&#8358;<%= (Number(order.amount) / 100).toLocaleString('en-NG') %></td>
+          <td><span class="admin-badge"><%= order.status %></span></td>
+          <td><%= new Date(order.created_at).toLocaleString() %></td></tr>
+      <% }) %>
+      <% if (!recentOrders.length) { %><tr><td colspan="5" class="admin-empty">No orders yet.</td></tr><% } %>
+      </tbody>
+    </table>
+  </div>
+</section>
+<%- include('_shell-close') %>

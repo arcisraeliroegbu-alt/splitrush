@@ -5,19 +5,62 @@ const c = require('../controllers/authController');
 const authenticate = require('../middleware/authenticate');
 const validate = require('../middleware/validate');
 
-// Strict limiter on credential endpoints slows password guessing.
-const strict = rateLimit({ windowMs: 15 * 60 * 1000, limit: 10, standardHeaders: true, legacyHeaders: false });
+const rateLimitMessage = { message: { error: 'Too many attempts. Please wait a few minutes and try again.' } };
+const createLimiter = (options) => rateLimit({
+  standardHeaders: true,
+  legacyHeaders: false,
+  handler: (_req, res) => res.status(429).json(rateLimitMessage),
+  ...options,
+});
+const registerLimiter = createLimiter({ windowMs: 60 * 60 * 1000, limit: 20 });
+const loginLimiter = createLimiter({
+  windowMs: 15 * 60 * 1000,
+  limit: 10,
+  skipSuccessfulRequests: true,
+  keyGenerator: (req) => {
+    const email = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
+    return `${req.ip}:${email}`;
+  },
+});
+const resetLimiter = createLimiter({ windowMs: 60 * 60 * 1000, limit: 5 });
+const googleLimiter = createLimiter({ windowMs: 15 * 60 * 1000, limit: 10 });
+const resendLimiter = createLimiter({ windowMs: 60 * 60 * 1000, limit: 3 });
 
 const registerSchema = z.object({
-  email: z.string().email().max(254),
-  password: z.string().min(10).max(128),
-  fullName: z.string().min(2).max(100).optional(),
-  phone: z.string().min(7).max(20).optional(),
-  role: z.enum(['joiner', 'sharer']),                 // 'admin' can never be chosen here
+  firstName: z.string({ required_error: 'Enter your first name', invalid_type_error: 'Enter a valid first name' })
+    .trim().min(1, 'Enter your first name').max(60, 'First name must be 60 characters or fewer'),
+  lastName: z.string({ required_error: 'Enter your last name', invalid_type_error: 'Enter a valid last name' })
+    .trim().min(1, 'Enter your last name').max(60, 'Last name must be 60 characters or fewer'),
+  username: z.string({ required_error: 'Choose a username', invalid_type_error: 'Enter a valid username' })
+    .trim().min(3, 'Username must be at least 3 characters').max(30, 'Username must be 30 characters or fewer')
+    .regex(/^[a-zA-Z0-9_]+$/, 'Username can only contain letters, numbers and underscores')
+    .transform((value) => value.toLowerCase()),
+  email: z.string({ required_error: 'Enter your email address', invalid_type_error: 'Enter a valid email address' })
+    .trim().email('Enter a valid email address').max(254, 'Email address must be 254 characters or fewer')
+    .transform((value) => value.toLowerCase()),
+  password: z.string({ required_error: 'Enter a password', invalid_type_error: 'Enter a valid password' })
+    .min(10, 'Password must be at least 10 characters').max(128, 'Password must be 128 characters or fewer'),
+  phone: z.string({ required_error: 'Enter your phone number', invalid_type_error: 'Enter a valid Nigerian phone number' })
+    .regex(/^\+234[1-9][0-9]{9}$/, 'Enter a valid Nigerian phone number'),
+  acceptTerms: z.literal(true, { errorMap: () => ({ message: 'You must agree to the Terms and Privacy Policy' }) }),
 });
-router.post('/register', strict, validate(registerSchema), c.register);
-router.post('/login', strict, validate(z.object({ email: z.string().email(), password: z.string().min(1) })), c.login);
+const emailSchema = z.object({
+  email: z.string().trim().email('Enter a valid email address').max(254).transform((value) => value.toLowerCase()),
+});
+router.get('/csrf', (req, res) => res.json({ ok: true }));
+router.post('/register', registerLimiter, validate(registerSchema), c.register);
+router.post('/login', loginLimiter, validate(z.object({
+  email: z.string().trim().email('Enter a valid email address').max(254).transform((value) => value.toLowerCase()),
+  password: z.string().min(1, 'Enter your password').max(128, 'Password must be 128 characters or fewer'),
+})), c.login);
+router.post('/password-reset/request', resetLimiter, validate(emailSchema), c.requestPasswordReset);
+router.post('/password-reset/complete', resetLimiter, validate(z.object({
+  token: z.string().regex(/^[a-f0-9]{64}$/i),
+  password: z.string().min(10).max(128),
+})), c.completePasswordReset);
+router.get('/google', googleLimiter, c.googleStart);
+router.get('/google/callback', googleLimiter, c.googleCallback);
 router.post('/logout', c.logout);
-router.get('/verify-email', validate(z.object({ token: z.string().length(64) }), 'query'), c.verifyEmail);
+router.post('/resend-verification', authenticate, resendLimiter, c.resendVerification);
 router.get('/me', authenticate, c.me);
 module.exports = router;

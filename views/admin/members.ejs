@@ -1,0 +1,45 @@
+<%- include('_shell-open', { title, activePage, user }) %>
+<section class="admin-section">
+  <h2>Member accounts</h2>
+  <div class="admin-table-wrap">
+    <table class="admin-table">
+      <thead><tr><th>Member</th><th>Account</th><th>Email verified</th><th>Sharer verification</th><th>Activity</th><th>Actions</th></tr></thead>
+      <tbody>
+      <% members.forEach(function (member) { %>
+        <tr>
+          <td><strong><%= member.full_name %></strong><%= member.email %><p class="admin-muted"><%= member.username || '' %> · <%= member.id %></p></td>
+          <td><span class="admin-badge <%= member.account_status === 'active' ? 'admin-badge--good' : 'admin-badge--bad' %>"><%= member.account_status %></span>
+            <% if (member.suspension_reason) { %><p class="admin-muted"><%= member.suspension_reason %></p><% } %></td>
+          <td><%= member.email_verified ? 'Yes' : 'No' %></td>
+          <td>
+            <span class="admin-badge"><%= member.verification_status || 'unverified' %></span>
+            <% if (member.verification_status !== 'verified') { %>
+              <form class="admin-inline-form" data-api-form data-endpoint="/api/admin/sharers/<%= member.id %>/verify" data-method="POST" data-reload>
+                <input type="hidden" name="status" value="verified">
+                <div class="admin-actions"><button class="button button--secondary" type="submit">Verify sharer</button></div>
+                <p class="admin-status" data-form-status role="status" aria-live="polite"></p>
+              </form>
+            <% } %>
+          </td>
+          <td><%= member.listing_count %> listings<br><%= member.membership_count %> memberships</td>
+          <td>
+            <form class="admin-inline-form" data-api-form data-endpoint="/api/admin/members/<%= member.id %>/status" data-method="PATCH" data-reload>
+              <% if (member.account_status === 'active') { %>
+                <input type="hidden" name="action" value="suspend">
+                <label>Reason<textarea name="reason" minlength="10" maxlength="1000" required></textarea></label>
+                <button class="button button--secondary" type="submit">Suspend</button>
+              <% } else { %>
+                <input type="hidden" name="action" value="reactivate">
+                <button class="button button--secondary" type="submit">Reactivate</button>
+              <% } %>
+              <p class="admin-status" data-form-status role="status" aria-live="polite"></p>
+            </form>
+          </td>
+        </tr>
+      <% }) %>
+      <% if (!members.length) { %><tr><td colspan="6" class="admin-empty">No member accounts were found.</td></tr><% } %>
+      </tbody>
+    </table>
+  </div>
+</section>
+<%- include('_shell-close') %>

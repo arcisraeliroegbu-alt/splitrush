@@ -1,0 +1,127 @@
+<%- include('../partials/head') %>
+<div class="dashboard-page">
+  <%- include('../partials/dashboard-header', { user, active: 'subs' }) %>
+
+  <main class="container dashboard-container" data-sub-access data-membership-id="<%= membershipId %>">
+    <div class="share-flow">
+      <div class="dashboard-page-head">
+        <a class="dashboard-back" href="/home/subs" aria-label="Back to My subs">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M11 18l-6-6 6-6"/></svg>
+        </a>
+        <h1 class="dashboard-greeting" data-sub-title>My subscription</h1>
+      </div>
+      <p class="dashboard-status" data-sub-status role="status" aria-live="polite"></p>
+      <div class="sub-access" data-sub-root aria-live="polite"><p class="dashboard-empty">Loading your subscription…</p></div>
+    </div>
+
+    <footer class="dashboard-footer">
+      <nav aria-label="Footer"><a href="mailto:support@splitrush.com">Help</a><a href="/terms">Terms</a><a href="/privacy">Privacy</a><a href="mailto:support@splitrush.com">Contact</a></nav>
+      <p>© <%= new Date().getFullYear() %> SplitRush. All rights reserved.</p>
+    </footer>
+  </main>
+
+  <!-- Report a problem (J4). While the month is running it goes to the host (24h to fix);
+       after the month ends (48h window) it goes straight to SplitRush as a case. -->
+  <dialog class="dashboard-dialog" data-report-dialog aria-labelledby="report-title">
+    <form class="dashboard-dialog__panel share-form" data-report-form novalidate>
+      <h2 id="report-title">What’s wrong?</h2>
+      <p class="share-small" data-report-lead>Your host has 24 hours to fix it. We record the time it started.</p>
+      <fieldset class="share-fieldset">
+        <legend class="sr">Problem</legend>
+        <div class="join-methods share-options" data-report-reasons></div>
+      </fieldset>
+      <div class="share-field">
+        <label class="share-label" for="report-started">When did it start?</label>
+        <input class="share-input" id="report-started" name="startedAt" type="datetime-local">
+        <p class="share-hint">Leave as is if it started just now.</p>
+      </div>
+      <div class="share-field">
+        <label class="share-label" for="report-description">Describe it</label>
+        <textarea class="share-input" id="report-description" name="description" rows="4" maxlength="2000" placeholder="For example: the password was changed and I was signed out." required></textarea>
+        <p class="share-hint" data-report-min>At least 5 characters. Never share passwords here.</p>
+      </div>
+      <p class="share-error" data-report-error role="alert"></p>
+      <div class="share-actions share-actions--dialog">
+        <button class="button button--secondary" type="button" data-dialog-cancel>Cancel</button>
+        <button class="button" type="submit">Send report</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Ask SplitRush to step in (opens a case) -->
+  <dialog class="dashboard-dialog" data-case-dialog aria-labelledby="case-title">
+    <form class="dashboard-dialog__panel share-form" data-case-form novalidate>
+      <h2 id="case-title">Ask SplitRush to step in</h2>
+      <p class="share-small">Your host gets 48 hours to respond, then SplitRush decides. Any refund is worked out from the time you had no access.</p>
+      <div class="share-field">
+        <label class="share-label" for="case-description">What happened?</label>
+        <textarea class="share-input" id="case-description" name="description" rows="4" minlength="20" maxlength="4000" required></textarea>
+        <p class="share-hint">At least 20 characters.</p>
+      </div>
+      <p class="share-error" data-case-error role="alert"></p>
+      <div class="share-actions share-actions--dialog">
+        <button class="button button--secondary" type="button" data-dialog-cancel>Cancel</button>
+        <button class="button" type="submit">Open case</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Change invite email (only before the invite is sent) -->
+  <dialog class="dashboard-dialog" data-email-dialog aria-labelledby="email-title">
+    <form class="dashboard-dialog__panel share-form" data-email-form novalidate>
+      <h2 id="email-title">Invite email</h2>
+      <p class="share-small">The host sends your invite to this address. Use the email you use for this service.</p>
+      <div class="share-field">
+        <label class="share-label" for="invite-email">Email</label>
+        <input class="share-input" id="invite-email" name="email" type="email" autocomplete="email" maxlength="254" required>
+      </div>
+      <p class="share-error" data-email-error role="alert"></p>
+      <div class="share-actions share-actions--dialog">
+        <button class="button button--secondary" type="button" data-dialog-cancel>Cancel</button>
+        <button class="button" type="submit">Save email</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Confirm (cancel for refund, leave) -->
+  <dialog class="dashboard-dialog" data-confirm-dialog aria-labelledby="sub-confirm-title">
+    <form class="dashboard-dialog__panel" data-confirm-form>
+      <h2 id="sub-confirm-title" data-confirm-title></h2>
+      <p data-confirm-body></p>
+      <p class="share-error" data-confirm-error role="alert"></p>
+      <div class="share-actions share-actions--dialog">
+        <button class="button button--secondary" type="button" data-dialog-cancel>Go back</button>
+        <button class="button" type="submit" data-confirm-ok>Confirm</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Renew: same price and payment methods as joining (server quote) -->
+  <dialog class="dashboard-dialog" data-renew-dialog aria-labelledby="renew-title">
+    <div class="dashboard-dialog__panel share-form">
+      <h2 id="renew-title">Renew for another month</h2>
+      <dl class="join-summary" data-renew-summary><div><dt>Loading price…</dt><dd></dd></div></dl>
+      <div class="join-methods share-options" data-renew-methods>
+        <label class="join-method"><input type="radio" name="renew-method" value="wallet" checked>
+          <span class="join-method__text"><strong>Wallet balance</strong><span data-renew-wallet-line>Pay instantly from your SplitRush wallet.</span></span>
+          <span class="join-method__radio" aria-hidden="true"></span></label>
+        <label class="join-method"><input type="radio" name="renew-method" value="bank_transfer">
+          <span class="join-method__text"><strong>Bank transfer</strong><span>Pay from any Nigerian bank app.</span></span>
+          <span class="join-method__radio" aria-hidden="true"></span></label>
+      </div>
+      <dl class="join-summary sub-transfer" data-renew-transfer hidden>
+        <div><dt>Amount</dt><dd data-renew-amount></dd></div>
+        <div><dt>Bank</dt><dd data-renew-bank></dd></div>
+        <div><dt>Account number</dt><dd data-renew-account></dd></div>
+        <div><dt>Pay before</dt><dd data-renew-expiry></dd></div>
+      </dl>
+      <p class="share-hint" data-renew-hint>Your new month starts right after the current one ends.</p>
+      <p class="share-error" data-renew-error role="alert"></p>
+      <div class="share-actions share-actions--dialog">
+        <button class="button button--secondary" type="button" data-dialog-cancel>Close</button>
+        <button class="button" type="button" data-renew-pay>Pay</button>
+      </div>
+    </div>
+  </dialog>
+</div>
+<%- include('../partials/scripts', { pageJs: ['dashboard-shared', 'subscription-access'] }) %>

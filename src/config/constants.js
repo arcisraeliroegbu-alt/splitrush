@@ -10,7 +10,12 @@ module.exports = {
   APPROVAL_HOLD_MS: 12 * HOUR,          // sharer's deadline to approve/reject
   PAYMENT_HOLD_MS: 30 * MIN,            // time to pay after the sharer approves
   UNCERTAIN_HOLD_MAX_MS: 60 * MIN,      // hard cap on holds while payment status is uncertain
-  INVITATION_DEADLINE_MS: 6 * HOUR,     // sharer must send the invite within this time
+  BANK_TRANSFER_GRACE_MS: 30 * MIN,     // extra seat hold after a transfer account expires, for late webhooks
+  INVITATION_DEADLINE_MS: 12 * HOUR,    // sharer must deliver access (send the invite) within this time
+  AUTO_CONFIRM_MS: 72 * HOUR,           // silence this long after delivery counts as working access
+  FIX_WINDOW_MS: 24 * HOUR,             // sharer has this long to fix a reported problem
+  GROUP_REPORT_WINDOW_MS: 24 * HOUR,    // reports from 2+ members inside this window form a grouped case
+  GROUP_REPORT_THRESHOLD: 2,
   FINAL_WINDOW_MS: 48 * HOUR,           // dispute window after expiry
   SHARER_RESPONSE_MS: 48 * HOUR,
   APPEAL_WINDOW_MS: 72 * HOUR,

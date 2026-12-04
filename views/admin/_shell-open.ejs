@@ -1,0 +1,33 @@
+<%- include('../partials/head', { title, pageCss: ['admin'] }) %>
+<div class="admin-shell">
+  <aside class="admin-sidebar">
+    <a class="admin-brand" href="/admin/dashboard">Split<b>Rush</b><span>Admin</span></a>
+    <nav aria-label="Admin navigation">
+      <a href="/admin/dashboard" <%= activePage === 'dashboard' ? 'aria-current="page"' : '' %>>Overview</a>
+      <a href="/admin/services" <%= activePage === 'services' ? 'aria-current="page"' : '' %>>Services</a>
+      <a href="/admin/categories" <%= activePage === 'categories' ? 'aria-current="page"' : '' %>>Categories</a>
+      <a href="/admin/plans" <%= activePage === 'plans' ? 'aria-current="page"' : '' %>>Subscription plans</a>
+      <a href="/admin/listings" <%= activePage === 'listings' ? 'aria-current="page"' : '' %>>Listings</a>
+      <a href="/admin/approvals" <%= activePage === 'approvals' ? 'aria-current="page"' : '' %>>Approvals</a>
+      <a href="/admin/members" <%= activePage === 'members' ? 'aria-current="page"' : '' %>>Members</a>
+      <a href="/admin/orders" <%= activePage === 'orders' ? 'aria-current="page"' : '' %>>Orders</a>
+      <a href="/admin/transactions" <%= activePage === 'transactions' ? 'aria-current="page"' : '' %>>Transactions</a>
+      <a href="/admin/access" <%= activePage === 'access' ? 'aria-current="page"' : '' %>>Access monitor</a>
+      <a href="/admin/cases" <%= activePage === 'cases' ? 'aria-current="page"' : '' %>>Cases</a>
+      <a href="/admin/money" <%= activePage === 'money' ? 'aria-current="page"' : '' %>>Payouts &amp; refunds</a>
+      <a href="/admin/settings" <%= activePage === 'settings' ? 'aria-current="page"' : '' %>>Settings</a>
+      <a href="/home">Back to SplitRush</a>
+    </nav>
+    <div class="admin-sidebar__user">
+      <span><%= user.full_name %></span>
+      <button class="admin-link-button" type="button" data-logout>Log out</button>
+    </div>
+  </aside>
+  <main class="admin-main">
+    <header class="admin-topbar">
+      <div>
+        <p>SplitRush administration</p>
+        <h1><%= locals.heading || (activePage === 'dashboard' ? 'Overview' : activePage.charAt(0).toUpperCase() + activePage.slice(1)) %></h1>
+      </div>
+      <a class="admin-view-site" href="/">View marketplace</a>
+    </header>

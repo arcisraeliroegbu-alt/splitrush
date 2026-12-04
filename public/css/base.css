@@ -1,34 +1,90 @@
+/* Design tokens: design/DESIGN.md (§2 colour, §3 type, §4 layout). Every page loads this file. */
 :root {
-  --ink:#14232d;
-  --ink-soft:#4d5a64;
-  --dark:#14232d;
-  --magenta:#ff28ff;
-  --magenta-dark:#731bb9;
-  --lemon:#faffc4;
-  --mint:#acf597;
-  --line:#e6e2ec;
-  --fd:"Geist",system-ui,sans-serif;
-  --fb:"Inter",system-ui,sans-serif;
-  --rl:24px;
-  --pill:999px;
-  --ease:.2s ease;
+  /* Brand (blue) — actions and "you are here" states only */
+  --brand-500:#0040DC;      /* logo, seat bar fill, icons */
+  --brand-600:#0040DC;      /* buttons, selected states (white text 7.6:1) */
+  --brand-700:#0034B3;      /* hover, brand text on tints */
+  --brand-200:#B3C6F5;      /* focus ring */
+  --brand-100:#F6F6F6;      /* badge / step-number background */
+  /* Deal accent — "% off", "Filling fast", "Last seat" only */
+  --deal-500:#FF6B00;       /* icons only */
+  --deal-700:#A84300;       /* text */
+  --deal-100:#FFF1E6;       /* pill background */
+  /* Neutrals */
+  --black:#111112;
+  --ink-800:#1C1E21;
+  --ink-900:#111112;
+  --gray-900:#1C1E21;
+  --gray-500:#606770;
+  --gray-300:#CBD2D9;
+  --gray-100:#1111121F;
+  --gray-50:#F6F6F6;
+  --rule:#1111121F;
+  --hover-border:#11111273;
+  --link:#385898;
+  --white:#FFFFFF;
+  --page:#FFFFFF;
+  --text-dark:#DADDE1;
+  --line-dark:#FFFFFF1A;
+  --logo:var(--brand-500);
+  /* Status (forms, payments, memberships). Orange stays reserved for deals. */
+  --success-700:#187449;
+  --success-100:#E9F7EF;
+  --danger-700:#B42318;
+  --danger-100:#FDECEA;
+  --warning-700:#865400;
+  --warning-100:#FFF4DB;
+
+  /* Type */
+  --font:"Geist",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  --fs-display:clamp(40px,6vw,72px);
+  --fs-h2:clamp(34px,4.6vw,56px);
+  --fs-h3:clamp(22px,2.2vw,28px);
+  --fs-lead:clamp(17px,1.5vw,20px);
+  --fs-body:clamp(16px,1.3vw,18px);
+
+  /* Shape and layout */
+  --r-btn:999px;
+  --r-pill:999px;
+  --r-card:16px;
+  --r-input:12px;
+  --container:1360px;
+  --section-y:clamp(72px,9vw,120px);
+  --shadow-nav:0 4px 16px rgba(17,17,18,.06);
+
+  /* Older names used across the inner-page stylesheets, mapped onto the tokens above */
+  --ink:var(--gray-900);
+  --ink-soft:var(--gray-500);
+  --dark:var(--ink-900);
+  --magenta:var(--brand-600);
+  --magenta-dark:var(--brand-700);
+  --lemon:var(--gray-50);
+  --mint:var(--gray-50);
+  --line:var(--gray-100);
+  --fd:var(--font);
+  --fb:var(--font);
+  --rl:var(--r-card);
+  --pill:var(--r-pill);
+  --ease:.15s ease-out;
+  --soft-shadow:var(--shadow-nav);
   --gutter:clamp(20px,5vw,40px);
   --gap-s:clamp(56px,9vw,104px);
 }
 *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
 html{scroll-behavior:smooth;scrollbar-gutter:stable}
-body{color:var(--ink);background:#fff;font:1rem/1.6 var(--fb);-webkit-font-smoothing:antialiased}
+body{color:var(--gray-900);background:var(--page);font:400 16px/1.55 var(--font);-webkit-font-smoothing:antialiased}
 svg{display:block;max-width:100%}
 a{color:inherit}
 ul{list-style:none}
-h1,h2,h3{font-family:var(--fd);font-weight:700;line-height:1.1;letter-spacing:-.02em;text-wrap:balance}
-h1{font-size:clamp(2.75rem,7vw,5rem)}
-h2{font-size:clamp(1.75rem,4vw,2.5rem)}
+h1,h2,h3{color:var(--black);font-family:var(--font);font-weight:700;line-height:1.1;letter-spacing:-.02em;text-wrap:balance}
+h1{font-size:clamp(2.75rem,7vw,5rem);font-weight:800;letter-spacing:-.04em}
+h2{font-size:clamp(1.75rem,4vw,2.5rem);letter-spacing:-.035em}
 h3{font-size:1.25rem}
-p{font-weight:400;font-size:1.125rem;color:var(--ink-soft)}
-:focus-visible{outline:3px solid #6aa9ff;outline-offset:3px;border-radius:4px}
-.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+p{font-weight:400;font-size:var(--fs-body);color:var(--gray-500)}
+:focus-visible{outline:3px solid var(--brand-200);outline-offset:2px;border-radius:4px}
+.sr,.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 .container,.wide{width:70vw;max-width:none;margin-inline:auto}
 .section{padding-top:var(--gap-s)}
 body.is-locked{overflow:hidden}
 @media(max-width:900px){.container,.wide{width:calc(100% - var(--gutter) - var(--gutter))}}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}}

@@ -1,0 +1,95 @@
+<%#
+  Wallet funding in two steps (public/js/wallet-funding.js):
+    1. Amount (this section, inside its host: the Home wallet dialog or the join modal).
+    2. "Create bank transfer" opens a SEPARATE modal with the dynamic transfer account (the <dialog>
+       below; the script moves it to <body>). A host dialog marked data-funding-host="replace" (Home)
+       closes first; the join modal stays open underneath so its checkout is not lost.
+  Options: fundingInputId (unique per page), showTitle (default true), showDedicated (default true).
+%>
+<% const fid = fundingInputId; %>
+<section class="wallet-funding" data-wallet-funding-panel hidden aria-label="Fund your wallet">
+  <% if (locals.showTitle !== false) { %><h3 class="wallet-funding__title">Fund your wallet</h3><% } %>
+  <p class="wallet-funding__lead">Enter the amount to add to your SplitRush wallet.</p>
+  <form data-funding-form>
+    <label class="sr" for="<%= fid %>">Deposit amount (NGN)</label>
+    <div class="wallet-funding__stepper">
+      <button class="wallet-funding__step" type="button" data-funding-step="-1000" aria-label="Decrease by ₦1,000">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14"/></svg>
+      </button>
+      <div class="wallet-funding__amount">
+        <span aria-hidden="true">&#8358;</span>
+        <input id="<%= fid %>" type="number" name="amount" min="1000" max="20000" step="1" inputmode="numeric" value="5000" required aria-describedby="<%= fid %>-hint">
+      </div>
+      <button class="wallet-funding__step" type="button" data-funding-step="1000" aria-label="Increase by ₦1,000">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+      </button>
+    </div>
+    <p class="wallet-funding__hint" id="<%= fid %>-hint">Deposit between &#8358;1,000 and &#8358;20,000 per transfer. Your wallet balance cannot exceed &#8358;50,000.</p>
+    <div class="wallet-funding__presets" role="group" aria-label="Suggested amounts">
+      <button type="button" data-funding-preset="1000" aria-pressed="false">&#8358;1,000</button>
+      <button type="button" data-funding-preset="5000" aria-pressed="true">&#8358;5,000</button>
+      <button type="button" data-funding-preset="10000" aria-pressed="false">&#8358;10,000</button>
+      <button type="button" data-funding-preset="20000" aria-pressed="false">&#8358;20,000</button>
+    </div>
+    <button class="button wallet-funding__submit" type="submit" data-funding-submit>Create bank transfer</button>
+  </form>
+  <button class="wallet-funding__resume" type="button" data-funding-resume hidden>View your pending transfer</button>
+  <p class="wallet-funding__status" data-funding-status role="status" aria-live="polite"></p>
+  <% if (locals.showDedicated !== false) { %>
+    <div class="wallet-funding__dedicated" data-funding-dedicated hidden>
+      <p class="wallet-funding__or"><span>or</span></p>
+      <p><strong>Your dedicated account</strong> · reuse it for any deposit. Money is available once it settles.</p>
+      <dl>
+        <div><dt>Bank</dt><dd data-funding-dedicated-bank></dd></div>
+        <div><dt>Account number</dt><dd><span data-funding-dedicated-number></span> <button type="button" data-funding-copy-dedicated>Copy</button></dd></div>
+        <div data-funding-dedicated-name-row hidden><dt>Account name</dt><dd data-funding-dedicated-name></dd></div>
+      </dl>
+    </div>
+  <% } %>
+</section>
+
+<% const copyIcon = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 00-2-2H6a2 2 0 00-2 2v8a2 2 0 002 2h2"/></svg>'; %>
+<dialog class="funding-dialog" data-funding-transfer aria-labelledby="<%= fid %>-transfer-title">
+  <div class="funding-dialog__panel">
+    <div class="funding-dialog__head">
+      <h2 id="<%= fid %>-transfer-title" tabindex="-1" autofocus>Bank transfer</h2>
+      <button class="funding-dialog__close" type="button" data-funding-close aria-label="Close">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+      </button>
+    </div>
+    <div data-funding-account>
+      <div class="join-timer" data-funding-timer>
+        <span data-funding-timer-label>Account number expires in</span>
+        <strong data-funding-countdown>--:--</strong>
+      </div>
+      <dl class="join-account">
+        <div><dt>Amount to transfer</dt><dd data-funding-provider-amount></dd><button class="join-copy" type="button" data-funding-copy-amount aria-label="Copy amount"><%- copyIcon %></button></div>
+        <div><dt>Wallet credit</dt><dd data-funding-credit-amount></dd></div>
+        <div><dt>Bank name</dt><dd data-funding-bank></dd><button class="join-copy" type="button" data-funding-copy-bank aria-label="Copy bank name"><%- copyIcon %></button></div>
+        <div><dt>Account number</dt><dd data-funding-account-number></dd><button class="join-copy" type="button" data-funding-copy aria-label="Copy account number"><%- copyIcon %></button></div>
+        <div data-funding-account-name-row hidden><dt>Account name</dt><dd data-funding-account-name></dd><button class="join-copy" type="button" data-funding-copy-name aria-label="Copy account name"><%- copyIcon %></button></div>
+      </dl>
+      <p class="wallet-funding__instructions" data-funding-instructions hidden></p>
+      <p class="funding-dialog__note">Transfer the exact amount shown before the account expires. We credit your wallet only after Flutterwave verifies the payment.<span data-funding-expires-at></span></p>
+      <div class="funding-dialog__actions" data-funding-actions>
+        <button class="button" type="button" data-funding-sent>I've sent the money</button>
+        <button class="button button--secondary" type="button" data-funding-cancel>Cancel deposit</button>
+      </div>
+      <div class="join-confirm" data-funding-cancel-confirm hidden>
+        <p>Only cancel if you have not sent money. If a transfer still arrives, it will be credited to your wallet (or held for review if it would exceed your wallet limit).</p>
+        <div class="join-confirm__actions">
+          <button class="button button--secondary" type="button" data-funding-continue>Continue waiting</button>
+          <button class="button join-danger" type="button" data-funding-confirm-cancel>Confirm cancellation</button>
+        </div>
+      </div>
+    </div>
+    <div class="funding-dialog__done" data-funding-done hidden>
+      <span class="join-done__icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M6 12.5l4 4 8-9"/></svg></span>
+      <h3>Deposit verified</h3>
+    </div>
+    <p class="wallet-funding__status" data-funding-transfer-status role="status" aria-live="polite"></p>
+    <div class="funding-dialog__actions" data-funding-finish hidden>
+      <button class="button" type="button" data-funding-close>Done</button>
+    </div>
+  </div>
+</dialog>

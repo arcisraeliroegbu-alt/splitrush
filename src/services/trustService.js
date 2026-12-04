@@ -34,19 +34,45 @@ function assertCanSell(tier) {
   if (tier === 'suspended' || tier === 'banned') throw new AppError(403, 'This sharer is not currently allowed to sell', 'SHARER_RESTRICTED');
 }
 
-// New and restricted sharers get a seat cap and an extra payout holdback.
+// Only new (and restricted, 1-strike) sharers have an offer limit: new_tier_listing_cap listings at a
+// time (agreed: 5, editable on /admin/settings). Established sharers have no limit. Any plan size:
+// a listing always sells all of its plan's member seats. New sharers also get an extra payout holdback.
 async function getLimits(db, ownerId) {
   const { rows: [p] } = await db.query('SELECT trust_tier FROM owner_profiles WHERE user_id = $1', [ownerId]);
   const limited = !p || ['new', 'restricted'].includes(p.trust_tier);
+  const cap = Number(await getSetting('new_tier_listing_cap'));
   return {
     tier: p ? p.trust_tier : 'new',
-    seatCap: limited ? await getSetting('new_tier_seat_cap') : Infinity,
+    listingCap: limited ? (Number.isInteger(cap) && cap >= 1 ? cap : 5) : Infinity,
     holdbackDays: limited && (!p || p.trust_tier === 'new') ? await getSetting('new_tier_holdback_days') : 0,
   };
+}
+
+// Listings that use up a slot: live, paused (members may still hold seats) or awaiting review,
+// including "changes requested". Rejected, closed and archived listings do not count.
+async function openListingCount(db, ownerId) {
+  const { rows: [r] } = await db.query(
+    `SELECT count(*)::int AS n FROM subscriptions
+      WHERE owner_id = $1 AND (status IN ('active','paused') OR (status = 'pending_review' AND approval_status <> 'rejected'))`, [ownerId]);
+  return r.n;
+}
+
+// Throws when the sharer is at their listing limit. Call inside the create transaction after
+// locking the owner_profiles row, so two simultaneous requests can't both pass.
+async function assertCanOpenListing(db, ownerId) {
+  const limits = await getLimits(db, ownerId);
+  if (!Number.isFinite(limits.listingCap)) return limits;
+  const open = await openListingCount(db, ownerId);
+  if (open >= limits.listingCap) {
+    throw new AppError(422, limits.listingCap === 1
+      ? 'While you are new, you can run one offer at a time. Close your current offer, or wait until it is finished, to share another.'
+      : `While you are new, you can run up to ${limits.listingCap} offers at a time. Close one, or wait until one is finished, to share another.`, 'LISTING_CAP');
+  }
+  return limits;
 }
 
 async function recalculateAll(db) {
   const { rows } = await db.query('SELECT user_id FROM owner_profiles');
   for (const r of rows) await refreshTier(db, r.user_id);
 }
-module.exports = { computeTier, refreshTier, issueStrike, assertCanSell, getLimits, recalculateAll };
+module.exports = { computeTier, refreshTier, issueStrike, assertCanSell, getLimits, openListingCount, assertCanOpenListing, recalculateAll };

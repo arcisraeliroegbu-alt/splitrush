@@ -1,0 +1,45 @@
+<%# Landing footer (DESIGN.md §5.13). Category links use the categories table. %>
+<footer class="footer">
+  <div class="container">
+    <div class="footer__grid">
+      <div class="footer__brand">
+        <%- include('./site-logo') %>
+        <p>Split premium subscriptions with verified hosts. Pay in naira.</p>
+      </div>
+      <div>
+        <h4>Explore</h4>
+        <ul>
+          <li><a href="#offers" data-jump-cat="all">All plans</a></li>
+          <% (locals.categories || []).slice(0, 3).forEach(function (category) { %>
+            <li><a href="/?category=<%= encodeURIComponent(category.slug) %>#offers" data-jump-cat="<%= category.slug %>"><%= category.name %></a></li>
+          <% }) %>
+        </ul>
+      </div>
+      <div>
+        <h4>Hosts</h4>
+        <ul>
+          <% if (locals.user) { %>
+            <li><a href="/home/share">List a plan</a></li>
+            <li><a href="/home/listings">Your listings</a></li>
+          <% } else { %>
+            <li><a href="/?auth=signup" data-auth="signup">List a plan</a></li>
+          <% } %>
+          <li><a href="#how" data-goto-path="host">How hosting works</a></li>
+        </ul>
+      </div>
+      <div>
+        <h4>Company</h4>
+        <ul>
+          <li><a href="#how">How it works</a></li>
+          <li><a href="#faq">FAQ</a></li>
+          <li><a href="mailto:support@splitrush.com">Contact</a></li>
+          <li><a href="/terms">Terms</a> · <a href="/privacy">Privacy</a></li>
+        </ul>
+      </div>
+    </div>
+    <div class="footer__bottom">
+      <p>© <%= new Date().getFullYear() %> SplitRush</p>
+      <p>Not affiliated with the services listed. Trademarks belong to their owners.</p>
+    </div>
+  </div>
+</footer>

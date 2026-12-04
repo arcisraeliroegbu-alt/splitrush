@@ -7,17 +7,24 @@
     <% } else { %>
       <article class="listing-detail">
         <div>
+          <% if (listing.logo_path) { %><img class="listing-detail__logo" src="<%= listing.logo_path %>" alt=""><% } %>
+          <p class="listing-detail__badge"><%= listing.ownership_type === 'official' ? 'Official Store' : (listing.verification_status === 'verified' ? 'Verified host' : 'Community host') %></p>
           <h1><%= listing.title %></h1>
+          <p><%= listing.service_name %><% if (listing.plan_name) { %> · <%= listing.plan_name %><% } %></p>
           <p><%= listing.description || 'View the live listing details and join an available seat.' %></p>
           <div class="listing-detail__meta">
             <span><strong><%= listing.available_seats %></strong> seat<%= Number(listing.available_seats) === 1 ? '' : 's' %> left</span>
             <span>Host: <strong><%= listing.host_name || 'Marketplace host' %></strong></span>
+            <span>Listing ID: <strong><%= listing.id %></strong></span>
           </div>
         </div>
         <aside class="listing-detail__purchase">
           <strong>&#8358;<%= (Number(listing.plan_price) / 100).toLocaleString('en-NG') %></strong>
-          <span>/month</span>
-          <button class="button" type="button" data-join-id="<%= listing.id %>">Join Now</button>
+          <span>/<%= listing.billing_period || 'month' %></span>
+          <% if (listing.original_price && Number(listing.original_price) > Number(listing.plan_price)) { %>
+            <del>&#8358;<%= (Number(listing.original_price) / 100).toLocaleString('en-NG') %></del>
+          <% } %>
+          <button class="button" type="button" data-join-id="<%= listing.id %>" <%= Number(listing.available_seats) < 1 ? 'disabled' : '' %>><%= Number(listing.available_seats) < 1 ? 'Full' : 'Join' %></button>
         </aside>
       </article>
     <% } %>
@@ -25,4 +32,5 @@
 </main>
 <%- include('../partials/footer') %>
 <%- include('../partials/auth-modal') %>
-<%- include('../partials/scripts', { pageJs: ['landing'] }) %>
+<% if (listing) { %><%- include('../partials/join-checkout') %><% } %>
+<%- include('../partials/scripts', { pageJs: ['landing', 'wallet-funding', 'join-checkout'] }) %>

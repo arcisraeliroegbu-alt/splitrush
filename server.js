@@ -2,9 +2,13 @@
 require('dotenv').config();
 
 // Fail fast: a missing secret must stop the server, never silently run insecurely.
-['DATABASE_URL', 'JWT_SECRET', 'FLW_SECRET_KEY', 'FLW_SECRET_HASH', 'APP_BASE_URL'].forEach((k) => {
+['DATABASE_URL', 'JWT_SECRET', 'FLW_SECRET_KEY', 'FLW_SECRET_HASH'].forEach((k) => {
   if (!process.env[k]) { console.error(`Missing required env var: ${k}`); process.exit(1); }
 });
+if (!process.env.APP_URL && !process.env.APP_BASE_URL) {
+  console.error('Missing required env var: APP_URL');
+  process.exit(1);
+}
 
 const app = require('./src/app');
 const { pool } = require('./src/config/database');

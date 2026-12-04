@@ -1,0 +1,333 @@
+<%- include('../partials/head') %>
+<%
+  const naira = (kobo) => '₦' + Math.round(Number(kobo) / 100).toLocaleString('en-NG');
+  // Exact amounts for the pricing summary (₦57.50), whole naira when there are no kobo.
+  const nairaExact = (kobo) => '₦' + (Number(kobo) / 100).toLocaleString('en-NG', { minimumFractionDigits: Number(kobo) % 100 ? 2 : 0, maximumFractionDigits: 2 });
+  const METHOD = { invitation: 'Invited', credentials: 'Password', invite_link: 'Invite link' };
+  const SECRET = ['credentials', 'invite_link'];
+  const secretLabel = (l) => l.sharing_method === 'invite_link'
+    ? (l.has_credentials ? 'Update invite link' : 'Add invite link')
+    : (l.has_credentials ? 'Update login details' : 'Add login details');
+  const PERIOD = { monthly: '/mo', '30_days': '/mo', quarterly: '/3 mo', yearly: '/yr', one_time: '' };
+  const when = (value) => new Date(value).toLocaleString('en-NG', {
+    timeZone: 'Africa/Lagos', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit',
+  });
+  function listingState(l) {
+    if (l.status === 'closed') return { label: 'Closed', tone: '' };
+    if (l.status === 'paused') return { label: 'Paused', tone: '' };
+    if (l.approval_status === 'rejected') return { label: 'Not approved', tone: 'cancelled' };
+    if (l.approval_status === 'changes_requested') return { label: 'Changes requested', tone: 'pending' };
+    if (l.status === 'active' && l.approval_status === 'approved') return { label: 'Live', tone: 'active' };
+    return { label: 'In review', tone: 'pending' };
+  }
+  const REASON = { never_received: 'never received access', invite_missing: 'the invite did not arrive', login_wrong: 'the login details do not work',
+    lost_access: 'lost access', wrong_plan: 'wrong plan or service', other: 'an access problem' };
+  function memberState(m) {
+    if (m.open_case) return 'SplitRush case open';
+    if (m.problem) return 'Problem reported';
+    if (m.status === 'pending_invitation') return 'Waiting for your invite';
+    if (!m.access_confirmed_at) return 'Access sent, not confirmed yet';
+    return m.confirmed_by === 'timeout' ? 'Active (no reply in 3 days)' : 'Active, confirmed';
+  }
+%>
+<div class="dashboard-page">
+  <%- include('../partials/dashboard-header', { user, active: 'home' }) %>
+
+  <main class="container dashboard-container" data-my-listings data-profit-min="<%= profitLimits.minBps / 100 %>" data-profit-max="<%= profitLimits.maxBps / 100 %>">
+    <div class="share-flow">
+      <div class="dashboard-page-head">
+        <a class="dashboard-back" href="/home" aria-label="Back to home">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M11 18l-6-6 6-6"/></svg>
+        </a>
+        <h1 class="dashboard-greeting">My shared plans</h1>
+      </div>
+      <p class="dashboard-status" data-listings-status role="status" aria-live="polite"></p>
+
+      <% if (!listings.length) { %>
+        <div class="dashboard-empty share-empty">
+          <h2>No shared subscriptions yet</h2>
+          <p>Share a plan to start recovering your bill.</p>
+          <a class="button" href="/home/share">Share a subscription</a>
+        </div>
+      <% } else { %>
+        <div class="share-head-actions">
+          <a class="button button--secondary" href="/home/earnings">Earnings →</a>
+          <a class="button" href="/home/share">Share a subscription</a>
+        </div>
+
+        <% if (needsAction.length) { %>
+          <section class="share-listing needs-action" aria-labelledby="needs-action-title">
+            <h2 id="needs-action-title">Needs action (<%= needsAction.length %>)</h2>
+            <ul class="needs-action__list">
+              <% needsAction.forEach(function (t) { %>
+                <li>
+                  <div><strong><%= t.text %></strong><span><%= t.listing %> · by <time datetime="<%= new Date(t.due).toISOString() %>"><%= when(t.due) %></time></span></div>
+                  <% if (t.kind === 'case') { %><a class="button share-btn-sm" href="/home/cases/<%= t.caseId %>">Respond</a>
+                  <% } else if (t.kind === 'problem' || t.kind === 'deliver') { %><a class="button share-btn-sm" href="#member-<%= t.membershipId %>"><%= t.kind === 'deliver' ? 'Deliver' : 'View' %></a><% } %>
+                </li>
+              <% }) %>
+            </ul>
+          </section>
+        <% } %>
+
+        <% listings.forEach(function (l) {
+             const st = listingState(l);
+             const total = Number(l.total_seats) || 0;
+             const filled = Math.min(total, Number(l.filled) || 0);
+             const held = Math.min(total - filled, Number(l.held) || 0);
+             const open = Math.max(total - filled - held, 0);
+             const live = l.status === 'active' && l.approval_status === 'approved';
+             const editable = !['closed'].includes(l.status) && l.approval_status !== 'rejected';
+             const name = l.service_name + (l.plan_name ? ' · ' + l.plan_name : '');
+        %>
+          <article class="share-listing" aria-labelledby="listing-<%= l.id %>">
+            <div class="share-listing__head">
+              <% if (l.logo_path) { %>
+                <span class="tile tile--logo" aria-hidden="true"><img src="<%= l.logo_path %>" alt="" loading="lazy"></span>
+              <% } else { %>
+                <span class="tile" aria-hidden="true"><%= String(l.service_name || '?').charAt(0).toUpperCase() %></span>
+              <% } %>
+              <div class="share-listing__name">
+                <h2 id="listing-<%= l.id %>"><%= name %></h2>
+                <span class="dashboard-tag<%= st.tone ? ' dashboard-tag--' + st.tone : '' %>"><%= st.label %></span>
+              </div>
+            </div>
+
+            <p class="share-listing__price"><strong><%= naira(l.plan_price) %></strong> <span><%= PERIOD[l.billing_period] ?? '/mo' %> per person</span></p>
+
+            <div class="seats">
+              <div class="seats__row"><span class="seats__left"><%= filled %> filled · <%= held %> pending · <%= open %> open of <%= total %></span></div>
+              <span class="seats__line" role="img" aria-label="<%= filled %> of <%= total %> seats filled"><span class="seats__fill" style="width: <%= total ? Math.round(filled / total * 100) : 0 %>%"></span></span>
+              <p class="share-small">Pending requests and unpaid holds are not counted as filled seats.</p>
+            </div>
+
+            <% if (l.pricing) { %>
+              <dl class="join-summary">
+                <div><dt>Plan price</dt><dd><%= nairaExact(l.pricing.originalPrice) %></dd></div>
+                <div><dt>Your profit (<%= l.pricing.profitPercent %>%)</dt><dd><%= nairaExact(l.pricing.grossProfit) %></dd></div>
+                <div><dt>SplitRush fee (<%= l.pricing.platformFeePercent %>% of profit)</dt><dd>−<%= nairaExact(l.pricing.platformFee) %> (<%= nairaExact(l.pricing.profitFeePerSeat) %> per seat)</dd></div>
+                <div><dt>Your net profit</dt><dd><%= nairaExact(l.pricing.netProfit) %></dd></div>
+                <div><dt>Each member pays (incl. service fee)</dt><dd><%= nairaExact(l.pricing.joinerPaysPerSeat) %></dd></div>
+                <div class="join-summary__total"><dt>Total income if all <%= l.pricing.sellableSeats %> seats fill</dt><dd><%= nairaExact(l.pricing.totalIncome) %></dd></div>
+              </dl>
+            <% } else if (l.pricing_review_required) { %>
+              <div class="share-notice"><p class="share-notice__title">Priced under the old rules</p><p>This offer keeps its current price for now. SplitRush will review it and may re-price it under the new profit-based pricing.</p></div>
+            <% } %>
+
+            <% if (live && SECRET.includes(l.sharing_method) && !l.has_credentials) { %>
+              <div class="share-notice"><p class="share-notice__title">Add your <%= l.sharing_method === 'invite_link' ? 'invite link' : 'login details' %> to start taking joiners</p><p>Your offer is approved but hidden until <%= l.sharing_method === 'invite_link' ? 'the invite link is' : 'the login details are' %> saved. Members then get access instantly.</p></div>
+            <% } %>
+            <% if (l.paused_reason === 'group_report') { %>
+              <div class="share-notice"><p class="share-notice__title">Paused by SplitRush</p><p>Several members reported problems. New joiners can’t join while we review. Fix access for each member; SplitRush will reopen it once it works.</p></div>
+            <% } %>
+            <% if (l.latest_feedback && ['changes_requested', 'rejected'].includes(l.approval_status)) { %>
+              <div class="share-notice"><p class="share-notice__title">Feedback from our review</p><p><%= l.latest_feedback %></p></div>
+            <% } %>
+
+            <dl class="join-summary">
+              <div><dt>Approval</dt><dd><%= l.approval_mode === 'manual' ? 'You approve each request' : 'Instant join' %></dd></div>
+              <div><dt>Access</dt><dd><%= METHOD[l.sharing_method] || 'Invited' %><%= SECRET.includes(l.sharing_method) && l.has_credentials ? ' (saved)' : '' %></dd></div>
+              <div class="join-summary__total"><dt>Seat price for <%= filled %> filled <%= filled === 1 ? 'seat' : 'seats' %></dt><dd><%= naira(filled * Number(l.plan_price)) %></dd></div>
+            </dl>
+
+            <% if (editable) { %>
+              <div class="share-listing__actions">
+                <button class="button button--secondary share-btn-sm" type="button" data-action="edit" data-id="<%= l.id %>"
+                  data-price="<%= Math.round(Number(l.plan_price) / 100) %>" data-seats="<%= total %>" data-min-seats="<%= filled + held %>"
+                  data-description="<%= l.description || '' %>" data-name="<%= name %>"
+                  data-model="<%= l.pricing_model %>" data-profit="<%= l.profit_bps ? l.profit_bps / 100 : '' %>" data-plan-id="<%= l.plan_id || '' %>">Edit</button>
+                <% if ((live || (l.status === 'paused' && l.approval_status === 'approved')) && SECRET.includes(l.sharing_method)) { %>
+                  <button class="button button--secondary share-btn-sm" type="button" data-action="credentials" data-id="<%= l.id %>" data-name="<%= name %>" data-method="<%= l.sharing_method %>"><%= secretLabel(l) %></button>
+                <% } %>
+                <% if (l.status === 'active') { %>
+                  <button class="button button--secondary share-btn-sm" type="button" data-action="pause" data-id="<%= l.id %>" data-name="<%= name %>" data-members="<%= filled %>">Pause</button>
+                <% } %>
+                <button class="button button--secondary share-btn-sm" type="button" data-action="close" data-id="<%= l.id %>" data-name="<%= name %>" data-members="<%= filled %>">Close</button>
+              </div>
+            <% } %>
+
+            <% if (l.requests.length) { %>
+              <section class="share-people" aria-label="Join requests for <%= name %>">
+                <h3>Join requests</h3>
+                <% l.requests.forEach(function (r) { %>
+                  <div class="share-person">
+                    <span class="share-person__avatar" aria-hidden="true"><%= String(r.member_name || '?').charAt(0).toUpperCase() %></span>
+                    <div class="share-person__info"><strong><%= r.member_name %></strong><span>Respond by <time datetime="<%= new Date(r.sharer_deadline).toISOString() %>"><%= when(r.sharer_deadline) %></time></span></div>
+                    <div class="share-person__actions">
+                      <button class="button share-btn-sm" type="button" data-action="approve" data-id="<%= r.id %>" data-name="<%= r.member_name %>">Approve</button>
+                      <button class="button button--secondary share-btn-sm" type="button" data-action="reject" data-id="<%= r.id %>" data-name="<%= r.member_name %>">Reject</button>
+                    </div>
+                  </div>
+                <% }) %>
+              </section>
+            <% } %>
+
+            <% if (l.members.length) { %>
+              <section class="share-people" aria-label="Members of <%= name %>">
+                <h3>Members</h3>
+                <% l.members.forEach(function (m) { %>
+                  <div class="share-person" id="member-<%= m.id %>">
+                    <span class="share-person__avatar" aria-hidden="true"><%= String(m.member_name || '?').charAt(0).toUpperCase() %></span>
+                    <div class="share-person__info">
+                      <strong><%= m.member_name %></strong>
+                      <span><%= memberState(m) %> · Paid<% if (m.status === 'pending_invitation') { %> · Deliver by <time datetime="<%= new Date(m.invitation_deadline).toISOString() %>"><%= when(m.invitation_deadline) %></time><% } else if (m.delivered_at) { %> · Obligation ends <time datetime="<%= new Date(m.end_date).toISOString() %>"><%= when(m.end_date) %></time><% } %></span>
+                      <% if (m.invite_email && m.status === 'pending_invitation') { %><span>Invite: <%= m.invite_email %></span><% } %>
+                    </div>
+                    <div class="share-person__actions">
+                      <% if (m.status === 'pending_invitation' && l.sharing_method === 'invitation') { %>
+                        <button class="button share-btn-sm" type="button" data-action="deliver" data-id="<%= m.id %>" data-name="<%= m.member_name %>" data-email="<%= m.invite_email || '' %>">Deliver</button>
+                      <% } %>
+                      <% if (m.open_case) { %><a class="button button--secondary share-btn-sm" href="/home/cases/<%= m.open_case.id %>">Open case</a><% } %>
+                    </div>
+                    <% if (m.problem && !m.open_case) { %>
+                      <div class="share-problem">
+                        <p><strong><%= m.member_name %> reports <%= REASON[m.problem.reason] || 'an access problem' %></strong> · fix by <time datetime="<%= new Date(m.problem.fix_deadline).toISOString() %>"><%= when(m.problem.fix_deadline) %></time></p>
+                        <% if (m.problem.description) { %><p class="share-small"><%= m.problem.description %></p><% } %>
+                        <% if (m.problem.sharer_note) { %><p class="share-small">Your reply: <%= m.problem.sharer_note %></p><% } %>
+                        <% if (m.problem.joiner_choice === 'wait') { %><p class="share-small">The member is still waiting for you.</p><% } %>
+                        <div class="share-person__actions">
+                          <% if (SECRET.includes(l.sharing_method)) { %>
+                            <button class="button button--secondary share-btn-sm" type="button" data-action="credentials" data-id="<%= l.id %>" data-name="<%= name %>" data-method="<%= l.sharing_method %>"><%= l.sharing_method === 'invite_link' ? 'Update invite link' : 'Update login details' %></button>
+                          <% } %>
+                          <button class="button button--secondary share-btn-sm" type="button" data-action="reply" data-id="<%= m.id %>" data-name="<%= m.member_name %>">Reply</button>
+                          <button class="button share-btn-sm" type="button" data-action="fixed" data-id="<%= m.id %>" data-name="<%= m.member_name %>">Access is fixed</button>
+                        </div>
+                      </div>
+                    <% } %>
+                  </div>
+                <% }) %>
+              </section>
+            <% } else if (live) { %>
+              <p class="share-small share-people">No members yet.</p>
+            <% } %>
+          </article>
+        <% }) %>
+      <% } %>
+    </div>
+
+    <footer class="dashboard-footer">
+      <nav aria-label="Footer"><a href="mailto:support@splitrush.com">Help</a><a href="/terms">Terms</a><a href="/privacy">Privacy</a><a href="mailto:support@splitrush.com">Contact</a></nav>
+      <p>© <%= new Date().getFullYear() %> SplitRush. All rights reserved.</p>
+    </footer>
+  </main>
+
+  <!-- Deliver an invite (S2): the sharer must confirm the exact invite email before marking it sent -->
+  <dialog class="dashboard-dialog" data-deliver-dialog aria-labelledby="deliver-title">
+    <form class="dashboard-dialog__panel share-form" data-deliver-form novalidate>
+      <h2 id="deliver-title" data-deliver-title>Invite member</h2>
+      <div class="share-field">
+        <span class="share-label">Invite email</span>
+        <div class="share-row"><strong class="deliver-email" data-deliver-email></strong><button class="button button--secondary share-btn-sm" type="button" data-deliver-copy>Copy</button></div>
+      </div>
+      <ol class="share-small deliver-steps">
+        <li>Open the service’s family or member settings.</li>
+        <li>Send the invite to the email above, exactly as shown.</li>
+        <li>Come back and confirm below. The member’s 30 days start now.</li>
+      </ol>
+      <label class="join-terms"><input type="checkbox" data-deliver-check><span>I have sent the invite to this exact email</span></label>
+      <p class="share-error" data-deliver-error role="alert"></p>
+      <div class="share-actions share-actions--dialog">
+        <button class="button button--secondary" type="button" data-dialog-cancel>Cancel</button>
+        <button class="button" type="submit" data-deliver-submit disabled>Mark invite sent</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Reply to a problem report (shown in the member's app; the email only says a reply exists) -->
+  <dialog class="dashboard-dialog" data-reply-dialog aria-labelledby="reply-title">
+    <form class="dashboard-dialog__panel share-form" data-reply-form novalidate>
+      <h2 id="reply-title" data-reply-title>Reply</h2>
+      <div class="share-field">
+        <label class="share-label" for="reply-note">Message</label>
+        <textarea class="share-input" id="reply-note" name="note" rows="3" maxlength="1000" required></textarea>
+        <p class="share-hint">Never put passwords here. Use “Update login details” instead.</p>
+      </div>
+      <p class="share-error" data-reply-error role="alert"></p>
+      <div class="share-actions share-actions--dialog">
+        <button class="button button--secondary" type="button" data-dialog-cancel>Cancel</button>
+        <button class="button" type="submit">Send reply</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Confirm (pause, close, approve, reject, access fixed) -->
+  <dialog class="dashboard-dialog" data-confirm-dialog aria-labelledby="confirm-title">
+    <form class="dashboard-dialog__panel" method="dialog" data-confirm-form>
+      <h2 id="confirm-title" data-confirm-title></h2>
+      <p data-confirm-body></p>
+      <p class="share-error" data-confirm-error role="alert"></p>
+      <div class="share-actions share-actions--dialog">
+        <button class="button button--secondary" type="button" data-dialog-cancel>Go back</button>
+        <button class="button" type="submit" data-confirm-ok>Confirm</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Edit the profit (calculated pricing) or the legacy price/seats, and notes (sends the offer back to review) -->
+  <dialog class="dashboard-dialog" data-edit-dialog aria-labelledby="edit-title">
+    <form class="dashboard-dialog__panel share-form" data-edit-form novalidate>
+      <h2 id="edit-title">Edit offer</h2>
+      <p class="share-small" data-edit-name></p>
+      <div class="share-field" data-edit-profit-group hidden>
+        <label class="share-label" for="edit-profit">Your profit (%)</label>
+        <input class="share-input" id="edit-profit" name="profit" type="number" inputmode="decimal" step="0.01">
+        <p class="share-hint" data-edit-profit-hint></p>
+        <dl class="join-summary" data-edit-quote aria-live="polite"></dl>
+      </div>
+      <div class="share-field" data-edit-legacy>
+        <label class="share-label" for="edit-price">Price per person (₦)</label>
+        <input class="share-input" id="edit-price" name="price" type="number" inputmode="numeric" min="1" step="1" required>
+      </div>
+      <div class="share-field" data-edit-legacy>
+        <label class="share-label" for="edit-seats">Seats to share</label>
+        <input class="share-input" id="edit-seats" name="seats" type="number" inputmode="numeric" min="1" max="20" step="1" required>
+        <p class="share-hint" data-edit-seats-hint></p>
+      </div>
+      <div class="share-field">
+        <label class="share-label" for="edit-description">Service restrictions or requirements (optional)</label>
+        <textarea class="share-input" id="edit-description" name="description" rows="3" maxlength="500"></textarea>
+      </div>
+      <div class="share-notice"><p>Changes go back to review before they’re live.</p></div>
+      <p class="share-error" data-edit-error role="alert"></p>
+      <div class="share-actions share-actions--dialog">
+        <button class="button button--secondary" type="button" data-dialog-cancel>Cancel</button>
+        <button class="button" type="submit">Save changes</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Login details or invite link for approved offers (stored encrypted by the server) -->
+  <dialog class="dashboard-dialog" data-credentials-dialog aria-labelledby="credentials-title">
+    <form class="dashboard-dialog__panel share-form" data-credentials-form novalidate autocomplete="off">
+      <h2 id="credentials-title" data-credentials-title>Login details</h2>
+      <p class="share-small" data-credentials-name></p>
+      <div class="share-field" data-cred-link hidden>
+        <label class="share-label" for="cred-link">Invite link</label>
+        <input class="share-input" id="cred-link" name="inviteLink" type="url" maxlength="2000" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="https://">
+        <p class="share-hint">The join link from the service (it must start with https://). It’s never emailed.</p>
+      </div>
+      <div class="share-field" data-cred-login>
+        <label class="share-label" for="cred-username">Account email or username</label>
+        <input class="share-input" id="cred-username" name="username" type="text" maxlength="500" autocomplete="off" autocapitalize="off" spellcheck="false">
+      </div>
+      <div class="share-field" data-cred-login>
+        <label class="share-label" for="cred-password">Account password</label>
+        <div class="share-row">
+          <input class="share-input" id="cred-password" name="password" type="password" maxlength="2000" autocomplete="new-password" autocapitalize="off" spellcheck="false">
+          <button class="button button--secondary share-btn-sm" type="button" data-toggle-password aria-controls="cred-password" aria-pressed="false">Show</button>
+        </div>
+      </div>
+      <div class="share-field">
+        <label class="share-label" for="cred-instructions">Instructions (optional)</label>
+        <textarea class="share-input" id="cred-instructions" name="instructions" rows="2" maxlength="2000" placeholder="e.g. Use profile 3"></textarea>
+      </div>
+      <div class="share-notice"><p class="share-notice__title">Who sees these details</p><p>Only members who have joined and paid. They’re stored encrypted and replace anything saved before.</p></div>
+      <p class="share-error" data-credentials-error role="alert"></p>
+      <div class="share-actions share-actions--dialog">
+        <button class="button button--secondary" type="button" data-dialog-cancel>Cancel</button>
+        <button class="button" type="submit">Save details</button>
+      </div>
+    </form>
+  </dialog>
+</div>
+<%- include('../partials/scripts', { pageJs: ['dashboard-shared', 'my-listings'] }) %>

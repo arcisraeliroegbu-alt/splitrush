@@ -1,0 +1,293 @@
+<%- include('../partials/head') %>
+<%
+  const naira = (kobo) => '₦' + Math.round(Number(kobo) / 100).toLocaleString('en-NG');
+  const PERIOD = { monthly: '/mo', '30_days': '/mo', quarterly: '/3 mo', yearly: '/yr', one_time: '' };
+  const day = (v) => v ? new Date(v).toLocaleDateString('en-NG', { timeZone: 'Africa/Lagos', day: 'numeric', month: 'short', year: 'numeric' }) : '';
+  const dayTime = (v) => v ? new Date(v).toLocaleString('en-NG', { timeZone: 'Africa/Lagos', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) : '';
+  const discount = (price, original) => (Number(original) > Number(price) ? Math.round((1 - Number(price) / Number(original)) * 100) : 0);
+  function listingState(l) {
+    if (l.status === 'closed') return ['Closed', ''];
+    if (l.status === 'paused') return [l.paused_reason === 'group_report' ? 'Paused by SplitRush' : 'Paused', ''];
+    if (l.approval_status === 'rejected') return ['Not approved', 'cancelled'];
+    if (l.approval_status === 'changes_requested') return ['Changes requested', 'pending'];
+    if (l.status === 'active' && l.approval_status === 'approved') return ['Live', 'active'];
+    return ['Pending review', 'pending'];
+  }
+  const JOINED_STATE = {
+    waiting: ['Waiting for access', 'pending'], overdue: ['Access overdue', 'cancelled'], access_ready: ['Access ready', 'active'],
+    active: ['Active', 'active'], fixed: ['Fixed? Please confirm', 'pending'], problem: ['Problem reported', 'pending'],
+    fix_overdue: ['Not fixed in 24h', 'cancelled'], in_review: ['In review', 'pending'], ending_soon: ['Ending soon', 'pending'],
+    ended: ['Ended', 'expired'], completed: ['Completed', 'expired'], refunded: ['Refunded', 'cancelled'],
+    cancelled: ['Cancelled', 'cancelled'], left: ['Left', 'cancelled'],
+  };
+  const RENEWAL_KEYS = ['ending_soon', 'ended', 'completed'];
+  const isRenewal = (m) => m.card_state === 'expired' || m.status_key === 'ending_soon';
+  // Joined cards: times come from the server (seconds_left, serverNow); the page script only keeps
+  // the countdown ticking from the server's clock. Access details are never rendered here.
+  const iso = (v) => (v ? new Date(v).toISOString() : '');
+  const elapsedPct = (start, end, now) => {
+    const s0 = +new Date(start); const e0 = +new Date(end); const n0 = +new Date(now);
+    if (!(e0 > s0)) return 100;
+    return Math.max(0, Math.min(100, Math.floor(((n0 - s0) / (e0 - s0)) * 100)));
+  };
+  const periodDays = (start, end) => (start && end ? Math.round((+new Date(end) - +new Date(start)) / 86400000) : 0);
+  const timeLeft = (seconds) => {
+    const t = Math.max(0, Number(seconds) || 0); const d = Math.floor(t / 86400); const h = Math.floor((t % 86400) / 3600); const mi = Math.floor((t % 3600) / 60);
+    return d > 0 ? d + 'd ' + h + 'h left' : (h > 0 ? h + 'h ' + mi + 'm left' : (mi > 0 ? mi + 'm left' : 'under 1m left'));
+  };
+  const METHOD = { credentials: ['Password', 'lock'], invite_link: ['Invite link', 'link'], invitation: ['Invite', 'mail'] };
+  const ACTIVE_HINT = {
+    access_ready: 'Does it work? Confirm on the subscription page.',
+    problem: 'Problem reported. Follow it on the subscription page.',
+    fix_overdue: 'Your host didn\'t fix the problem in 24h. Choose what to do on the subscription page.',
+    fixed: 'Your host says it\'s fixed. Please check and confirm on the subscription page.',
+  };
+  const OTHER_NOTE = {
+    in_review: 'A SplitRush case is open for this seat.', refunded: 'This seat was refunded to your SplitRush wallet.',
+    cancelled: 'This seat was cancelled and refunded to your wallet.', left: 'You left this seat. Unused time went back to your wallet.',
+    completed: 'This seat has ended.', ended: 'This seat has ended.',
+  };
+  const noteRows = (m) => [
+    ['From your host', m.access_instructions], ['Requirements', m.listing_notes],
+    ['Plan rules', m.plan_restrictions], [m.service_name + ' sharing rules', m.sharing_rules],
+  ].filter((n) => n[1] && String(n[1]).trim());
+  const isLive = (status, approval) => status === 'active' && approval === 'approved';
+  const payoutCreated = created.filter((l) => Number(l.on_hold) > 0);
+  const renewals = joined.filter(isRenewal);
+  const counts = { all: created.length + joined.length, created: created.length, joined: joined.length, renewal: renewals.length, payout: payoutCreated.length, bookmark: bookmarks.length };
+  const TABS = [['all', 'All'], ['created', 'Created'], ['joined', 'Joined'], ['renewal', 'Renewal'], ['payout', 'Payout'], ['bookmark', 'Bookmark']];
+  const ICON = {
+    check: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 5 5 9-10"/></svg>',
+    tag: '<svg class="ico-tag" viewBox="0 0 24 24" aria-hidden="true"><path d="M20.6 13.4 13.4 20.6a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8z"/><circle cx="7.5" cy="7.5" r="1.6"/></svg>',
+    pencil: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg>',
+    bookmark: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></svg>',
+    share: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.6 13.5 6.8 4M15.4 6.5l-6.8 4"/></svg>',
+    users: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8"/></svg>',
+    external: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><path d="M15 3h6v6M10 14 21 3"/></svg>',
+    clock: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>',
+    calendar: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18"/></svg>',
+    calendarX: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18M10 14l4 4M14 14l-4 4"/></svg>',
+    eye: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>',
+    copy: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg>',
+    refresh: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.6-6.4"/><path d="M21 4v5h-5"/></svg>',
+    history: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 2.6-6.4"/><path d="M3 4v5h5M12 8v4l3 2"/></svg>',
+    whatsapp: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.5 11.6a8.5 8.5 0 0 1-12.6 7.5L3.5 20.5l1.4-4.3A8.5 8.5 0 1 1 20.5 11.6z"/><path d="M9 8.5c.3 2.6 2.9 5.2 5.5 5.5l1.2-1.2-1.8-1-1 .6a4.4 4.4 0 0 1-2.3-2.3l.6-1-1-1.8z"/></svg>',
+    mail: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg>',
+    lock: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>',
+    link: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></svg>',
+    chevron: '<svg class="subs-notes__chev" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>',
+  };
+  let index = 0;
+%>
+<div class="dashboard-page">
+  <%- include('../partials/dashboard-header', { user, active: 'subs' }) %>
+
+  <main class="container dashboard-container" data-my-subs data-server-now="<%= serverNow %>">
+    <div class="subs-head">
+      <h1 class="dashboard-greeting">My subs</h1>
+      <a class="button subs-head__create" href="/home/share"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Create</a>
+    </div>
+    <p class="dashboard-status" data-my-subs-status role="status" aria-live="polite"></p>
+
+    <section class="dashboard-wallet subs-summary" aria-label="Payout summary">
+      <div class="subs-summary__item">
+        <p class="dashboard-wallet__label">Pending payout</p>
+        <p class="subs-summary__value"><%= naira(totals.pending) %></p>
+      </div>
+      <div class="subs-summary__item">
+        <p class="dashboard-wallet__label">Total paid out</p>
+        <p class="subs-summary__value"><%= naira(totals.paidOut) %></p>
+      </div>
+    </section>
+
+    <div class="cats subs-tabs-wrap">
+      <div class="chips chips--cats chips--wrap subs-tabs" role="tablist" aria-label="Filter my subscriptions" data-subs-tabs>
+        <% TABS.forEach(function (t, i) { %>
+          <button class="chip chip--cat" type="button" role="tab" aria-selected="<%= i === 0 ? 'true' : 'false' %>" aria-controls="subs-cards" data-subs-tab="<%= t[0] %>">
+            <%= t[1] %> <span class="subs-tabs__count">· <span data-subs-count="<%= t[0] %>"><%= counts[t[0]] %></span></span>
+          </button>
+        <% }) %>
+      </div>
+    </div>
+
+    <section class="dashboard-section subs-cards-section" aria-label="Subscriptions">
+      <div class="dashboard-offers subs-cards" id="subs-cards" data-subs-cards>
+
+        <% created.forEach(function (l) {
+             const st = listingState(l); const total = Number(l.total_seats) || 0;
+             const taken = Math.min(total, (Number(l.filled) || 0) + (Number(l.held) || 0)); const left = Math.max(total - taken, 0);
+             const off = discount(l.plan_price, l.original_price); const live = isLive(l.status, l.approval_status); %>
+          <article class="card subs-card" style="--i:<%= index++ %>" data-subs-card data-tabs="all created<%= Number(l.on_hold) > 0 ? ' payout' : '' %>">
+            <span class="dashboard-tag<%= st[1] ? ' dashboard-tag--' + st[1] : '' %> card__badge subs-card__status"><%= st[0] %></span>
+            <div class="card__top">
+              <% if (l.logo_path) { %><span class="tile tile--logo" aria-hidden="true"><img src="<%= l.logo_path %>" alt="" loading="lazy"></span>
+              <% } else { %><span class="tile" aria-hidden="true"><%= String(l.service_name || '?').charAt(0).toUpperCase() %></span><% } %>
+              <div class="card__name"><h3><%= l.service_name %></h3><p class="card__plan"><%= l.plan_name || l.title %></p></div>
+            </div>
+            <div class="price">
+              <span class="price__main"><strong><%= naira(l.plan_price) %></strong><span class="price__per"><%= PERIOD[l.billing_period] ?? '/mo' %></span><% if (off) { %><s><%= naira(l.original_price) %></s><% } %></span>
+              <% if (off) { %><em class="price__off"><%- ICON.tag %><%= off %>% off</em><% } %>
+            </div>
+            <div class="subs-card__people">
+              <p class="subs-card__owner"><span class="subs-card__avatar" aria-hidden="true"><%= String(user.full_name || 'Y').charAt(0).toUpperCase() %></span>Created by you<%- ICON.check %></p>
+              <% if (Number(l.on_hold) > 0) { %>
+                <p class="subs-card__meta">Pending payout <%= naira(l.on_hold) %><%= l.next_release ? ' · next release ' + day(l.next_release) : '' %></p>
+              <% } else { %>
+                <p class="subs-card__meta"><%= live ? 'Taking new members' : (st[0] === 'Pending review' ? 'SplitRush is reviewing your offer' : st[0]) %></p>
+              <% } %>
+            </div>
+            <div class="seats">
+              <div class="seats__row"><span class="seats__left subs-card__seats"><%- ICON.users %><%= left %> <%= left === 1 ? 'seat' : 'seats' %> left</span></div>
+              <span class="seats__line" role="img" aria-label="<%= taken %> of <%= total %> seats taken"><span class="seats__fill" style="width:<%= total ? Math.round(taken / total * 100) : 0 %>%"></span></span>
+            </div>
+            <div class="subs-card__actions">
+              <a class="btn btn--primary subs-card__main" href="/home/listings#listing-<%= l.id %>"><%- ICON.pencil %>Manage</a>
+              <% if (live) { %>
+                <button class="subs-card__icon" type="button" data-bookmark="<%= l.id %>" aria-pressed="<%= l.bookmarked ? 'true' : 'false' %>" aria-label="<%= l.bookmarked ? 'Remove bookmark' : 'Bookmark' %>"><%- ICON.bookmark %></button>
+                <button class="subs-card__icon" type="button" data-share="<%= l.id %>" data-share-name="<%= l.service_name %>" aria-label="Share <%= l.service_name %>"><%- ICON.share %></button>
+              <% } %>
+            </div>
+          </article>
+        <% }) %>
+
+        <% joined.forEach(function (m) {
+             const state = m.card_state;
+             const st = state === 'active' ? ['Active', 'active'] : state === 'expired' ? ['Expired', 'cancelled'] : (JOINED_STATE[m.status_key] || [m.status_key, '']);
+             const live = isLive(m.listing_status, m.approval_status);
+             const canRenew = live && m.service_status === 'active' && m.eligibility_status === 'approved';
+             const timed = state === 'active' || state === 'expired';
+             const pct = state === 'expired' ? 100 : elapsedPct(m.start_date, m.end_date, serverNow);
+             const days = periodDays(m.start_date, m.end_date);
+             const notes = noteRows(m);
+             const renewHref = '/home/subs/' + m.id + '?renew=1';
+             const supportHref = support.whatsapp
+               ? 'https://wa.me/' + support.whatsapp + '?text=' + encodeURIComponent('Hi SplitRush, I need help with my ' + m.service_name + ' subscription (ref ' + String(m.id).slice(0, 8) + ').')
+               : 'mailto:' + support.email + '?subject=' + encodeURIComponent('Help with my ' + m.service_name + ' subscription (ref ' + String(m.id).slice(0, 8) + ')'); %>
+          <article class="card subs-card subs-card--joined is-<%= state %>" style="--i:<%= index++ %>" data-subs-card
+                   data-tabs="all joined<%= isRenewal(m) ? ' renewal' : '' %>" data-member-card data-membership-id="<%= m.id %>"
+                   data-state="<%= state %>" data-method="<%= m.sharing_method %>"
+                   <% if (timed) { %>data-start="<%= iso(m.start_date) %>" data-end="<%= iso(m.end_date) %>"<% } %>>
+            <div class="card__top">
+              <% if (m.logo_path) { %><span class="tile tile--logo" aria-hidden="true"><img src="<%= m.logo_path %>" alt="" loading="lazy"></span>
+              <% } else { %><span class="tile" aria-hidden="true"><%= String(m.service_name || '?').charAt(0).toUpperCase() %></span><% } %>
+              <div class="card__name"><h3><%= m.service_name %></h3><p class="card__plan"><%= m.plan_name || m.title %></p></div>
+              <div class="subs-card__top-actions">
+                <% if (live && state !== 'expired') { %>
+                  <button class="subs-card__icon" type="button" data-bookmark="<%= m.listing_id %>" aria-pressed="<%= m.bookmarked ? 'true' : 'false' %>" aria-label="<%= m.bookmarked ? 'Remove bookmark' : 'Bookmark' %>"><%- ICON.bookmark %></button>
+                <% } %>
+                <a class="subs-card__icon" href="/home/subs/<%= m.id %>" aria-label="Open the <%= m.service_name %> subscription page"><%- ICON.external %></a>
+              </div>
+            </div>
+
+            <div class="subs-badges">
+              <span class="dashboard-tag<%= st[1] ? ' dashboard-tag--' + st[1] : '' %> subs-badge" data-state-badge><span class="subs-badge__dot" aria-hidden="true"></span><%= st[0] %></span>
+              <% if (state === 'active') { %>
+                <span class="subs-badge subs-badge--time" data-time-left><%- ICON.clock %><span data-time-left-text><%= timeLeft(m.seconds_left) %></span></span>
+              <% } else if (state === 'expired') { %>
+                <span class="subs-badge subs-badge--date"><%- ICON.calendarX %><%= day(m.end_date) %></span>
+              <% } %>
+              <% if (METHOD[m.sharing_method]) { %><span class="subs-badge subs-badge--method"><%- ICON[METHOD[m.sharing_method][1]] %><%= METHOD[m.sharing_method][0] %></span><% } %>
+            </div>
+
+            <% if (state === 'active' && ACTIVE_HINT[m.status_key]) { %><p class="subs-card__hint"><a href="/home/subs/<%= m.id %>"><%= ACTIVE_HINT[m.status_key] %></a></p><% } %>
+            <p class="subs-card__dates"><%- ICON.calendar %><span>Purchased <%= dayTime(m.paid_at || m.created_at) %><% if (timed && days) { %> · <%= days %>-day period<% } %></span></p>
+
+            <% if (timed) { %>
+              <div class="subs-period" data-period>
+                <div class="subs-period__row"><span>Subscription period</span><span class="subs-period__pct" data-elapsed-label><%= pct %>% elapsed</span></div>
+                <span class="seats__line subs-period__line" role="progressbar" aria-label="Subscription period elapsed" aria-valuemin="0" aria-valuemax="100" aria-valuenow="<%= pct %>" data-elapsed-track><span class="seats__fill" data-elapsed-bar style="width:<%= pct %>%"></span></span>
+              </div>
+            <% } %>
+
+            <% if (state === 'active') { %>
+              <div class="subs-access" data-access>
+                <% if (m.sharing_method === 'credentials') { %>
+                  <button class="btn btn--primary subs-access__btn" type="button" data-reveal-login><%- ICON.eye %>Show login details</button>
+                  <div class="subs-creds" data-creds hidden></div>
+                <% } else if (m.sharing_method === 'invite_link') { %>
+                  <button class="btn btn--primary subs-access__btn" type="button" data-open-link><%- ICON.external %>Open invite link</button>
+                  <button class="btn btn--primary subs-access__btn" type="button" data-copy-link><%- ICON.copy %>Copy link</button>
+                  <p class="subs-access__fallback" data-link-fallback hidden></p>
+                <% } else { %>
+                  <p class="subs-access__note">Invite sent to <strong><%= m.invite_email || 'your email' %></strong><% if (m.delivered_at) { %> on <%= dayTime(m.delivered_at) %><% } %>. Check your inbox (and spam), then accept it in <%= m.service_name %>.</p>
+                <% } %>
+                <% if (m.status_key === 'ending_soon' && canRenew) { %>
+                  <a class="btn btn--outline subs-access__btn" href="<%= renewHref %>"><%- ICON.refresh %>Renew early</a>
+                <% } %>
+              </div>
+            <% } %>
+
+            <% if (timed) { %>
+              <div class="subs-locked" data-locked <%= state === 'expired' ? '' : 'hidden' %>>
+                <p class="subs-locked__notice"><%- ICON.history %><span>Subscription expired — <%= m.sharing_method === 'invitation' ? 'access ended' : 'credentials locked' %></span></p>
+                <% if (canRenew) { %>
+                  <a class="btn btn--primary subs-access__btn" href="<%= renewHref %>"><%- ICON.refresh %>Renew</a>
+                <% } else { %>
+                  <p class="subs-access__note">This plan can't be renewed right now. <a href="/home/explore">Find a similar plan</a>.</p>
+                <% } %>
+                <a class="btn btn--outline subs-access__btn" href="<%= supportHref %>" target="_blank" rel="noopener noreferrer"><%- support.whatsapp ? ICON.whatsapp : ICON.mail %>Support</a>
+              </div>
+            <% } else if (state === 'waiting') { %>
+              <p class="subs-access__note">Paid. Your host must send the invite<% if (m.invite_email) { %> to <strong><%= m.invite_email %></strong><% } %> by <%= dayTime(m.invitation_deadline) %>. We'll notify you when it's sent.</p>
+              <a class="btn btn--primary subs-access__btn" href="/home/subs/<%= m.id %>">View</a>
+            <% } else { %>
+              <p class="subs-access__note"><%= OTHER_NOTE[m.status_key] || 'See the subscription page for details.' %></p>
+              <a class="btn btn--primary subs-access__btn" href="/home/subs/<%= m.id %>">View</a>
+            <% } %>
+
+            <p class="subs-card__msg" data-card-status role="status" aria-live="polite"></p>
+
+            <details class="subs-notes">
+              <summary>View instructions &amp; notes<%- ICON.chevron %></summary>
+              <% if (notes.length) { %>
+                <dl class="subs-notes__list">
+                  <% notes.forEach(function (n) { %><div><dt><%= n[0] %></dt><dd><%= n[1] %></dd></div><% }) %>
+                </dl>
+              <% } else { %>
+                <p class="subs-notes__empty">No extra instructions from the host.</p>
+              <% } %>
+              <% if (m.sharing_method !== 'invitation') { %><p class="subs-notes__empty">Any private note from the host appears with your <%= m.sharing_method === 'invite_link' ? 'invite link' : 'login details' %> while your seat is active.</p><% } %>
+            </details>
+          </article>
+        <% }) %>
+
+        <% bookmarks.forEach(function (b) {
+             const total = Number(b.total_seats) || 0; const taken = Math.min(total, Number(b.taken) || 0); const left = Math.max(total - taken, 0);
+             const off = discount(b.plan_price, b.original_price); %>
+          <article class="card subs-card" style="--i:<%= index++ %>" data-subs-card data-tabs="bookmark" hidden>
+            <div class="card__top">
+              <% if (b.logo_path) { %><span class="tile tile--logo" aria-hidden="true"><img src="<%= b.logo_path %>" alt="" loading="lazy"></span>
+              <% } else { %><span class="tile" aria-hidden="true"><%= String(b.service_name || '?').charAt(0).toUpperCase() %></span><% } %>
+              <div class="card__name"><h3><%= b.service_name %></h3><p class="card__plan"><%= b.plan_name || b.title %></p></div>
+            </div>
+            <div class="price">
+              <span class="price__main"><strong><%= naira(b.plan_price) %></strong><span class="price__per"><%= PERIOD[b.billing_period] ?? '/mo' %></span><% if (off) { %><s><%= naira(b.original_price) %></s><% } %></span>
+              <% if (off) { %><em class="price__off"><%- ICON.tag %><%= off %>% off</em><% } %>
+            </div>
+            <div class="seats">
+              <div class="seats__row"><span class="seats__left subs-card__seats"><%- ICON.users %><%= left < 1 ? 'Full' : left + ' ' + (left === 1 ? 'seat' : 'seats') + ' left' %></span></div>
+              <span class="seats__line" role="img" aria-label="<%= taken %> of <%= total %> seats taken"><span class="seats__fill" style="width:<%= total ? Math.round(taken / total * 100) : 0 %>%"></span></span>
+            </div>
+            <div class="subs-card__actions">
+              <a class="btn btn--primary subs-card__main" href="/subscriptions/<%= b.id %>">View offer</a>
+              <button class="subs-card__icon" type="button" data-bookmark="<%= b.id %>" aria-pressed="true" aria-label="Remove bookmark"><%- ICON.bookmark %></button>
+              <button class="subs-card__icon" type="button" data-share="<%= b.id %>" data-share-name="<%= b.service_name %>" aria-label="Share <%= b.service_name %>"><%- ICON.share %></button>
+            </div>
+          </article>
+        <% }) %>
+
+        <div class="dashboard-empty subs-empty" data-subs-empty hidden>
+          <p data-subs-empty-text></p>
+          <a class="button" href="/home/explore" data-subs-empty-explore>Explore subs</a>
+          <a class="button" href="/home/share" data-subs-empty-create hidden>Share a subscription</a>
+        </div>
+      </div>
+    </section>
+
+    <footer class="dashboard-footer">
+      <nav aria-label="Footer"><a href="mailto:support@splitrush.com">Help</a><a href="/terms">Terms</a><a href="/privacy">Privacy</a><a href="mailto:support@splitrush.com">Contact</a></nav>
+      <p>© <%= new Date().getFullYear() %> SplitRush. All rights reserved.</p>
+    </footer>
+  </main>
+</div>
+<%- include('../partials/scripts', { pageJs: ['dashboard-shared', 'my-subs'] }) %>

@@ -1,0 +1,136 @@
+<%- include('_shell-open', { title, activePage, user, heading }) %>
+<%
+  const when = (v) => v ? new Date(v).toLocaleString('en-NG', { timeZone: 'Africa/Lagos', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) : '—';
+  const REASON = { never_received: 'Never received', invite_missing: 'Invite missing', login_wrong: 'Login wrong', lost_access: 'Lost access', wrong_plan: 'Wrong plan', other: 'Other' };
+%>
+<div class="admin-metrics">
+  <div class="admin-metric"><span>Overdue deliveries</span><strong><%= overdue.length %></strong></div>
+  <div class="admin-metric"><span>Open problem reports</span><strong><%= problems.length %></strong></div>
+  <div class="admin-metric"><span>Grouped cases (listing paused)</span><strong><%= incidents.length %></strong></div>
+  <div class="admin-metric"><span>Auto-confirmed (silent, 7 days)</span><strong><%= autoConfirmed %></strong></div>
+</div>
+
+<section class="admin-section">
+  <h2>Grouped problems (2+ members within 24h)</h2>
+  <p class="admin-muted">The listing is paused for new joiners. Only an admin can resume it.</p>
+  <div class="admin-card-list">
+    <% incidents.forEach(function (i) { %>
+      <article class="admin-card">
+        <div class="admin-card__head">
+          <div><h3><%= i.service_name %> · <%= i.title %></h3><p class="admin-muted">Sharer <%= i.sharer || 'SplitRush' %> · <%= i.members_affected %> members affected · opened <%= when(i.opened_at) %></p></div>
+          <span class="admin-badge <%= i.listing_status === 'paused' ? 'admin-badge--warn' : '' %>">Listing <%= i.listing_status %></span>
+        </div>
+        <form class="admin-inline-form" data-api-form data-endpoint="/api/admin/incidents/<%= i.id %>/resolve" data-method="POST" data-reload>
+          <label>Resolution note (required)<textarea name="note" minlength="10" required placeholder="What you checked and what was decided"></textarea></label>
+          <div class="admin-checks"><label><input type="checkbox" name="resumeListing" data-boolean> Resume the listing for new joiners</label></div>
+          <div class="admin-actions"><button class="button" type="submit">Resolve</button></div>
+          <p class="admin-status" data-form-status role="status" aria-live="polite"></p>
+        </form>
+        <% if (i.sharer_id) { %>
+          <form class="admin-inline-form" data-api-form data-endpoint="/api/admin/sharers/<%= i.sharer_id %>/strike" data-method="POST" data-reload>
+            <label>Strike reason<input name="reason" minlength="10" required placeholder="e.g. Shared account stopped working for all members"></label>
+            <div class="admin-actions"><button class="button button--secondary" type="submit">Record a strike</button></div>
+            <p class="admin-status" data-form-status role="status" aria-live="polite"></p>
+          </form>
+        <% } %>
+      </article>
+    <% }) %>
+    <% if (!incidents.length) { %><p class="admin-empty">No grouped problems.</p><% } %>
+  </div>
+</section>
+
+<section class="admin-section">
+  <h2>Overdue deliveries (12-hour deadline passed)</h2>
+  <div class="admin-table-wrap">
+    <table class="admin-table">
+      <thead><tr><th>Member</th><th>Listing</th><th>Sharer</th><th>Deadline</th><th>Actions</th></tr></thead>
+      <tbody>
+      <% overdue.forEach(function (m) { %>
+        <tr>
+          <td><strong><%= m.joiner %></strong><% if (m.invite_email) { %><p class="admin-muted">Invite to <%= m.invite_email %></p><% } %></td>
+          <td><%= m.service_name %><p class="admin-muted"><%= m.title %></p></td>
+          <td><%= m.sharer || 'SplitRush Official' %></td>
+          <td><span class="admin-badge admin-badge--bad"><%= when(m.invitation_deadline) %></span></td>
+          <td>
+            <% if (m.sharer_id) { %>
+              <form class="admin-inline-form" data-api-form data-endpoint="/api/admin/memberships/<%= m.id %>/message-sharer" data-method="POST">
+                <label>Message the sharer<input name="message" minlength="5" required placeholder="Please deliver access now"></label>
+                <button class="button button--secondary" type="submit">Send</button>
+                <p class="admin-status" data-form-status role="status" aria-live="polite"></p>
+              </form>
+            <% } %>
+            <form class="admin-inline-form" data-api-form data-endpoint="/api/admin/memberships/<%= m.id %>/cancel-undelivered" data-method="POST" data-reload>
+              <label>Cancel and refund the member in full (reason)<input name="reason" minlength="10" required></label>
+              <button class="button" type="submit">Cancel and refund</button>
+              <p class="admin-status" data-form-status role="status" aria-live="polite"></p>
+            </form>
+          </td>
+        </tr>
+      <% }) %>
+      <% if (!overdue.length) { %><tr><td colspan="5" class="admin-empty">No overdue deliveries.</td></tr><% } %>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section class="admin-section">
+  <h2>Open problem reports</h2>
+  <div class="admin-table-wrap">
+    <table class="admin-table">
+      <thead><tr><th>Member</th><th>Listing / sharer</th><th>Problem</th><th>Fix by</th><th>Member’s choice</th><th>Actions</th></tr></thead>
+      <tbody>
+      <% problems.forEach(function (p) { const late = p.fix_deadline && new Date(p.fix_deadline) < new Date(); %>
+        <tr>
+          <td><strong><%= p.joiner %></strong><p class="admin-muted">Reported <%= when(p.reported_at) %></p></td>
+          <td><%= p.service_name %><p class="admin-muted"><%= p.sharer || 'SplitRush Official' %><%= p.incident_id ? ' · part of a grouped case' : '' %></p></td>
+          <td><strong><%= REASON[p.reason] || 'Access problem' %></strong><p class="admin-muted"><%= p.description || '' %></p><% if (p.sharer_note) { %><p class="admin-muted">Sharer: <%= p.sharer_note %></p><% } %></td>
+          <td><span class="admin-badge <%= late ? 'admin-badge--bad' : 'admin-badge--warn' %>"><%= when(p.fix_deadline) %></span></td>
+          <td><%= p.joiner_choice === 'wait' ? 'Waiting' : (late ? 'Not chosen yet' : '—') %></td>
+          <td>
+            <% if (p.sharer_id) { %>
+              <form class="admin-inline-form" data-api-form data-endpoint="/api/admin/memberships/<%= p.membership_id %>/message-sharer" data-method="POST">
+                <label>Message the sharer<input name="message" minlength="5" required></label>
+                <button class="button button--secondary" type="submit">Send</button>
+                <p class="admin-status" data-form-status role="status" aria-live="polite"></p>
+              </form>
+            <% } %>
+          </td>
+        </tr>
+      <% }) %>
+      <% if (!problems.length) { %><tr><td colspan="6" class="admin-empty">No open problems. Problems escalated to SplitRush appear under Cases.</td></tr><% } %>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section class="admin-section">
+  <h2>Waiting for delivery (within 12 hours)</h2>
+  <div class="admin-table-wrap">
+    <table class="admin-table">
+      <thead><tr><th>Member</th><th>Listing</th><th>Sharer</th><th>Deadline</th></tr></thead>
+      <tbody>
+      <% waiting.forEach(function (m) { %>
+        <tr><td><%= m.joiner %></td><td><%= m.service_name %></td><td><%= m.sharer || 'SplitRush Official' %></td><td><%= when(m.invitation_deadline) %></td></tr>
+      <% }) %>
+      <% if (!waiting.length) { %><tr><td colspan="4" class="admin-empty">Nothing waiting.</td></tr><% } %>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section class="admin-section">
+  <h2>Delivered, not confirmed yet</h2>
+  <p class="admin-muted">Counted as working 72 hours after delivery if the member stays silent.</p>
+  <div class="admin-table-wrap">
+    <table class="admin-table">
+      <thead><tr><th>Member</th><th>Listing</th><th>Sharer</th><th>Delivered</th></tr></thead>
+      <tbody>
+      <% unconfirmed.forEach(function (m) { %>
+        <tr><td><%= m.joiner %></td><td><%= m.service_name %></td><td><%= m.sharer || 'SplitRush Official' %></td><td><%= when(m.delivered_at) %></td></tr>
+      <% }) %>
+      <% if (!unconfirmed.length) { %><tr><td colspan="4" class="admin-empty">Nothing awaiting confirmation.</td></tr><% } %>
+      </tbody>
+    </table>
+  </div>
+</section>
+<%- include('_shell-close') %>

@@ -10,7 +10,11 @@ const jobs = [
   ['accessPulse', '0 * * * *', require('./accessPulse')],
   ['autoResolveDisputes', '*/15 * * * *', require('./autoResolveDisputes')],
   ['reconcilePayments', '*/15 * * * *', require('./reconcilePayments')],
-  ['reconcileRefunds', '*/30 * * * *', require('./reconcileRefunds')],
+  ['reconcileWalletFunding', '*/5 * * * *', require('./reconcileWalletFunding')],
+  ['reconcileRefunds', '*/5 * * * *', require('./reconcileRefunds')],
+  ['escalateUnresolved', '*/15 * * * *', require('./escalateUnresolved')],
+  ['sendNotificationEmails', '* * * * *', require('./sendNotificationEmails')],
+  ['processWithdrawals', '*/5 * * * *', require('./processWithdrawals')],
   ['evaluateFundsRelease', '0 * * * *', require('./evaluateFundsRelease')],
   ['recalculateTiers', '0 3 * * *', { run: () => trust.recalculateAll(db) }],
 ];

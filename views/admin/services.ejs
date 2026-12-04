@@ -1,0 +1,65 @@
+<%- include('_shell-open', { title, activePage, user }) %>
+<section class="admin-section">
+  <h2>Add service</h2>
+  <form class="admin-form" data-api-form data-endpoint="/api/admin/services" data-method="POST" data-reload>
+    <div class="admin-form-grid">
+      <label>Name<input name="name" required maxlength="80"></label>
+      <label>Slug (optional)<input name="slug" maxlength="100"></label>
+      <label>Category<select name="categoryId"><option value="">Uncategorised</option><% categories.forEach(function (category) { %><option value="<%= category.id %>"><%= category.name %></option><% }) %></select></label>
+      <label class="wide">Description<textarea name="description" maxlength="1000"></textarea></label>
+      <label class="wide">Sharing rules<textarea name="sharingRules" maxlength="2000" placeholder="Summarise eligibility and plan restrictions"></textarea></label>
+    </div>
+    <div class="admin-actions"><button class="button" type="submit">Add service</button></div>
+    <p class="admin-status" data-form-status role="status" aria-live="polite"></p>
+  </form>
+</section>
+<section class="admin-section">
+  <h2>Services and terms review</h2>
+  <div class="admin-card-list">
+    <% services.forEach(function (service) { %>
+      <article class="admin-card">
+        <div class="admin-card__head">
+          <div><h3><%= service.name %></h3><p class="admin-muted"><%= service.category_name || 'Uncategorised' %> · <%= service.plan_count %> plans · <%= service.listing_count %> listings</p>
+            <p><span class="admin-badge"><%= service.eligibility_status %></span> <span class="admin-badge"><%= service.status %></span></p>
+            <p class="admin-muted">Approved access methods: <%= [service.invitation_sharing_allowed && 'Invited', service.credential_sharing_allowed && 'Password', service.invite_link_sharing_allowed && 'Invite link'].filter(Boolean).join(', ') || 'none' %></p></div>
+          <% if (service.logo_path) { %><img class="admin-logo" src="<%= service.logo_path %>" alt=""><% } %>
+        </div>
+        <form class="admin-inline-form" data-api-form data-endpoint="/api/admin/services/<%= service.id %>" data-method="PATCH" data-reload>
+          <label>Name<input name="name" value="<%= service.name %>" required></label>
+          <label>Slug<input name="slug" value="<%= service.slug %>" required></label>
+          <label>Category<select name="categoryId"><option value="">Uncategorised</option><% categories.forEach(function (category) { %><option value="<%= category.id %>" <%= category.id === service.category_id ? 'selected' : '' %>><%= category.name %></option><% }) %></select></label>
+          <label>Status<select name="status"><option value="active" <%= service.status === 'active' ? 'selected' : '' %>>Active</option><option value="inactive" <%= service.status === 'inactive' ? 'selected' : '' %>>Inactive</option></select></label>
+          <label class="wide">Description<textarea name="description"><%= service.description || '' %></textarea></label>
+          <label class="wide">Sharing rules<textarea name="sharingRules"><%= service.sharing_rules || '' %></textarea></label>
+          <div class="admin-actions"><button class="button button--secondary" type="submit">Save service</button></div>
+          <p class="admin-status" data-form-status role="status" aria-live="polite"></p>
+        </form>
+        <form class="admin-inline-form" data-api-form data-endpoint="/api/admin/services/<%= service.id %>/logo" data-method="POST" data-upload data-reload>
+          <label>Upload logo (PNG/JPEG)<input type="file" name="file" accept="image/png,image/jpeg" required></label>
+          <div class="admin-actions"><button class="button button--secondary" type="submit">Upload logo</button></div>
+          <p class="admin-status" data-form-status role="status" aria-live="polite"></p>
+        </form>
+        <details>
+          <summary>Review provider terms</summary>
+          <form class="admin-inline-form" data-api-form data-endpoint="/api/admin/services/<%= service.id %>/review" data-method="POST" data-reload>
+            <label>Plan tier<input name="planTier" required value="Standard"></label>
+            <label>Terms URL<input name="termsUrl" type="url" required placeholder="https://"></label>
+            <label>Clause reference<input name="clauseReference" required minlength="3"></label>
+            <div class="admin-checks">
+              <label><input type="checkbox" name="sharingAllowed" data-boolean> Sharing allowed</label>
+              <label><input type="checkbox" name="unrelatedUsersAllowed" data-boolean> Unrelated users allowed</label>
+              <label><input type="checkbox" name="commercialAllowed" data-boolean> Commercial use allowed</label>
+              <label><input type="checkbox" name="invitationsSupported" data-boolean> Invitations supported</label>
+              <label><input type="checkbox" name="credentialSharingAllowed" data-boolean> Password (shared login) explicitly allowed</label>
+              <label><input type="checkbox" name="inviteLinksAllowed" data-boolean> Invite links explicitly allowed</label>
+            </div>
+            <div class="admin-actions"><button class="button" type="submit">Save terms review</button></div>
+            <p class="admin-status" data-form-status role="status" aria-live="polite"></p>
+          </form>
+        </details>
+      </article>
+    <% }) %>
+    <% if (!services.length) { %><p class="admin-empty">No services have been created.</p><% } %>
+  </div>
+</section>
+<%- include('_shell-close') %>

@@ -1,0 +1,35 @@
+<%# Landing navigation (DESIGN.md §5.1). Log in / Sign up open the existing auth dialog (auth.js). %>
+<header class="nav" id="nav">
+  <div class="container nav__inner">
+    <%- include('./site-logo') %>
+
+    <nav class="nav__links" aria-label="Main">
+      <a href="#offers">Marketplace</a>
+      <a href="#how">How it works</a>
+      <a href="#faq">Support</a>
+    </nav>
+
+    <div class="nav__actions">
+      <button class="icon-btn" id="search-toggle" type="button" aria-label="Search plans" aria-expanded="false" aria-controls="search-panel">
+        <svg class="icon-search" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+        <svg class="icon-close" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+      </button>
+      <% if (locals.user) { %>
+        <a href="/home" class="btn btn--primary btn--nav">Dashboard</a>
+      <% } else { %>
+        <a href="/?auth=login" class="nav__signin" data-auth="login">Log in</a>
+        <a href="/?auth=signup" class="btn btn--primary btn--nav" data-auth="signup">Sign up</a>
+      <% } %>
+    </div>
+  </div>
+
+  <div class="search-panel" id="search-panel" hidden>
+    <div class="container">
+      <form class="search" role="search" id="search-form" action="/" method="get">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+        <label for="search" class="sr-only">Search subscriptions</label>
+        <input id="search" name="search" type="search" placeholder="Search Netflix, Spotify, Canva…" autocomplete="off" value="<%= locals.search || '' %>" />
+      </form>
+    </div>
+  </div>
+</header>

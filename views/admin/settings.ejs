@@ -1,0 +1,85 @@
+<%- include('_shell-open', { title, activePage, user }) %>
+<%
+  // Values are stored in kobo / basis points / fractions; this page shows naira, % and days.
+  // Every save goes to PATCH /api/admin/settings, which checks each value's range again.
+  const ngn = (kobo) => (Number(kobo) / 100);
+  const pct = (bps) => Number(bps) / 100;
+  function changed(key) {
+    const m = meta[key];
+    if (!m) return 'Default value (never changed)';
+    return 'Last changed ' + new Date(m.updated_at).toLocaleString('en-NG', { timeZone: 'Africa/Lagos', day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' })
+      + (m.admin_name ? ' by ' + m.admin_name : '');
+  }
+%>
+<section class="admin-section">
+  <h2>Offers</h2>
+  <p class="admin-muted">How many offers (listings) a new sharer can run at the same time. Established sharers have no limit. An offer counts while it is live, paused or waiting for review; rejected and closed offers don't count. Any plan size counts as one offer. Official Store listings have no limit.</p>
+  <form class="admin-form" data-api-form data-endpoint="/api/admin/settings" data-method="PATCH" data-reload>
+    <div class="admin-form-grid">
+      <label>Offers at a time: new sharers
+        <input name="new_tier_listing_cap" type="number" min="1" max="20" step="1" value="<%= values.new_tier_listing_cap %>" data-number required>
+        <span class="admin-muted">Also applies to restricted sharers (1 active strike). <%= changed('new_tier_listing_cap') %></span></label>
+    </div>
+    <div class="admin-actions"><button class="button" type="submit">Save offer limit</button></div>
+    <p class="admin-status" data-form-status role="status" aria-live="polite"></p>
+  </form>
+</section>
+
+<section class="admin-section">
+  <h2>Pricing</h2>
+  <p class="admin-muted">Sharers pick their profit inside this range (it can only be narrowed, never set outside 15–25%). Seat prices are then calculated from each plan's original price. Changes apply to new offers and re-prices; existing offers keep their price.</p>
+  <form class="admin-form" data-api-form data-endpoint="/api/admin/settings" data-method="PATCH" data-reload>
+    <div class="admin-form-grid">
+      <label>Lowest profit sharers can choose (%)
+        <input name="profit_min_bps" type="number" min="15" max="25" step="0.01" value="<%= pct(values.profit_min_bps) %>" data-scale="100" required>
+        <span class="admin-muted"><%= changed('profit_min_bps') %></span></label>
+      <label>Highest profit sharers can choose (%)
+        <input name="profit_max_bps" type="number" min="15" max="25" step="0.01" value="<%= pct(values.profit_max_bps) %>" data-scale="100" required>
+        <span class="admin-muted"><%= changed('profit_max_bps') %></span></label>
+      <label>Starting profit on the share page (%)
+        <input name="profit_default_bps" type="number" min="15" max="25" step="0.01" value="<%= pct(values.profit_default_bps) %>" data-scale="100" required>
+        <span class="admin-muted"><%= changed('profit_default_bps') %></span></label>
+      <label>Highest seat price allowed (NGN)
+        <input name="max_listing_price" type="number" min="100" step="0.01" value="<%= ngn(values.max_listing_price) %>" data-money required>
+        <span class="admin-muted">A plan whose calculated seat price is above this can't be shared. <%= changed('max_listing_price') %></span></label>
+      <label>Lowest seat price for older offers (NGN)
+        <input name="min_listing_price" type="number" min="1" step="0.01" value="<%= ngn(values.min_listing_price) %>" data-money required>
+        <span class="admin-muted">Only used when an offer made before the new pricing has its price edited. <%= changed('min_listing_price') %></span></label>
+    </div>
+    <div class="admin-actions"><button class="button" type="submit">Save pricing</button></div>
+    <p class="admin-status" data-form-status role="status" aria-live="polite"></p>
+  </form>
+</section>
+
+<section class="admin-section">
+  <h2>Earnings and withdrawals</h2>
+  <form class="admin-form" data-api-form data-endpoint="/api/admin/settings" data-method="PATCH" data-reload>
+    <div class="admin-form-grid">
+      <label>Minimum withdrawal (NGN)
+        <input name="min_payout" type="number" min="100" max="100000" step="0.01" value="<%= ngn(values.min_payout) %>" data-money required>
+        <span class="admin-muted"><%= changed('min_payout') %></span></label>
+      <label>Extra days new sharers' earnings are held
+        <input name="new_tier_holdback_days" type="number" min="0" max="60" step="1" value="<%= values.new_tier_holdback_days %>" data-number required>
+        <span class="admin-muted">Added to the usual month + 48 hours, for sharers still at the "new" level. Applies to new sales. <%= changed('new_tier_holdback_days') %></span></label>
+    </div>
+    <div class="admin-actions"><button class="button" type="submit">Save earnings settings</button></div>
+    <p class="admin-status" data-form-status role="status" aria-live="polite"></p>
+  </form>
+</section>
+
+<section class="admin-section">
+  <h2>Cases</h2>
+  <form class="admin-form" data-api-form data-endpoint="/api/admin/settings" data-method="PATCH" data-reload>
+    <div class="admin-form-grid">
+      <label>Cases above this amount need a full admin review (NGN)
+        <input name="dispute_threshold" type="number" min="0" step="0.01" value="<%= ngn(values.dispute_threshold) %>" data-money required>
+        <span class="admin-muted"><%= changed('dispute_threshold') %></span></label>
+      <label>Automatically decided cases picked for a random check (%)
+        <input name="audit_sample_rate" type="number" min="0" max="100" step="0.1" value="<%= Math.round(Number(values.audit_sample_rate) * 1000) / 10 %>" data-scale="0.01" required>
+        <span class="admin-muted"><%= changed('audit_sample_rate') %></span></label>
+    </div>
+    <div class="admin-actions"><button class="button" type="submit">Save case settings</button></div>
+    <p class="admin-status" data-form-status role="status" aria-live="polite"></p>
+  </form>
+</section>
+<%- include('_shell-close') %>

@@ -1,0 +1,35 @@
+<%- include('../partials/head') %>
+<div class="dashboard-page">
+  <%- include('../partials/dashboard-header', { user, active: 'home' }) %>
+
+  <main class="container dashboard-container" data-transactions>
+    <div class="dashboard-page-head">
+      <a class="dashboard-back" href="/home" aria-label="Back to home">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M11 18l-6-6 6-6"/></svg>
+      </a>
+      <h1 class="dashboard-greeting">Transactions</h1>
+      <button class="button button--secondary share-btn-sm dashboard-page-head__action" type="button" data-withdraw-open>Withdraw</button>
+    </div>
+    <p class="dashboard-status" data-tx-status role="status" aria-live="polite">Loading your transactions…</p>
+
+    <div class="cats tx-filters" data-tx-filters hidden>
+      <div class="chips chips--cats chips--wrap" role="tablist" aria-label="Filter transactions">
+        <button class="chip chip--cat" type="button" role="tab" aria-selected="true" data-tx-filter="all">All</button>
+        <button class="chip chip--cat" type="button" role="tab" aria-selected="false" data-tx-filter="credit">Credits</button>
+        <button class="chip chip--cat" type="button" role="tab" aria-selected="false" data-tx-filter="debit">Debits</button>
+      </div>
+    </div>
+
+    <section class="dashboard-section" aria-label="Transaction history">
+      <div data-tx-history aria-live="polite"><p class="dashboard-empty">Loading your transactions…</p></div>
+      <p class="tx-note" data-tx-note hidden></p>
+    </section>
+
+    <footer class="dashboard-footer">
+      <nav aria-label="Footer"><a href="mailto:support@splitrush.com">Help</a><a href="/terms">Terms</a><a href="/privacy">Privacy</a><a href="mailto:support@splitrush.com">Contact</a></nav>
+      <p>© <%= new Date().getFullYear() %> SplitRush. All rights reserved.</p>
+    </footer>
+  </main>
+  <%- include('../partials/withdraw-dialog', { minWithdrawal: locals.minWithdrawal, payoutsEnabled: locals.payoutsEnabled }) %>
+</div>
+<%- include('../partials/scripts', { pageJs: ['dashboard-shared', 'withdraw', 'transactions'] }) %>

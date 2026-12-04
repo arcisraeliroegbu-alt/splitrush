@@ -1,0 +1,170 @@
+<%# Join checkout: one modal, five steps. Desktop = centred dialog, mobile = bottom sheet. %>
+<dialog class="join-sheet" data-join-checkout aria-labelledby="join-sheet-title">
+  <div class="join-sheet__frame" data-step="details">
+    <header class="join-sheet__bar">
+      <button class="join-sheet__icon-btn" type="button" data-join-back aria-label="Back" hidden>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>
+      </button>
+      <h2 class="join-sheet__bar-title" id="join-sheet-title" data-join-bar-title>Subscription details</h2>
+      <div class="join-sheet__bar-actions">
+        <button class="join-sheet__icon-btn" type="button" data-join-bookmark aria-label="Save subscription" aria-pressed="false" hidden>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4h12v16l-6-4-6 4z"/></svg>
+        </button>
+        <button class="join-sheet__icon-btn" type="button" data-join-share aria-label="Share subscription" hidden>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="18" cy="5" r="2.5"/><circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="19" r="2.5"/><path d="M8.2 10.8l7.6-4.4M8.2 13.2l7.6 4.4"/></svg>
+        </button>
+        <button class="join-sheet__icon-btn" type="button" data-join-close aria-label="Close">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+        </button>
+      </div>
+    </header>
+
+    <div class="join-sheet__body">
+      <p class="join-sheet__loading" data-join-loading>Loading the latest details…</p>
+
+      <!-- Step 1: subscription details -->
+      <section class="join-step" data-join-step="details" hidden>
+        <div class="join-hero">
+          <span class="join-hero__logo" data-join-logo aria-hidden="true"></span>
+          <div class="join-hero__text">
+            <h3 data-join-title></h3>
+            <p data-join-plan></p>
+            <p class="join-hero__price"><strong data-join-price></strong><span data-join-period></span></p>
+          </div>
+        </div>
+        <div class="join-desc" data-join-desc-wrap hidden>
+          <p class="join-desc__text" data-join-desc></p>
+          <button class="join-link" type="button" data-join-desc-toggle hidden>See more</button>
+        </div>
+        <div class="join-savings" data-join-savings hidden>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M7.5 12.5l3 3 6-6.5"/></svg>
+          <div><strong data-join-savings-title></strong><span data-join-savings-text></span></div>
+        </div>
+        <div class="join-host">
+          <span class="join-host__avatar" data-join-host-initial aria-hidden="true"></span>
+          <span class="join-host__name" data-join-host></span>
+          <span class="join-host__badge" data-join-host-verified hidden>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l2.4 2.1 3.2-.3.8 3.1 2.8 1.6-1.2 3 1.2 3-2.8 1.6-.8 3.1-3.2-.3L12 22l-2.4-2.1-3.2.3-.8-3.1L2.8 15.5l1.2-3-1.2-3 2.8-1.6.8-3.1 3.2.3z"/><path d="M8.5 12.2l2.3 2.3 4.7-4.8" class="tick"/></svg>
+            <span class="sr">Verified host</span>
+          </span>
+        </div>
+        <dl class="join-stats">
+          <div><dt>Price per seat</dt><dd data-join-stat-price></dd></div>
+          <div><dt>Total seats</dt><dd data-join-stat-total></dd></div>
+          <div><dt>Seats filled</dt><dd data-join-stat-filled></dd></div>
+          <div><dt>Seats left</dt><dd data-join-stat-left></dd></div>
+          <div><dt>Listed</dt><dd data-join-stat-listed></dd></div>
+          <div><dt>Access until</dt><dd data-join-stat-until></dd></div>
+        </dl>
+        <div class="join-capacity">
+          <p data-join-capacity-label></p>
+          <div class="join-capacity__bar" aria-hidden="true"><span data-join-capacity-fill></span></div>
+        </div>
+        <div class="join-members" data-join-members hidden>
+          <h4>Members</h4>
+          <div class="join-members__row">
+            <div class="join-members__avatars" data-join-member-avatars aria-hidden="true"></div>
+            <span data-join-member-count></span>
+          </div>
+        </div>
+        <details class="join-rules" data-join-rules hidden>
+          <summary>Sharing rules</summary>
+          <ul data-join-rules-list></ul>
+        </details>
+        <p class="join-notice" data-join-notice hidden></p>
+      </section>
+
+      <!-- Step 2: order summary and terms -->
+      <section class="join-step" data-join-step="summary" hidden>
+        <h3 class="join-step__title" data-join-summary-title></h3>
+        <p class="join-step__lead">Check everything before you pay.</p>
+        <h4 class="join-step__label">Summary</h4>
+        <dl class="join-summary">
+          <div><dt>Subscription seat price</dt><dd data-join-seat-price></dd></div>
+          <div><dt>SplitRush platform fee (10%)</dt><dd data-join-platform-fee></dd></div>
+          <div><dt>Billing cycle</dt><dd data-join-billing></dd></div>
+          <div><dt>Access until</dt><dd data-join-until></dd></div>
+          <div class="join-summary__total"><dt>Total</dt><dd data-join-total></dd></div>
+        </dl>
+        <div class="join-invite" data-join-invite hidden>
+          <label for="join-invite-email">Invite email</label>
+          <input id="join-invite-email" type="email" autocomplete="email" maxlength="254" data-join-invite-email>
+          <p class="join-hint">The host sends your invite to this address within 12 hours. Use the email you use for this service.</p>
+        </div>
+        <label class="join-terms">
+          <input type="checkbox" data-join-terms>
+          <span data-join-terms-text>I understand SplitRush is an independent platform and is not affiliated with the subscription provider, and I agree to comply with the provider's terms of use and the applicable sharing rules.</span>
+        </label>
+      </section>
+
+      <!-- Step 3: payment method -->
+      <section class="join-step" data-join-step="payment" hidden>
+        <h3 class="join-step__title">Choose payment method</h3>
+        <div class="join-methods" role="radiogroup" aria-label="Payment method">
+          <label class="join-method" data-join-method-wallet>
+            <input type="radio" name="join-method" value="wallet" data-join-method>
+            <span class="join-method__icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="13" rx="3"/><path d="M16 12.5h2M3 9h15a2 2 0 012 2"/></svg>
+            </span>
+            <span class="join-method__text">
+              <strong>Wallet balance</strong>
+              <span data-join-wallet-line></span>
+            </span>
+            <button class="join-chip" type="button" data-join-fund hidden>Fund wallet</button>
+            <span class="join-method__radio" aria-hidden="true"></span>
+          </label>
+          <label class="join-method">
+            <input type="radio" name="join-method" value="bank" data-join-method>
+            <span class="join-method__icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24"><path d="M3 10l9-5 9 5M5 10v8M9.5 10v8M14.5 10v8M19 10v8M3 20h18"/></svg>
+            </span>
+            <span class="join-method__text">
+              <strong>Bank transfer</strong>
+              <span>Pay from any Nigerian bank app</span>
+            </span>
+            <span class="join-method__radio" aria-hidden="true"></span>
+          </label>
+        </div>
+        <p class="join-hint" data-join-method-hint hidden></p>
+        <%- include('./wallet-funding-panel', { fundingInputId: 'join-wallet-funding-amount' }) %>
+      </section>
+
+      <!-- Step 4: bank transfer details -->
+      <section class="join-step" data-join-step="transfer" hidden>
+        <h3 class="join-step__title">Bank transfer</h3>
+        <div class="join-timer">
+          <span data-join-timer-label>Account number expires in</span>
+          <strong data-join-countdown>--:--</strong>
+        </div>
+        <dl class="join-account">
+          <div><dt>Amount</dt><dd data-join-provider-amount></dd><button class="join-copy" type="button" data-join-copy="amount" aria-label="Copy amount"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 00-2-2H6a2 2 0 00-2 2v8a2 2 0 002 2h2"/></svg></button></div>
+          <div><dt>Bank name</dt><dd data-join-bank-name></dd><button class="join-copy" type="button" data-join-copy="bank" aria-label="Copy bank name"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 00-2-2H6a2 2 0 00-2 2v8a2 2 0 002 2h2"/></svg></button></div>
+          <div><dt>Account number</dt><dd data-join-account-number></dd><button class="join-copy" type="button" data-join-copy="number" aria-label="Copy account number"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 00-2-2H6a2 2 0 00-2 2v8a2 2 0 002 2h2"/></svg></button></div>
+          <div data-join-account-name-row hidden><dt>Account name</dt><dd data-join-account-name></dd><button class="join-copy" type="button" data-join-copy="name" aria-label="Copy account name"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 00-2-2H6a2 2 0 00-2 2v8a2 2 0 002 2h2"/></svg></button></div>
+        </dl>
+        <p class="join-hint" data-join-instructions></p>
+        <div class="join-confirm" data-join-cancel-confirm hidden>
+          <p>Only cancel if you have not sent money. If a transfer still arrives, you get the seat if one is free, or the money goes to your SplitRush wallet.</p>
+          <div class="join-confirm__actions">
+            <button class="button button--secondary" type="button" data-join-continue>Keep waiting</button>
+            <button class="button join-danger" type="button" data-join-confirm-cancel>Yes, cancel</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Step 5: done -->
+      <section class="join-step join-done" data-join-step="success" hidden>
+        <span class="join-done__icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M6 12.5l4 4 8-9"/></svg></span>
+        <h3>You're in</h3>
+        <p data-join-success-text>Payment verified. Your seat is confirmed.</p>
+      </section>
+
+      <p class="join-status" data-join-status role="status" aria-live="polite"></p>
+    </div>
+
+    <footer class="join-sheet__footer" data-join-footer hidden>
+      <button class="button join-cta" type="button" data-join-primary></button>
+      <button class="button button--secondary join-cta" type="button" data-join-secondary hidden></button>
+    </footer>
+  </div>
+</dialog>

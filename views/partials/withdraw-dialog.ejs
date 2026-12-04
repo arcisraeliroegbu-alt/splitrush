@@ -1,0 +1,58 @@
+<%#
+  Withdraw to a bank account (used on Earnings and Transactions). Every withdrawal is reviewed by
+  SplitRush; nothing is sent while bank transfers are switched off. Amounts are checked on the server.
+  Each withdrawal comes from ONE balance: Spending (top-ups, refunds) or Earnings (released sharer
+  earnings). defaultSource picks the one selected first.
+%>
+<dialog class="dashboard-dialog" data-withdraw-dialog aria-labelledby="withdraw-title"
+        data-min-withdrawal="<%= locals.minWithdrawal || 0 %>" data-payouts-enabled="<%= locals.payoutsEnabled ? 'true' : 'false' %>"
+        data-default-source="<%= locals.defaultSource === 'earnings' ? 'earnings' : 'spending' %>">
+  <div class="dashboard-dialog__panel share-form">
+    <h2 id="withdraw-title">Withdraw to your bank</h2>
+    <p class="share-small" data-withdraw-balance>Loading your balance…</p>
+
+    <form class="share-form" data-withdraw-form novalidate>
+      <div class="share-field">
+        <label class="share-label" for="withdraw-source">Withdraw from</label>
+        <select class="share-input" id="withdraw-source" name="source" data-withdraw-source>
+          <option value="spending">Spending balance</option>
+          <option value="earnings">Earnings balance</option>
+        </select>
+      </div>
+      <div class="share-field">
+        <label class="share-label" for="withdraw-account">Bank account</label>
+        <select class="share-input" id="withdraw-account" name="accountId" data-withdraw-accounts><option value="">Loading…</option></select>
+        <p class="share-hint" data-withdraw-account-hint></p>
+      </div>
+      <button class="sub-link-btn" type="button" data-withdraw-add-toggle>Add a bank account</button>
+      <div class="share-field">
+        <label class="share-label" for="withdraw-amount">Amount (₦)</label>
+        <input class="share-input" id="withdraw-amount" name="amount" type="number" inputmode="numeric" min="1" step="1" required>
+        <p class="share-hint" data-withdraw-rules></p>
+      </div>
+      <p class="share-error" data-withdraw-error role="alert"></p>
+      <div class="share-actions share-actions--dialog">
+        <button class="button button--secondary" type="button" data-dialog-cancel>Close</button>
+        <button class="button" type="submit">Request withdrawal</button>
+      </div>
+    </form>
+
+    <form class="share-form sub-add-account" data-account-form hidden novalidate>
+      <h3 class="share-subtitle">Add a bank account</h3>
+      <div class="share-field">
+        <label class="share-label" for="account-bank">Bank</label>
+        <select class="share-input" id="account-bank" name="bankCode" data-bank-select><option value="">Loading banks…</option></select>
+      </div>
+      <div class="share-field">
+        <label class="share-label" for="account-number">Account number</label>
+        <input class="share-input" id="account-number" name="accountNumber" inputmode="numeric" pattern="\d{10}" maxlength="10" autocomplete="off" required>
+        <p class="share-hint">We confirm the account name with your bank. For your security, new accounts can receive money 72 hours after they are added.</p>
+      </div>
+      <p class="share-error" data-account-error role="alert"></p>
+      <div class="share-actions share-actions--dialog">
+        <button class="button button--secondary" type="button" data-account-cancel>Back</button>
+        <button class="button" type="submit">Verify and save</button>
+      </div>
+    </form>
+  </div>
+</dialog>

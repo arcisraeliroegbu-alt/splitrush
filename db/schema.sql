@@ -4,18 +4,53 @@ CREATE EXTENSION IF NOT EXISTS pgcrypto; -- provides gen_random_uuid()
 CREATE TABLE users (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   email text NOT NULL,
+  username text,
+  first_name text,
+  last_name text,
+  profile_picture_url text,
   full_name text NOT NULL,
   phone text,
   phone_verified boolean NOT NULL DEFAULT false,
-  password_hash text NOT NULL,
-  role text NOT NULL CHECK (role IN ('joiner','sharer','admin')),
+  password_hash text,
+  role text NOT NULL CHECK (role IN ('user','admin')),
   email_verified boolean NOT NULL DEFAULT false,
   email_verification_hash text,
+  email_verification_expires_at timestamptz,
+  token_version integer NOT NULL DEFAULT 0,
   account_status text NOT NULL DEFAULT 'active' CHECK (account_status IN ('active','suspended','banned')),
+  suspension_reason text,
+  suspended_by uuid REFERENCES users(id),
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now()
 );
 CREATE UNIQUE INDEX users_email_unique ON users (lower(email)); -- case-insensitive unique email
+CREATE UNIQUE INDEX users_username_unique ON users (lower(username)) WHERE username IS NOT NULL;
+CREATE UNIQUE INDEX users_phone_unique ON users (phone) WHERE phone IS NOT NULL;
+
+CREATE TABLE google_oauth_sessions (
+  sid varchar NOT NULL PRIMARY KEY,
+  sess json NOT NULL,
+  expire timestamp(6) NOT NULL
+);
+CREATE INDEX google_oauth_sessions_expire_idx ON google_oauth_sessions(expire);
+
+CREATE TABLE oauth_accounts (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  provider text NOT NULL CHECK (provider IN ('google')),
+  provider_user_id text NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  UNIQUE(provider, provider_user_id)
+);
+
+CREATE TABLE password_reset_tokens (
+  token_hash text PRIMARY KEY,
+  user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  expires_at timestamptz NOT NULL,
+  used_at timestamptz,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX password_reset_tokens_user_idx ON password_reset_tokens(user_id) WHERE used_at IS NULL;
 
 CREATE TABLE owner_profiles (
   user_id uuid PRIMARY KEY REFERENCES users(id),
@@ -29,14 +64,34 @@ CREATE TABLE owner_profiles (
   updated_at timestamptz NOT NULL DEFAULT now()
 );
 
+CREATE TABLE categories (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  name text NOT NULL UNIQUE,
+  slug text NOT NULL UNIQUE,
+  description text,
+  icon_path text,
+  status text NOT NULL DEFAULT 'active' CHECK (status IN ('active','inactive')),
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+
 CREATE TABLE services (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   name text NOT NULL UNIQUE,
+  slug text NOT NULL,
+  description text,
+  category_id uuid REFERENCES categories(id) ON DELETE SET NULL,
+  logo_path text,
+  status text NOT NULL DEFAULT 'active' CHECK (status IN ('active','inactive')),
+  invitation_sharing_allowed boolean NOT NULL DEFAULT false,
+  credential_sharing_allowed boolean NOT NULL DEFAULT false,
   eligibility_status text NOT NULL DEFAULT 'not_reviewed' CHECK (eligibility_status IN ('not_reviewed','approved','suspended','rejected')),
   sharing_rules text,
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now()
 );
+CREATE UNIQUE INDEX services_slug_unique ON services (lower(slug));
+CREATE INDEX services_category_status_idx ON services(category_id, status);
 CREATE TABLE service_reviews (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   service_id uuid NOT NULL REFERENCES services(id),
@@ -47,26 +102,99 @@ CREATE TABLE service_reviews (
   unrelated_users_allowed boolean NOT NULL,
   commercial_allowed boolean NOT NULL,
   invitations_supported boolean NOT NULL,
+  credential_sharing_allowed boolean NOT NULL DEFAULT false,
   reviewer_id uuid NOT NULL REFERENCES users(id),
   reviewed_at timestamptz NOT NULL DEFAULT now(),
   next_review_at timestamptz NOT NULL DEFAULT now() + interval '6 months'
 );
 
+CREATE TABLE subscription_plans (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  service_id uuid NOT NULL REFERENCES services(id),
+  name text NOT NULL,
+  description text,
+  billing_period text NOT NULL DEFAULT 'monthly' CHECK (billing_period IN ('monthly','quarterly','yearly','one_time')),
+  duration_days integer NOT NULL DEFAULT 30 CHECK (duration_days BETWEEN 1 AND 366),
+  default_price bigint NOT NULL CHECK (default_price > 0),
+  max_member_seats integer NOT NULL CHECK (max_member_seats > 0),
+  sharing_methods text[] NOT NULL DEFAULT ARRAY['invitation']::text[]
+    CHECK (cardinality(sharing_methods) > 0 AND sharing_methods <@ ARRAY['invitation','credentials']::text[]),
+  restrictions text,
+  status text NOT NULL DEFAULT 'active' CHECK (status IN ('active','inactive')),
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  UNIQUE(service_id, name)
+);
+CREATE INDEX subscription_plans_service_status_idx ON subscription_plans(service_id, status);
+
 CREATE TABLE subscriptions (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  owner_id uuid NOT NULL REFERENCES users(id),
+  owner_id uuid REFERENCES users(id),
+  ownership_type text NOT NULL DEFAULT 'member' CHECK (ownership_type IN ('member','official')),
   service_id uuid NOT NULL REFERENCES services(id),
+  plan_id uuid REFERENCES subscription_plans(id) ON DELETE SET NULL,
   title text NOT NULL,
   description text,
   plan_price bigint NOT NULL CHECK (plan_price > 0),
+  original_price bigint CHECK (original_price IS NULL OR original_price >= plan_price),
   currency text NOT NULL DEFAULT 'NGN',
   billing_period text NOT NULL DEFAULT '30_days',
   total_seats int NOT NULL CHECK (total_seats > 0),
-  status text NOT NULL DEFAULT 'pending_review' CHECK (status IN ('pending_review','active','paused','closed')),
+  status text NOT NULL DEFAULT 'pending_review' CHECK (status IN ('pending_review','active','paused','closed','archived')),
+  approval_status text NOT NULL DEFAULT 'pending' CHECK (approval_status IN ('pending','changes_requested','approved','rejected')),
+  sharing_method text NOT NULL DEFAULT 'invitation' CHECK (sharing_method IN ('invitation','credentials')),
+  is_featured boolean NOT NULL DEFAULT false,
   approval_mode text NOT NULL DEFAULT 'automatic' CHECK (approval_mode IN ('automatic','manual')),
   provider_attestation_at timestamptz,
+  provider_attestation_text text,
   access_instructions text,               -- instructions only; passwords are never stored
+  paused_reason text,                     -- 'group_report': paused by SplitRush, resumed by an admin only
   created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  CHECK ((ownership_type = 'member' AND owner_id IS NOT NULL)
+      OR (ownership_type = 'official' AND owner_id IS NULL))
+);
+CREATE INDEX subscriptions_admin_status_idx ON subscriptions(approval_status, status, created_at DESC);
+CREATE INDEX subscriptions_service_plan_idx ON subscriptions(service_id, plan_id);
+CREATE INDEX subscriptions_featured_idx ON subscriptions(is_featured) WHERE is_featured = true;
+
+CREATE TABLE listing_approval_history (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  subscription_id uuid NOT NULL REFERENCES subscriptions(id) ON DELETE CASCADE,
+  admin_id uuid NOT NULL REFERENCES users(id),
+  decision text NOT NULL CHECK (decision IN ('approved','rejected','changes_requested','paused','resumed')),
+  feedback text,
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX listing_approval_history_listing_idx ON listing_approval_history(subscription_id, created_at DESC);
+
+CREATE TABLE listing_evidence (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  subscription_id uuid NOT NULL REFERENCES subscriptions(id) ON DELETE CASCADE,
+  uploaded_by uuid NOT NULL REFERENCES users(id),
+  storage_key text NOT NULL UNIQUE,
+  original_name text NOT NULL,
+  content_type text NOT NULL CHECK (content_type IN ('image/jpeg','image/png','application/pdf')),
+  file_size integer NOT NULL CHECK (file_size > 0 AND file_size <= 5242880),
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX listing_evidence_listing_idx ON listing_evidence(subscription_id, created_at DESC);
+
+CREATE TABLE listing_bookmarks (
+  user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  subscription_id uuid NOT NULL REFERENCES subscriptions(id) ON DELETE CASCADE,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  PRIMARY KEY(user_id, subscription_id)
+);
+CREATE INDEX listing_bookmarks_listing_idx ON listing_bookmarks(subscription_id);
+
+CREATE TABLE subscription_credentials (
+  subscription_id uuid PRIMARY KEY REFERENCES subscriptions(id) ON DELETE CASCADE,
+  ciphertext bytea NOT NULL,
+  nonce bytea NOT NULL,
+  auth_tag bytea NOT NULL,
+  key_version integer NOT NULL DEFAULT 1,
+  updated_by uuid NOT NULL REFERENCES users(id),
   updated_at timestamptz NOT NULL DEFAULT now()
 );
 
@@ -99,9 +227,9 @@ CREATE TABLE memberships (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   subscription_id uuid NOT NULL REFERENCES subscriptions(id),
   user_id uuid NOT NULL REFERENCES users(id),
-  sharer_id uuid NOT NULL REFERENCES users(id),
+  sharer_id uuid REFERENCES users(id),
   payment_id uuid,
-  status text NOT NULL CHECK (status IN ('pending_invitation','active','disputed','expired','closed','cancelled_no_delivery','refunded')),
+  status text NOT NULL CHECK (status IN ('pending_invitation','active','disputed','expired','closed','cancelled_no_delivery','refunded','left')),
   fulfilment_status text NOT NULL DEFAULT 'awaiting_invitation' CHECK (fulfilment_status IN
     ('awaiting_invitation','invitation_overdue','invited','access_confirmed','access_unconfirmed','interrupted','restored','failed')),
   start_date timestamptz NOT NULL,
@@ -110,12 +238,26 @@ CREATE TABLE memberships (
   invitation_sent_at timestamptz,
   access_confirmed_at timestamptz,
   confirm_reminders int NOT NULL DEFAULT 0,
+  invite_email text,                        -- where the sharer sends the invite (chosen at checkout)
+  delivered_at timestamptz,                 -- access delivered: the 30 days start here
+  confirmed_by text CHECK (confirmed_by IS NULL OR confirmed_by IN ('joiner','timeout')),
   cancelled_at timestamptz,
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now()
 );
 -- Prevent a user holding two live memberships on the same listing.
 CREATE UNIQUE INDEX one_live_membership ON memberships (subscription_id, user_id) WHERE status IN ('pending_invitation','active','disputed');
+
+CREATE TABLE credential_access_audit (
+  id bigserial PRIMARY KEY,
+  subscription_id uuid NOT NULL REFERENCES subscriptions(id),
+  membership_id uuid NOT NULL REFERENCES memberships(id),
+  user_id uuid NOT NULL REFERENCES users(id),
+  accessed_at timestamptz NOT NULL DEFAULT now(),
+  ip_address inet,
+  user_agent text
+);
+CREATE INDEX credential_access_audit_listing_idx ON credential_access_audit(subscription_id, accessed_at DESC);
 
 CREATE TABLE invitations (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -143,8 +285,15 @@ CREATE TABLE access_interruptions (
   source text NOT NULL CHECK (source IN ('joiner_report','pulse_check','dispute','removal')),
   description text,
   evidence_reference text,
+  reason text CHECK (reason IS NULL OR reason IN ('never_received','invite_missing','login_wrong','lost_access','wrong_plan','other')),
+  fix_deadline timestamptz,                 -- sharer has 24h to restore access
+  joiner_choice text CHECK (joiner_choice IS NULL OR joiner_choice IN ('wait','leave','escalate')),
+  joiner_choice_at timestamptz,
+  sharer_note text,
+  sharer_note_at timestamptz,
   created_at timestamptz NOT NULL DEFAULT now()
 );
+CREATE INDEX idx_interruptions_open ON access_interruptions (membership_id) WHERE restored_at IS NULL;
 CREATE TABLE renewal_orders (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   membership_id uuid NOT NULL REFERENCES memberships(id),
@@ -173,6 +322,9 @@ CREATE TABLE payments (
   platform_fee bigint NOT NULL CHECK (platform_fee >= 0),
   owner_earning bigint NOT NULL CHECK (owner_earning >= 0),
   processor_fee bigint NOT NULL DEFAULT 0 CHECK (processor_fee >= 0),
+  seat_price bigint CHECK (seat_price IS NULL OR seat_price >= 0),
+  terms_accepted_at timestamptz,
+  cancelled_at timestamptz,
   status text NOT NULL DEFAULT 'initialized' CHECK (status IN
     ('initialized','pending','successful','failed','abandoned','partially_refunded','refunded','reversed','flagged')),
   needs_manual_review boolean NOT NULL DEFAULT false,
@@ -180,14 +332,16 @@ CREATE TABLE payments (
   virtual_account_number text,
   virtual_account_bank text,
   virtual_account_expiry timestamptz,
+  virtual_account_amount bigint CHECK (virtual_account_amount IS NULL OR virtual_account_amount >= 0),
   verified_at timestamptz,
+  invite_email text,
   created_at timestamptz NOT NULL DEFAULT now()
 );
 ALTER TABLE memberships ADD CONSTRAINT memberships_payment_fk FOREIGN KEY (payment_id) REFERENCES payments(id);
 
 CREATE TABLE payouts (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  owner_id uuid NOT NULL REFERENCES users(id),
+  owner_id uuid REFERENCES users(id),
   amount bigint NOT NULL CHECK (amount > 0),
   currency text NOT NULL DEFAULT 'NGN',
   bank_account_reference text NOT NULL,
@@ -218,6 +372,9 @@ CREATE TABLE protected_funds (
   release_eligible_at timestamptz NOT NULL,
   released_at timestamptz,
   payout_id uuid REFERENCES payouts(id),
+  hold_reason text,                         -- admin hold (never an early release)
+  held_by uuid REFERENCES users(id),
+  held_at timestamptz,
   created_at timestamptz NOT NULL DEFAULT now()
 );
 
@@ -226,7 +383,7 @@ CREATE TABLE disputes (
   membership_id uuid NOT NULL REFERENCES memberships(id),
   payment_id uuid NOT NULL REFERENCES payments(id),
   joiner_id uuid NOT NULL REFERENCES users(id),
-  sharer_id uuid NOT NULL REFERENCES users(id),
+  sharer_id uuid REFERENCES users(id),
   reason text NOT NULL CHECK (reason IN ('no_access','access_stopped','removed_by_sharer','sharer_cancelled_subscription','wrong_plan_or_service','other_fulfilment_failure')),
   description text NOT NULL,
   status text NOT NULL DEFAULT 'awaiting_sharer' CHECK (status IN
@@ -256,7 +413,8 @@ CREATE TABLE refunds (
   currency text NOT NULL DEFAULT 'NGN',
   reason text NOT NULL,
   status text NOT NULL DEFAULT 'pending_admin' CHECK (status IN ('pending_admin','approved','processing','completed','failed','rejected')),
-  destination text NOT NULL DEFAULT 'original',
+  destination text NOT NULL DEFAULT 'wallet',           -- refunds are credited to the SplitRush wallet
+  credited_at timestamptz,
   idempotency_key text NOT NULL UNIQUE,                -- guarantees a refund is never created twice
   flutterwave_refund_id text,
   approved_by uuid REFERENCES users(id),
@@ -337,6 +495,7 @@ CREATE TABLE wallets (
   available_balance bigint NOT NULL DEFAULT 0 CHECK (available_balance >= 0),
   pending_balance bigint NOT NULL DEFAULT 0 CHECK (pending_balance >= 0),
   reserved_balance bigint NOT NULL DEFAULT 0 CHECK (reserved_balance >= 0),
+  funding_hold_balance bigint NOT NULL DEFAULT 0 CHECK (funding_hold_balance >= 0),
   status text NOT NULL DEFAULT 'active' CHECK (status IN ('active','frozen')),
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now()
@@ -345,7 +504,7 @@ CREATE TABLE wallet_transactions (
   id bigserial PRIMARY KEY,
   wallet_id uuid NOT NULL REFERENCES wallets(id),
   user_id uuid NOT NULL REFERENCES users(id),
-  type text NOT NULL CHECK (type IN ('funding','seat_payment','earning_pending','earning_available','platform_fee','withdrawal','withdrawal_reversal','refund','adjustment')),
+  type text NOT NULL CHECK (type IN ('funding','seat_payment','earning_pending','earning_available','platform_fee','withdrawal','withdrawal_reversal','refund','adjustment','debt_recovery','earning_deduction')),
   amount bigint NOT NULL CHECK (amount > 0),
   currency text NOT NULL DEFAULT 'NGN',
   status text NOT NULL DEFAULT 'successful' CHECK (status IN ('pending','successful','failed','reversed','refunded')),
@@ -382,6 +541,48 @@ CREATE TABLE flutterwave_virtual_accounts (
 );
 CREATE INDEX flutterwave_virtual_accounts_user_idx ON flutterwave_virtual_accounts(user_id, account_type);
 
+CREATE TABLE wallet_funding_attempts (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  wallet_id uuid NOT NULL REFERENCES wallets(id) ON DELETE CASCADE,
+  tx_ref text NOT NULL UNIQUE,
+  amount bigint NOT NULL CHECK (amount BETWEEN 100000 AND 2000000),
+  status text NOT NULL DEFAULT 'creating' CHECK (status IN
+    ('creating','pending','successful','failed','expired','cancelled','manual_review')),
+  account_number text,
+  bank_name text,
+  account_name text,
+  provider_amount bigint CHECK (provider_amount IS NULL OR provider_amount >= 0),
+  provider_reference text UNIQUE,
+  provider_transaction_id text UNIQUE,
+  expires_at timestamptz NOT NULL,
+  cancelled_at timestamptz,
+  paid_at timestamptz,
+  failure_reason text,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX wallet_funding_attempts_capacity_idx ON wallet_funding_attempts(user_id, expires_at)
+  WHERE status IN ('creating','pending');
+CREATE INDEX wallet_funding_attempts_status_idx ON wallet_funding_attempts(status, expires_at);
+
+CREATE TABLE flutterwave_payout_subaccounts (
+  user_id uuid PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+  provider_id text NOT NULL UNIQUE,
+  account_reference text NOT NULL UNIQUE,
+  barter_id text NOT NULL,
+  account_name text NOT NULL,
+  account_number text,
+  bank_name text,
+  bank_code text,
+  currency text NOT NULL DEFAULT 'NGN' CHECK (currency = 'NGN'),
+  status text NOT NULL DEFAULT 'creating' CHECK (status IN ('creating','active','failed','disabled')),
+  provisioned_at timestamptz,
+  last_checked_at timestamptz,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+
 CREATE TABLE withdrawal_accounts (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   user_id uuid NOT NULL REFERENCES users(id),
@@ -403,9 +604,13 @@ CREATE TABLE wallet_withdrawals (
   withdrawal_account_id uuid NOT NULL REFERENCES withdrawal_accounts(id),
   amount bigint NOT NULL CHECK (amount > 0),
   currency text NOT NULL DEFAULT 'NGN',
-  status text NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','processing','successful','failed','reversed','cancelled')),
+  status text NOT NULL DEFAULT 'pending_review' CHECK (status IN
+    ('pending_review','approved','processing','uncertain','successful','failed','reversed','rejected','cancelled','pending')),
   reference text NOT NULL UNIQUE,
   idempotency_key text NOT NULL,
+  reviewed_by uuid REFERENCES users(id),
+  reviewed_at timestamptz,
+  review_note text,
   flutterwave_transfer_id text,
   failure_reason text,
   created_at timestamptz NOT NULL DEFAULT now(),
@@ -458,11 +663,203 @@ CREATE TABLE notifications (
   message text NOT NULL,
   data jsonb NOT NULL DEFAULT '{}',
   read_at timestamptz,
+  emailed_at timestamptz,
+  email_attempts int NOT NULL DEFAULT 0,
+  email_error text,
   created_at timestamptz NOT NULL DEFAULT now()
 );
+CREATE INDEX idx_notifications_user ON notifications (user_id, created_at DESC);
+CREATE INDEX idx_notifications_email_queue ON notifications (created_at) WHERE emailed_at IS NULL;
 
 CREATE INDEX idx_reservations_expiry ON seat_reservations (status, expires_at);
 CREATE INDEX idx_payments_status ON payments (status, created_at);
 CREATE INDEX idx_memberships_end ON memberships (status, end_date);
 CREATE INDEX idx_funds_release ON protected_funds (status, release_eligible_at);
 CREATE INDEX idx_disputes_status ON disputes (status, response_deadline);
+
+-- 009: Payout Subaccount deposits and webhook audit fields
+
+-- Deposits into a customer's Flutterwave Payout Subaccount (dedicated account).
+-- Flutterwave notifies these as `transfer.completed` with a `PSA_...` reference. The money lands in
+-- the customer's subaccount, NOT the merchant balance, so it is only spendable after a verified
+-- "sweep" transfer (debit_subaccount -> merchant ID) has completed.
+CREATE TABLE IF NOT EXISTS payout_subaccount_fundings (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  user_id uuid REFERENCES users(id),                    -- NULL until the deposit is matched to a subaccount
+  wallet_id uuid REFERENCES wallets(id),
+  account_reference text REFERENCES flutterwave_payout_subaccounts(account_reference),
+  provider_transfer_id text NOT NULL UNIQUE,            -- data.id of the funding notification
+  provider_reference text NOT NULL UNIQUE,              -- data.reference ("PSA_..."), also used for PSA refunds
+  amount bigint NOT NULL CHECK (amount >= 0),           -- kobo, from the server-side verification
+  currency text NOT NULL DEFAULT 'NGN',
+  status text NOT NULL DEFAULT 'received' CHECK (status IN (
+    'received',              -- webhook stored, not yet verified with Flutterwave
+    'awaiting_settlement',   -- verified; sweeping to the merchant balance is disabled or not started
+    'sweeping',              -- sweep transfer requested; waiting for Flutterwave to complete it
+    'credited',              -- sweep verified, customer wallet credited
+    'manual_review',         -- unmatched, mismatched, over a limit, or sweep failed
+    'refunded'
+  )),
+  sweep_reference text UNIQUE,
+  sweep_transfer_id text,
+  failure_reason text,
+  verified_at timestamptz,
+  credited_at timestamptz,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS payout_subaccount_fundings_status_idx
+  ON payout_subaccount_fundings(status, updated_at);
+CREATE INDEX IF NOT EXISTS payout_subaccount_fundings_user_idx
+  ON payout_subaccount_fundings(user_id, created_at DESC);
+
+ALTER TABLE flutterwave_payout_subaccounts
+  ADD COLUMN IF NOT EXISTS last_error text;
+
+-- Webhook audit: keep the failure reason and how many times delivery was attempted.
+ALTER TABLE webhook_events
+  ADD COLUMN IF NOT EXISTS attempts integer NOT NULL DEFAULT 1,
+  ADD COLUMN IF NOT EXISTS last_error text;
+
+-- Funding-attempt reconciliation looks attempts up by status and age.
+CREATE INDEX IF NOT EXISTS wallet_funding_attempts_reconcile_idx
+  ON wallet_funding_attempts(status, created_at);
+
+-- Access delivery and payouts (migration 010) -------------------------------------------------
+-- Several members reporting a problem on the same listing within 24h: one grouped admin case.
+CREATE TABLE access_incidents (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  subscription_id uuid NOT NULL REFERENCES subscriptions(id),
+  status text NOT NULL DEFAULT 'open' CHECK (status IN ('open','resolved')),
+  opened_at timestamptz NOT NULL DEFAULT now(),
+  resolved_at timestamptz,
+  resolved_by uuid REFERENCES users(id),
+  resolution_note text,
+  listing_resumed boolean NOT NULL DEFAULT false
+);
+CREATE UNIQUE INDEX one_open_access_incident ON access_incidents (subscription_id) WHERE status = 'open';
+ALTER TABLE access_interruptions ADD COLUMN incident_id uuid REFERENCES access_incidents(id);
+ALTER TABLE access_interruptions ADD COLUMN escalated_dispute_id uuid REFERENCES disputes(id);
+
+-- Money a sharer owes after a refund that came from earnings already released to their wallet.
+CREATE TABLE sharer_debts (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  owner_id uuid NOT NULL REFERENCES users(id),
+  refund_id uuid NOT NULL UNIQUE REFERENCES refunds(id),
+  payment_id uuid NOT NULL REFERENCES payments(id),
+  amount bigint NOT NULL CHECK (amount > 0),
+  recovered_amount bigint NOT NULL DEFAULT 0 CHECK (recovered_amount >= 0 AND recovered_amount <= amount),
+  status text NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','open','settled','cancelled')),
+  reason text NOT NULL,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  settled_at timestamptz
+);
+CREATE INDEX idx_sharer_debts_owner ON sharer_debts (owner_id, status);
+CREATE INDEX idx_wallet_withdrawals_status ON wallet_withdrawals (status, created_at);
+
+-- Profit-share pricing, invite links and the Earnings balance (migration 011) ----------------------
+-- Profit-share pricing, a third access method (invite links) and a separate sharer Earnings balance.
+-- Existing listings keep their stored prices (pricing_model = 'legacy'); they are never recalculated.
+-- Existing access methods map one-to-one: 'invitation' = Invited, 'credentials' = Password.
+
+-- Access methods: 'invitation' (sharer invites the member), 'credentials' (encrypted shared login),
+-- 'invite_link' (encrypted join link revealed to paid members). Approved per service at terms review.
+ALTER TABLE services ADD COLUMN IF NOT EXISTS invite_link_sharing_allowed boolean NOT NULL DEFAULT false;
+ALTER TABLE service_reviews ADD COLUMN IF NOT EXISTS invite_links_allowed boolean NOT NULL DEFAULT false;
+
+-- Plans: the full ("original") subscription price, set by an admin, and an optional region.
+ALTER TABLE subscription_plans ADD COLUMN IF NOT EXISTS original_price bigint;
+ALTER TABLE subscription_plans DROP CONSTRAINT IF EXISTS subscription_plans_original_price_check;
+ALTER TABLE subscription_plans ADD CONSTRAINT subscription_plans_original_price_check CHECK (original_price IS NULL OR original_price > 0);
+ALTER TABLE subscription_plans ADD COLUMN IF NOT EXISTS region text;
+ALTER TABLE subscription_plans DROP CONSTRAINT IF EXISTS subscription_plans_sharing_methods_check;
+ALTER TABLE subscription_plans ADD CONSTRAINT subscription_plans_sharing_methods_check
+  CHECK (cardinality(sharing_methods) > 0 AND sharing_methods <@ ARRAY['invitation','credentials','invite_link']::text[]);
+
+ALTER TABLE subscriptions DROP CONSTRAINT IF EXISTS subscriptions_sharing_method_check;
+ALTER TABLE subscriptions ADD CONSTRAINT subscriptions_sharing_method_check
+  CHECK (sharing_method IN ('invitation','credentials','invite_link'));
+
+-- Pricing snapshot for profit-share listings (kobo / basis points). Calculated only by the server.
+ALTER TABLE subscriptions ADD COLUMN IF NOT EXISTS pricing_model text NOT NULL DEFAULT 'legacy';
+ALTER TABLE subscriptions DROP CONSTRAINT IF EXISTS subscriptions_pricing_model_check;
+ALTER TABLE subscriptions ADD CONSTRAINT subscriptions_pricing_model_check CHECK (pricing_model IN ('legacy','profit_share'));
+ALTER TABLE subscriptions ADD COLUMN IF NOT EXISTS profit_bps integer;               -- sharer profit % (2500 = 25%)
+ALTER TABLE subscriptions ADD COLUMN IF NOT EXISTS original_cost bigint;             -- plan price snapshot
+ALTER TABLE subscriptions ADD COLUMN IF NOT EXISTS gross_profit bigint;              -- selling price - original cost
+ALTER TABLE subscriptions ADD COLUMN IF NOT EXISTS profit_fee_bps integer;           -- SplitRush share of profit (1000 = 10%)
+ALTER TABLE subscriptions ADD COLUMN IF NOT EXISTS profit_fee_per_seat bigint;       -- taken from each seat's earning
+ALTER TABLE subscriptions ADD COLUMN IF NOT EXISTS profit_fee_total bigint;          -- per seat x sellable seats
+ALTER TABLE subscriptions ADD COLUMN IF NOT EXISTS net_profit bigint;                -- gross profit - profit fee
+ALTER TABLE subscriptions ADD COLUMN IF NOT EXISTS selling_price bigint;             -- seat price x sellable seats
+ALTER TABLE subscriptions ADD COLUMN IF NOT EXISTS sellable_seats integer;
+ALTER TABLE subscriptions ADD COLUMN IF NOT EXISTS pricing_review_required boolean NOT NULL DEFAULT false;
+ALTER TABLE subscriptions DROP CONSTRAINT IF EXISTS subscriptions_profit_share_check;
+ALTER TABLE subscriptions ADD CONSTRAINT subscriptions_profit_share_check CHECK (
+  pricing_model = 'legacy' OR (
+    profit_bps BETWEEN 1500 AND 2500 AND original_cost > 0 AND gross_profit >= 0 AND profit_fee_bps >= 0
+    AND profit_fee_per_seat >= 0 AND profit_fee_total = profit_fee_per_seat * sellable_seats
+    AND net_profit = gross_profit - profit_fee_total AND sellable_seats > 0
+    AND selling_price = plan_price * sellable_seats AND gross_profit = selling_price - original_cost
+    AND total_seats = sellable_seats AND profit_fee_per_seat <= plan_price));
+-- Existing member listings keep their prices but are flagged so an admin can re-price them deliberately.
+UPDATE subscriptions SET pricing_review_required = true
+ WHERE pricing_model = 'legacy' AND status IN ('active','pending_review','paused') AND pricing_review_required = false;
+
+-- Separate balances: 'spending' (top-ups, refunds; pays for seats) and 'earnings' (released sharer
+-- earnings; withdraw only). Held earnings stay in pending_balance until release.
+ALTER TABLE wallets ADD COLUMN IF NOT EXISTS earnings_balance bigint NOT NULL DEFAULT 0;
+ALTER TABLE wallets DROP CONSTRAINT IF EXISTS wallets_earnings_balance_check;
+ALTER TABLE wallets ADD CONSTRAINT wallets_earnings_balance_check CHECK (earnings_balance >= 0);
+ALTER TABLE wallet_transactions ADD COLUMN IF NOT EXISTS balance_type text NOT NULL DEFAULT 'spending';
+ALTER TABLE wallet_transactions DROP CONSTRAINT IF EXISTS wallet_transactions_balance_type_check;
+ALTER TABLE wallet_transactions ADD CONSTRAINT wallet_transactions_balance_type_check CHECK (balance_type IN ('spending','earnings'));
+ALTER TABLE wallet_withdrawals ADD COLUMN IF NOT EXISTS source text NOT NULL DEFAULT 'spending';
+ALTER TABLE wallet_withdrawals DROP CONSTRAINT IF EXISTS wallet_withdrawals_source_check;
+ALTER TABLE wallet_withdrawals ADD CONSTRAINT wallet_withdrawals_source_check CHECK (source IN ('spending','earnings'));
+-- History rows that belong to earnings (no money moves; labels only).
+UPDATE wallet_transactions SET balance_type = 'earnings'
+ WHERE balance_type = 'spending' AND type IN ('earning_pending','earning_available','debt_recovery','earning_deduction');
+
+CREATE INDEX IF NOT EXISTS idx_subscriptions_pricing_review ON subscriptions (pricing_review_required) WHERE pricing_review_required;
+
+-- ---- migration 012: the plan "suggested price" is no longer used (prices come from original_price) ----
+ALTER TABLE subscription_plans ALTER COLUMN default_price DROP NOT NULL;
+
+-- ---- migration 013: held transfers resolved by admins; reconciliation back-off ----
+
+-- 1. Transfers held for review can now be resolved by an admin (credit to the payer's wallet, or
+--    record that the money was returned outside SplitRush). Who/when/why is kept on the row.
+--    received_amount: what Flutterwave verified when a seat payment was flagged.
+ALTER TABLE payments ADD COLUMN IF NOT EXISTS received_amount bigint;
+ALTER TABLE payments ADD COLUMN IF NOT EXISTS resolution text;
+ALTER TABLE payments ADD COLUMN IF NOT EXISTS resolved_by uuid REFERENCES users(id);
+ALTER TABLE payments ADD COLUMN IF NOT EXISTS resolved_at timestamptz;
+ALTER TABLE payments ADD COLUMN IF NOT EXISTS resolution_note text;
+ALTER TABLE payments DROP CONSTRAINT IF EXISTS payments_received_amount_check;
+ALTER TABLE payments ADD CONSTRAINT payments_received_amount_check CHECK (received_amount IS NULL OR received_amount >= 0);
+ALTER TABLE payments DROP CONSTRAINT IF EXISTS payments_resolution_check;
+ALTER TABLE payments ADD CONSTRAINT payments_resolution_check CHECK (resolution IS NULL OR resolution IN ('credited_to_wallet','returned_externally'));
+
+ALTER TABLE wallet_funding_attempts ADD COLUMN IF NOT EXISTS resolution text;
+ALTER TABLE wallet_funding_attempts ADD COLUMN IF NOT EXISTS resolved_by uuid REFERENCES users(id);
+ALTER TABLE wallet_funding_attempts ADD COLUMN IF NOT EXISTS resolved_at timestamptz;
+ALTER TABLE wallet_funding_attempts ADD COLUMN IF NOT EXISTS resolution_note text;
+ALTER TABLE wallet_funding_attempts DROP CONSTRAINT IF EXISTS wallet_funding_attempts_resolution_check;
+ALTER TABLE wallet_funding_attempts ADD CONSTRAINT wallet_funding_attempts_resolution_check CHECK (resolution IS NULL OR resolution IN ('credited_to_wallet','returned_externally'));
+ALTER TABLE wallet_funding_attempts DROP CONSTRAINT IF EXISTS wallet_funding_attempts_status_check;
+ALTER TABLE wallet_funding_attempts ADD CONSTRAINT wallet_funding_attempts_status_check CHECK (status IN
+  ('creating','pending','successful','failed','expired','cancelled','manual_review','returned'));
+
+-- 4. What Flutterwave reports for a credited deposit (paid amount and its fee), for reconciling
+--    against settlements. Kept as data only: who bears the fee is not assumed in the ledger.
+ALTER TABLE wallet_funding_attempts ADD COLUMN IF NOT EXISTS provider_paid_amount bigint;
+ALTER TABLE wallet_funding_attempts ADD COLUMN IF NOT EXISTS provider_fee bigint;
+
+-- 2. Reconciliation back-off: when each record was last re-checked with Flutterwave, so the jobs
+--    check the newest/still-payable records first and stop hammering dead ones.
+ALTER TABLE payments ADD COLUMN IF NOT EXISTS last_reconciled_at timestamptz;
+ALTER TABLE wallet_funding_attempts ADD COLUMN IF NOT EXISTS last_reconciled_at timestamptz;
+CREATE INDEX IF NOT EXISTS payments_reconcile_idx ON payments(status, created_at);
+CREATE INDEX IF NOT EXISTS payments_flagged_idx ON payments(created_at) WHERE status = 'flagged';
+

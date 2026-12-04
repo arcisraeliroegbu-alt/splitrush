@@ -1,10 +1,17 @@
 const router = require('express').Router();
 const { z } = require('zod');
 const admin = require('../controllers/adminController');
+const catalog = require('../controllers/adminCatalogController');
+const listings = require('../controllers/adminListingController');
+const accounts = require('../controllers/adminAccountController');
 const refunds = require('../controllers/refundController');
+const access = require('../controllers/adminAccessController');
 const authenticate = require('../middleware/authenticate');
 const authorize = require('../middleware/authorize');
 const validate = require('../middleware/validate');
+const { singleUpload } = require('../middleware/uploads');
+// Admins never act on their own account, listings, cases, refunds, earnings or withdrawals.
+const notOwn = require('../middleware/noSelfReview');
 
 router.use(authenticate, authorize('admin'));        // every admin route requires the admin role
 const id = validate(z.object({ id: z.string().uuid() }), 'params');
@@ -13,20 +20,104 @@ const decision = z.object({ decision: z.enum(['full', 'partial', 'none']), reaso
 const review = z.object({
   planTier: z.string().min(1), termsUrl: z.string().url(), clauseReference: z.string().min(3),
   sharingAllowed: z.boolean(), unrelatedUsersAllowed: z.boolean(), commercialAllowed: z.boolean(), invitationsSupported: z.boolean(),
+  credentialSharingAllowed: z.boolean().optional().default(false),
+  inviteLinksAllowed: z.boolean().optional().default(false),
+});
+const categorySchema = z.object({
+  name: z.string().min(2).max(80), slug: z.string().max(90).optional(),
+  description: z.string().max(500).optional(),
+});
+const serviceSchema = z.object({
+  name: z.string().min(2).max(80), slug: z.string().max(100).optional(),
+  categoryId: z.string().uuid().optional(), description: z.string().max(1000).optional(),
+  sharingRules: z.string().max(2000).optional(),
+});
+const planSchema = z.object({
+  serviceId: z.string().uuid(), name: z.string().min(2).max(100),
+  description: z.string().max(1000).optional(),
+  billingPeriod: z.enum(['monthly','quarterly','yearly','one_time']),
+  durationDays: z.number().int().min(1).max(366),
+  maxMemberSeats: z.number().int().min(1).max(20),
+  sharingMethods: z.array(z.enum(['invitation','credentials','invite_link'])).min(1),
+  originalPrice: z.number().int().positive().optional(),   // full subscription price (kobo); required to share under profit pricing
+  region: z.string().trim().max(60).optional(),
+  restrictions: z.string().max(2000).optional(),
+});
+const planUpdateSchema = planSchema.omit({ serviceId: true }).partial().extend({
+  status: z.enum(['active','inactive']).optional(),
+});
+const reviewListingSchema = z.object({
+  decision: z.enum(['approved','rejected','changes_requested','paused','resumed']),
+  feedback: z.string().max(2000).optional(),
+});
+// Official Store listings use the same calculator as members: plan + profit %, nothing else priced.
+const officialListingSchema = z.object({
+  planId: z.string().uuid(), serviceId: z.string().uuid().optional(),     // service is taken from the plan
+  profitPercent: z.number().min(0).max(100).optional(),
+  title: z.string().trim().min(3).max(120).optional(), description: z.string().max(2000).optional(),
+  sharingMethod: z.enum(['invitation','credentials','invite_link']),
+  isFeatured: z.boolean().optional(), accessInstructions: z.string().max(2000).optional(),
+}).strict();
+const listingUpdateSchema = z.object({
+  title: z.string().min(3).max(120).optional(), description: z.string().max(2000).optional(),
+  planPrice: z.number().int().positive().optional(), originalPrice: z.number().int().positive().nullable().optional(),
+  totalSeats: z.number().int().min(1).max(20).optional(),
+  status: z.enum(['pending_review','active','paused','closed','archived']).optional(),
+  isFeatured: z.boolean().optional(), feedback: z.string().max(2000).optional(),
+  profitPercent: z.number().min(0).max(100).optional(),                          // profit-share (re-)pricing
+  sharingMethod: z.enum(['invitation','credentials','invite_link']).optional(),  // only while no seats are held
+});
+const memberStatusSchema = z.object({
+  action: z.enum(['suspend','reactivate']), reason: z.string().max(1000).optional(),
 });
 
 router.get('/dashboard', admin.dashboard);
 router.get('/disputes', admin.listDisputes);
-router.post('/disputes/:id/review', id, admin.reviewDispute);
-router.post('/disputes/:id/decision', id, validate(decision), admin.decideDispute);
-router.post('/disputes/:id/reopen', id, reason, admin.reopenDispute);
-router.post('/refunds/:id/approve', id, refunds.approve);
-router.post('/refunds/:id/reject', id, reason, refunds.reject);
-router.post('/payouts/:id/process', id, validate(z.object({ action: z.enum(['approve', 'reject']) })), admin.processPayout);
-router.post('/services', validate(z.object({ name: z.string().min(2).max(80), sharingRules: z.string().max(2000).optional() })), admin.createService);
+router.post('/disputes/:id/review', id, notOwn('dispute'), admin.reviewDispute);
+router.post('/disputes/:id/decision', id, notOwn('dispute'), validate(decision), admin.decideDispute);
+router.post('/disputes/:id/reopen', id, notOwn('dispute'), reason, admin.reopenDispute);
+router.post('/refunds/:id/approve', id, notOwn('refund'), refunds.approve);
+router.post('/refunds/:id/reject', id, notOwn('refund'), reason, refunds.reject);
+router.post('/disputes/:id/request-evidence', id, notOwn('dispute'), validate(z.object({ message: z.string().trim().min(10).max(2000) })), access.requestEvidence);
+router.post('/disputes/:id/messages', id, notOwn('dispute'), validate(z.object({ message: z.string().trim().min(1).max(4000) })), access.disputeMessage);
+router.post('/incidents/:id/resolve', id, notOwn('incident'), validate(z.object({ resumeListing: z.boolean(), note: z.string().trim().min(10).max(2000) })), access.resolveIncident);
+router.post('/memberships/:id/cancel-undelivered', id, notOwn('membership'), reason, access.cancelOverdueSeat);
+router.post('/memberships/:id/message-sharer', id, notOwn('membership'), validate(z.object({ message: z.string().trim().min(5).max(1000) })), access.messageSharer);
+router.post('/sharers/:id/strike', id, notOwn('account'), validate(z.object({ reason: z.string().trim().min(10).max(500), disputeId: z.string().uuid().optional() })), access.strike);
+router.post('/funds/:id/hold', id, notOwn('fund'), reason, access.holdFund);
+router.post('/funds/:id/unhold', id, notOwn('fund'), reason, access.unholdFund);
+const heldResolution = validate(z.object({ action: z.enum(['credit_wallet', 'returned_externally']), note: z.string().trim().min(10).max(1000) }));
+router.post('/held-payments/:id/resolve', id, notOwn('payment'), heldResolution, access.resolveHeldPayment);
+router.post('/held-deposits/:id/resolve', id, notOwn('deposit'), heldResolution, access.resolveHeldDeposit);
+router.post('/withdrawals/:id/review', id, notOwn('withdrawal'), validate(z.object({ action: z.enum(['approve', 'reject']), note: z.string().trim().max(1000).optional() })
+  .refine((b) => b.action === 'approve' || (b.note && b.note.length >= 10), { message: 'Give a reason (at least 10 characters) when rejecting' })), access.reviewWithdrawal);
+router.post('/withdrawals/:id/resolve', id, notOwn('withdrawal'), validate(z.object({ outcome: z.enum(['successful', 'failed']), note: z.string().trim().min(10).max(1000) })), access.resolveWithdrawal);
+router.get('/services', catalog.listServices);
+router.post('/services', validate(serviceSchema), catalog.createService);
+router.patch('/services/:id', id, validate(serviceSchema.partial().extend({ status: z.enum(['active','inactive']).optional() })), catalog.updateService);
+router.post('/services/:id/logo', id, singleUpload('file'), catalog.uploadServiceLogo);
 router.post('/services/:id/review', id, validate(review), admin.reviewService);
 router.post('/services/:id/suspend', id, reason, admin.suspendService);
-router.post('/sharers/:id/verify', id, validate(z.object({ status: z.enum(['pending', 'verified', 'rejected']), kycReference: z.string().optional(), payoutAccountReference: z.string().optional() })), admin.verifySharer);
-router.post('/sharers/:id/tier', id, validate(z.object({ tier: z.enum(['new', 'established', 'restricted', 'suspended', 'banned']).nullable() })), admin.overrideTier);
+router.get('/categories', catalog.listCategories);
+router.post('/categories', validate(categorySchema), catalog.createCategory);
+router.patch('/categories/:id', id, validate(categorySchema.partial().extend({ status: z.enum(['active','inactive']).optional() })), catalog.updateCategory);
+router.post('/categories/:id/icon', id, singleUpload('file'), catalog.uploadCategoryIcon);
+router.get('/plans', catalog.listPlans);
+router.post('/plans', validate(planSchema), catalog.createPlan);
+router.patch('/plans/:id', id, validate(planUpdateSchema), catalog.updatePlan);
+router.get('/listings', listings.listListings);
+router.post('/official-listings', validate(officialListingSchema), listings.createOfficialListing);
+router.patch('/listings/:id', id, notOwn('listing'), validate(listingUpdateSchema), listings.updateListing);
+router.get('/approvals', listings.listApprovals);
+router.post('/listings/:id/review', id, notOwn('listing'), validate(reviewListingSchema), listings.reviewListing);
+router.get('/listings/:id/evidence', id, listings.listEvidence);
+router.get('/evidence/:evidenceId/file', validate(z.object({ evidenceId: z.string().uuid() }), 'params'), listings.downloadEvidence);
+router.post('/memberships/:id/invitation-sent', id, notOwn('membership'), listings.markOfficialInvitationSent);
+router.get('/members', accounts.listMembers);
+router.patch('/members/:id/status', id, notOwn('account'), validate(memberStatusSchema), accounts.updateMemberStatus);
+router.get('/orders', accounts.listOrders);
+router.get('/transactions', accounts.listTransactions);
+router.post('/sharers/:id/verify', id, notOwn('account'), validate(z.object({ status: z.enum(['pending', 'verified', 'rejected']), kycReference: z.string().optional(), payoutAccountReference: z.string().optional() })), admin.verifySharer);
+router.post('/sharers/:id/tier', id, notOwn('account'), validate(z.object({ tier: z.enum(['new', 'established', 'restricted', 'suspended', 'banned']).nullable() })), admin.overrideTier);
 router.patch('/settings', validate(z.record(z.number())), admin.updateSettings);
 module.exports = router;

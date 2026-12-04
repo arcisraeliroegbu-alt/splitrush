@@ -1,0 +1,45 @@
+<%- include('../partials/head') %>
+<div class="dashboard-page">
+  <%- include('../partials/dashboard-header', { user, active: viewerRole === 'joiner' ? 'subs' : 'home' }) %>
+
+  <main class="container dashboard-container" data-case data-dispute-id="<%= disputeId %>" data-viewer-role="<%= viewerRole %>" data-viewer-id="<%= user.id %>">
+    <div class="share-flow">
+      <div class="dashboard-page-head">
+        <a class="dashboard-back" href="<%= viewerRole === 'joiner' ? '/home/subs' : (viewerRole === 'sharer' ? '/home/listings' : '/admin/cases') %>" aria-label="Back">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M11 18l-6-6 6-6"/></svg>
+        </a>
+        <h1 class="dashboard-greeting">SplitRush case</h1>
+      </div>
+      <p class="dashboard-status" data-case-status role="status" aria-live="polite"></p>
+      <div class="sub-access" data-case-root aria-live="polite"><p class="dashboard-empty">Loading the case…</p></div>
+
+      <form class="sub-card share-form" data-case-reply hidden novalidate>
+        <h2 class="sub-card__title" data-reply-title>Add a message</h2>
+        <div class="share-field">
+          <label class="share-label" for="case-message">Message</label>
+          <textarea class="share-input" id="case-message" name="message" rows="4" maxlength="4000" required></textarea>
+          <p class="share-hint">Explain what happened and when. Never share passwords here; SplitRush staff will never ask for them.</p>
+        </div>
+        <p class="share-error" data-reply-error role="alert"></p>
+        <div class="sub-actions"><button class="button" type="submit" data-reply-submit>Send</button></div>
+      </form>
+
+      <form class="sub-card share-form" data-case-appeal hidden novalidate>
+        <h2 class="sub-card__title">Appeal this decision</h2>
+        <p class="share-small">A different SplitRush admin reviews appeals. You can appeal once, within 72 hours of the decision.</p>
+        <div class="share-field">
+          <label class="share-label" for="appeal-reason">Why should it be reviewed again?</label>
+          <textarea class="share-input" id="appeal-reason" name="reason" rows="3" minlength="10" maxlength="2000" required></textarea>
+        </div>
+        <p class="share-error" data-appeal-error role="alert"></p>
+        <div class="sub-actions"><button class="button button--secondary" type="submit">Send appeal</button></div>
+      </form>
+    </div>
+
+    <footer class="dashboard-footer">
+      <nav aria-label="Footer"><a href="mailto:support@splitrush.com">Help</a><a href="/terms">Terms</a><a href="/privacy">Privacy</a><a href="mailto:support@splitrush.com">Contact</a></nav>
+      <p>© <%= new Date().getFullYear() %> SplitRush. All rights reserved.</p>
+    </footer>
+  </main>
+</div>
+<%- include('../partials/scripts', { pageJs: ['dashboard-shared', 'case'] }) %>

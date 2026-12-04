@@ -15,9 +15,9 @@ const open = z.object({
 });
 const message = z.object({ message: z.string().min(1).max(4000), attachmentReference: z.string().max(300).optional() });
 
-router.post('/', authorize('joiner', 'sharer'), validate(open), c.open);
+router.post('/', authorize('user'), validate(open), c.open);
 router.get('/:id', idParam, c.get);
 router.post('/:id/messages', idParam, validate(message), c.message);
-router.post('/:id/respond', authorize('sharer'), idParam, validate(z.object({ message: z.string().min(1).max(4000) })), c.respond);
+router.post('/:id/respond', authorize('user'), idParam, validate(z.object({ message: z.string().min(1).max(4000) })), c.respond);
 router.post('/:id/appeal', idParam, validate(z.object({ reason: z.string().min(10).max(2000) })), c.appeal);
 module.exports = router;

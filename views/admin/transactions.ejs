@@ -1,0 +1,23 @@
+<%- include('_shell-open', { title, activePage, user }) %>
+<section class="admin-section">
+  <h2>Append-only financial ledger</h2>
+  <p class="admin-muted">Transactions shown here are actual ledger movements. Amounts are stored in integer kobo.</p>
+  <div class="admin-table-wrap">
+    <table class="admin-table">
+      <thead><tr><th>Type</th><th>Reference</th><th>Movement</th><th>Amount</th><th>Created</th></tr></thead>
+      <tbody>
+      <% transactions.forEach(function (transaction) { %>
+        <tr>
+          <td><strong><%= transaction.transaction_type %></strong><p class="admin-muted"><%= transaction.reference_type %></p></td>
+          <td><%= transaction.reference_id %></td>
+          <td><%= transaction.debit_account %> → <%= transaction.credit_account %></td>
+          <td>&#8358;<%= (Number(transaction.amount) / 100).toLocaleString('en-NG') %> <%= transaction.currency %></td>
+          <td><%= new Date(transaction.created_at).toLocaleString() %></td>
+        </tr>
+      <% }) %>
+      <% if (!transactions.length) { %><tr><td colspan="5" class="admin-empty">No ledger entries recorded.</td></tr><% } %>
+      </tbody>
+    </table>
+  </div>
+</section>
+<%- include('_shell-close') %>

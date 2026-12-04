@@ -1,0 +1,43 @@
+<%
+  // Shared header for signed-in dashboard pages. Pass `active`: 'home' | 'explore' | 'subs'.
+  const activeNav = locals.active || 'home';
+  const headerFirstName = String(user.full_name || user.email || 'there').trim().split(/\s+/)[0];
+  const navItems = [
+    { key: 'home', href: '/home', icon: 'dashboard-home', label: 'Home' },
+    { key: 'explore', href: '/home/explore', icon: 'dashboard-join', label: 'Explore subs' },
+    { key: 'subs', href: '/home/subs', icon: 'dashboard-subs', label: 'My subs' },
+  ];
+%>
+<svg class="dashboard-icons" aria-hidden="true" focusable="false">
+  <symbol id="dashboard-home" viewBox="0 0 24 24"><path d="M3 11l9-8 9 8M5 10v10h14V10"/></symbol>
+  <symbol id="dashboard-join" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/></symbol>
+  <symbol id="dashboard-subs" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8 9h8M8 13h8M8 17h5"/></symbol>
+  <symbol id="dashboard-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></symbol>
+</svg>
+
+<header class="site-header dashboard-header">
+  <div class="dashboard-nav">
+    <%- include('./site-logo', { href: '/home', extraClass: 'dashboard-logo' }) %>
+    <nav aria-label="Main navigation">
+      <ul class="dashboard-nav__list">
+        <% navItems.forEach(function (item) { %>
+          <li><a class="dashboard-nav__link" href="<%= item.href %>"<% if (item.key === activeNav) { %> aria-current="page"<% } %>><svg class="dashboard-nav__icon" aria-hidden="true"><use href="#<%= item.icon %>"></use></svg><span><%= item.label %></span></a></li>
+        <% }) %>
+      </ul>
+    </nav>
+    <div class="dashboard-nav__account">
+      <div class="notif" data-notifications>
+        <button class="notif__button" type="button" aria-expanded="false" aria-controls="notif-panel" aria-label="Notifications" data-notif-toggle>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>
+          <span class="notif__count" data-notif-count hidden></span>
+        </button>
+        <div class="notif__panel" id="notif-panel" data-notif-panel hidden>
+          <div class="notif__head"><strong>Notifications</strong><button class="notif__read-all" type="button" data-notif-read-all>Mark all read</button></div>
+          <ul class="notif__list" data-notif-list><li class="notif__empty">Loading…</li></ul>
+        </div>
+      </div>
+      <span class="dashboard-avatar" aria-label="Profile for <%= user.full_name %>"><%= headerFirstName.charAt(0).toUpperCase() %></span>
+      <button class="dashboard-logout" type="button" data-logout>Log out</button>
+    </div>
+  </div>
+</header>

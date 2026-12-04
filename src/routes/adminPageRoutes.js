@@ -1,0 +1,35 @@
+const router = require('express').Router();
+const authenticate = require('../middleware/authenticate');
+const pages = require('../controllers/adminPageController');
+const oversight = require('../controllers/adminOversightPageController');
+const { loginUrlFor } = require('../utils/returnPath');
+
+function requireAdminPage(req, res, next) {
+  authenticate(req, res, (error) => {
+    if (error) {
+      if (error.status === 401) return res.redirect(loginUrlFor(req.originalUrl));
+      return next(error);
+    }
+    if (req.user.role !== 'admin') return res.redirect('/home');
+    next();
+  });
+}
+
+router.use(requireAdminPage);
+router.get('/', (req, res) => res.redirect('/admin/dashboard'));
+router.get('/dashboard', pages.dashboard);
+router.get('/services', pages.services);
+router.get('/categories', pages.categories);
+router.get('/plans', pages.plans);
+router.get('/listings', pages.listings);
+router.get('/approvals', pages.approvals);
+router.get('/members', pages.members);
+router.get('/orders', pages.orders);
+router.get('/transactions', pages.transactions);
+router.get('/access', oversight.access);
+router.get('/cases', oversight.cases);
+router.get('/cases/:id', oversight.caseDetail);
+router.get('/money', oversight.money);
+router.get('/settings', pages.settings);
+
+module.exports = router;

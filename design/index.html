@@ -1,0 +1,328 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Reosplit — Share the price of premium subscriptions</title>
+  <meta name="description" content="Join verified shared plans or list your empty seats. Pay in naira and save up to 80% on Netflix, Spotify, ChatGPT, Canva and more." />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+
+  <!-- ================= NAV ================= -->
+  <header class="nav" id="nav">
+    <div class="container nav__inner">
+      <a href="/" class="logo" aria-label="Reosplit home">
+        <svg viewBox="0 0 32 32" aria-hidden="true">
+          <circle cx="16" cy="16" r="11" fill="none" stroke-width="6" stroke-dasharray="56 13" transform="rotate(-50 16 16)" />
+        </svg>
+        <span>Reosplit</span>
+      </a>
+
+      <nav class="nav__links" aria-label="Main">
+        <a href="#offers">Marketplace</a>
+        <a href="#how">About us</a>
+        <a href="#faq">Support</a>
+      </nav>
+
+      <div class="nav__actions">
+        <button class="icon-btn" id="search-toggle" type="button" aria-label="Search plans" aria-expanded="false" aria-controls="search-panel">
+          <svg class="icon-search" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+          <svg class="icon-close" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+        </button>
+        <a href="/login" class="nav__signin">Log in</a>
+        <a href="/signup" class="btn btn--primary btn--nav">Sign up</a>
+      </div>
+    </div>
+
+    <!-- Search drops down under the nav when the icon is clicked -->
+    <div class="search-panel" id="search-panel" hidden>
+      <div class="container">
+        <form class="search" role="search" id="search-form">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+          <label for="search" class="sr-only">Search subscriptions</label>
+          <input id="search" type="search" placeholder="Search Netflix, Spotify, Canva…" autocomplete="off" />
+        </form>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <!-- ================= HERO ================= -->
+    <section class="hero">
+      <div class="container">
+        <h1>Share the price of <span class="rotator" id="rotator">Netflix</span></h1>
+        <p class="lead">Join a verified shared plan or list your empty seats. Pay in naira and save up to 80% on the subscriptions you already use.</p>
+
+        <div class="btn-row">
+          <a href="#offers" class="btn btn--primary">Explore plans</a>
+          <a href="#hosts" class="btn btn--outline">Share your plan <span aria-hidden="true">→</span></a>
+        </div>
+
+
+      </div>
+    </section>
+
+    <!-- ================= OFFERS ================= -->
+    <section class="offers" id="offers" aria-label="Open seats">
+      <div class="container">
+        <div class="cats" id="cats">
+          <button class="cats__arrow cats__arrow--prev" type="button" aria-label="Scroll categories left" hidden>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg>
+          </button>
+          <div class="chips chips--cats" role="tablist" aria-label="Filter by category">
+            <button class="chip chip--cat" role="tab" aria-selected="true" data-cat="all">
+              All plans
+              <svg viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
+            </button>
+            <button class="chip chip--cat" role="tab" aria-selected="false" data-cat="streaming">
+              Streaming
+              <svg viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="13" rx="2"/><path d="m8 2 4 4 4-4"/></svg>
+            </button>
+            <button class="chip chip--cat" role="tab" aria-selected="false" data-cat="music">
+              Music
+              <svg viewBox="0 0 24 24"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>
+            </button>
+            <button class="chip chip--cat" role="tab" aria-selected="false" data-cat="ai">
+              AI tools
+              <svg viewBox="0 0 24 24"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/><path d="M19 15l.8 2.2L22 18l-2.2.8L19 21l-.8-2.2L16 18l2.2-.8z"/></svg>
+            </button>
+            <button class="chip chip--cat" role="tab" aria-selected="false" data-cat="productivity">
+              Productivity
+              <svg viewBox="0 0 24 24"><rect x="3" y="7" width="18" height="13" rx="2"/><path d="M9 7V5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2"/></svg>
+            </button>
+            <button class="chip chip--cat" role="tab" aria-selected="false" data-cat="learning">
+              Learning
+              <svg viewBox="0 0 24 24"><path d="m2 9 10-5 10 5-10 5z"/><path d="M6 11v5c3 2 9 2 12 0v-5"/></svg>
+            </button>
+            <button class="chip chip--cat" role="tab" aria-selected="false" data-cat="security">
+              Security
+              <svg viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6z"/></svg>
+            </button>
+          </div>
+          <button class="cats__arrow cats__arrow--next" type="button" aria-label="Scroll categories right" hidden>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
+          </button>
+        </div>
+
+        <div class="toolbar">
+          <p class="toolbar__count" id="offers-count" aria-live="polite"></p>
+          <label class="sort">
+            <span class="sr-only">Sort by</span>
+            <select id="sort">
+              <option value="filling">Filling fast</option>
+              <option value="price">Lowest price</option>
+              <option value="saving">Biggest saving</option>
+            </select>
+          </label>
+        </div>
+
+        <div class="grid" id="grid"></div>
+
+        <div class="empty" id="empty" hidden>
+          <h3>No plans match that yet.</h3>
+          <p>Try another category, or <a href="#hosts">list your own plan</a>.</p>
+        </div>
+
+        <div class="center" id="more-wrap">
+          <button class="btn btn--outline" id="more">Show more plans</button>
+        </div>
+        <p class="sample-note">Sample listings. Prices are placeholders.</p>
+      </div>
+    </section>
+
+    <!-- ================= HOW IT WORKS ================= -->
+    <section class="how" id="how">
+      <div class="container">
+        <div class="section-head">
+          <h2>How it works</h2>
+          <p class="lead">Two sides, one simple loop. Pick yours.</p>
+        </div>
+
+        <div class="switch" role="tablist" aria-label="Choose your path">
+          <button role="tab" aria-selected="true" aria-controls="panel-join" data-panel="join">I want to join</button>
+          <button role="tab" aria-selected="false" aria-controls="panel-host" data-panel="host">I have a plan</button>
+        </div>
+
+        <ol class="steps" id="panel-join" role="tabpanel">
+          <li class="step">
+            <span class="step__num">1</span>
+            <h3>Find a plan</h3>
+            <p>Search or browse by category. Every listing shows the price, seats left and the host's rating.</p>
+          </li>
+          <li class="step">
+            <span class="step__num">2</span>
+            <h3>Pay your share</h3>
+            <p>Pay monthly in naira by card, transfer or USSD. Your money is held until you're in.</p>
+          </li>
+          <li class="step">
+            <span class="step__num">3</span>
+            <h3>Get access</h3>
+            <p>The host adds you to the plan. Confirm it works and you're set for the month.</p>
+          </li>
+        </ol>
+
+        <ol class="steps" id="panel-host" role="tabpanel" hidden>
+          <li class="step">
+            <span class="step__num">1</span>
+            <h3>List your plan</h3>
+            <p>Choose the service, how many seats are open and your price per seat.</p>
+          </li>
+          <li class="step">
+            <span class="step__num">2</span>
+            <h3>Members join</h3>
+            <p>Verified members pay upfront. You add them to your plan.</p>
+          </li>
+          <li class="step">
+            <span class="step__num">3</span>
+            <h3>Get paid back</h3>
+            <p>Once members confirm access, your payout lands in your wallet every cycle.</p>
+          </li>
+        </ol>
+      </div>
+    </section>
+
+    <!-- ================= FEATURES ================= -->
+    <section class="features">
+      <div class="container">
+        <div class="section-head">
+          <h2>Built for secure, effortless sharing.</h2>
+        </div>
+        <div class="features__grid">
+          <article class="feature">
+            <svg viewBox="0 0 24 24"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>
+            <h3>Money held until you're in</h3>
+            <p>Your payment goes to the host only after you confirm your access works.</p>
+          </article>
+          <article class="feature">
+            <svg viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/></svg>
+            <h3>Refunds if a seat drops</h3>
+            <p>If access stops mid-cycle and the host can't fix it, you get the unused days back.</p>
+          </article>
+          <article class="feature">
+            <svg viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6z"/><path d="m9 12 2 2 4-4"/></svg>
+            <h3>Verified hosts</h3>
+            <p>Hosts confirm their identity and plan before a listing goes live.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= HOSTS ================= -->
+    <section class="hosts" id="hosts">
+      <div class="container">
+        <div class="hosts__card">
+          <div class="hosts__copy">
+            <span class="badge">For hosts</span>
+            <h2>Have empty seats? Get your subscription paid back.</h2>
+            <p class="lead">List the seats on your family or team plan. Members pay upfront, and you're paid every cycle.</p>
+            <div class="btn-row btn-row--left">
+              <a href="/host/new" class="btn btn--primary">List your plan</a>
+              <a href="#how" class="btn btn--outline" data-goto-path="host">How hosting works <span aria-hidden="true">→</span></a>
+            </div>
+          </div>
+
+          <div class="calc" aria-label="Payback estimate">
+            <h3>Estimate your payback</h3>
+            <label class="calc__field">
+              <span>Your plan costs (monthly)</span>
+              <span class="calc__input"><span>₦</span><input type="number" id="calc-price" value="8500" min="0" step="100" inputmode="numeric" /></span>
+            </label>
+            <label class="calc__field">
+              <span>Seats to share: <b id="calc-seats-out">3</b></span>
+              <input type="range" id="calc-seats" min="1" max="5" value="3" />
+            </label>
+            <div class="calc__seats" id="calc-dots" aria-hidden="true"></div>
+            <div class="calc__result">
+              <div><span>Each member pays</span><strong id="calc-each">₦2,125</strong></div>
+              <div><span>You get back</span><strong id="calc-earn">₦5,738/mo</strong></div>
+            </div>
+            <p class="calc__note">Even split including your own seat, after the 10% service fee.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ================= FAQ ================= -->
+    <section class="faq" id="faq">
+      <div class="container faq__inner">
+        <div class="section-head">
+          <h2>Frequently asked questions</h2>
+        </div>
+        <details name="faq" open>
+          <summary>How does sharing a plan work? <span class="faq__icon" aria-hidden="true"></span></summary>
+          <p>A host who pays for a family or team plan lists their open seats. You pick a seat, pay your share in naira, and the host adds you to the plan. You're billed monthly and can leave at the end of any cycle.</p>
+        </details>
+        <details name="faq">
+          <summary>When does the host get paid? <span class="faq__icon" aria-hidden="true"></span></summary>
+          <p>Reosplit holds your payment until you confirm you have access. After that, the host is paid for the cycle, minus a 10% service fee.</p>
+        </details>
+        <details name="faq">
+          <summary>What happens if my access stops? <span class="faq__icon" aria-hidden="true"></span></summary>
+          <p>Report it from your dashboard. If the host can't fix it within 48 hours, you're refunded for the unused days of that cycle.</p>
+        </details>
+        <details name="faq">
+          <summary>How do I pay? <span class="faq__icon" aria-hidden="true"></span></summary>
+          <p>In naira, by card, bank transfer or USSD. You don't need a dollar card.</p>
+        </details>
+        <details name="faq">
+          <summary>Is Reosplit affiliated with Netflix, Spotify or the other services? <span class="faq__icon" aria-hidden="true"></span></summary>
+          <p>No. Reosplit is an independent marketplace. Hosts are responsible for following the terms of the plans they share.</p>
+        </details>
+      </div>
+    </section>
+  </main>
+
+  <!-- ================= FOOTER ================= -->
+  <footer class="footer">
+    <div class="container">
+      <div class="footer__grid">
+        <div class="footer__brand">
+          <a href="/" class="logo" aria-label="Reosplit home">
+            <svg viewBox="0 0 32 32" aria-hidden="true">
+              <circle cx="16" cy="16" r="11" fill="none" stroke-width="6" stroke-dasharray="56 13" transform="rotate(-50 16 16)" />
+            </svg>
+            <span>Reosplit</span>
+          </a>
+          <p>Split premium subscriptions with verified hosts. Pay in naira.</p>
+        </div>
+        <div>
+          <h4>Explore</h4>
+          <ul>
+            <li><a href="#offers">All plans</a></li>
+            <li><a href="#offers" data-jump-cat="streaming">Streaming</a></li>
+            <li><a href="#offers" data-jump-cat="ai">AI tools</a></li>
+            <li><a href="#offers" data-jump-cat="music">Music</a></li>
+          </ul>
+        </div>
+        <div>
+          <h4>Hosts</h4>
+          <ul>
+            <li><a href="/host/new">List a plan</a></li>
+            <li><a href="/host/payouts">Payouts</a></li>
+            <li><a href="/host/rules">Host rules</a></li>
+          </ul>
+        </div>
+        <div>
+          <h4>Company</h4>
+          <ul>
+            <li><a href="#how">How it works</a></li>
+            <li><a href="#faq">FAQ</a></li>
+            <li><a href="/contact">Contact</a></li>
+            <li><a href="/terms">Terms</a> · <a href="/privacy">Privacy</a></li>
+          </ul>
+        </div>
+      </div>
+      <div class="footer__bottom">
+        <p>© <span id="year">2026</span> Reosplit</p>
+        <p>Not affiliated with the services listed. Trademarks belong to their owners.</p>
+      </div>
+    </div>
+  </footer>
+
+  <script src="script.js"></script>
+</body>
+</html>

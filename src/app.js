@@ -3,9 +3,12 @@ const path = require('path');
 const express = require('express');
 const helmet = require('helmet');
 const cookieParser = require('cookie-parser');
+const { passport, configureGoogleStrategy } = require('./config/passport');
+const { createGoogleOAuthSession } = require('./config/googleOAuthSession');
 const rateLimit = require('express-rate-limit');
 const csrf = require('./middleware/csrf');
 const authenticate = require('./middleware/authenticate');
+const requirePageLogin = require('./middleware/requirePageLogin');
 const { notFound, errorHandler } = require('./middleware/errorHandler');
 const { asyncHandler } = require('./utils/errors');
 const paymentService = require('./services/paymentService');
@@ -18,14 +21,17 @@ app.set('views', path.join(__dirname, '..', 'views'));
 app.use(helmet());                                  // secure HTTP headers
 app.use(express.json({ limit: '100kb' }));          // small body limit blocks oversized payloads
 app.use(cookieParser());
-app.use(express.static(path.join(__dirname, '..', 'public')));
+if (configureGoogleStrategy()) {
+  app.use('/api/auth/google', createGoogleOAuthSession(), passport.initialize());
+}
 app.use('/api', rateLimit({ windowMs: 60 * 1000, limit: 120, standardHeaders: true, legacyHeaders: false }));
 
 app.use('/api/webhooks', require('./routes/webhookRoutes'));  // signature-verified instead of CSRF
 app.use(csrf);
+app.use(express.static(path.join(__dirname, '..', 'public')));
 
 // Payment return page: shows ONLY the status the backend verified, never the query-string status.
-app.get('/payments/return', authenticate, asyncHandler(async (req, res) => {
+app.get('/payments/return', requirePageLogin, asyncHandler(async (req, res) => {
   const result = await paymentService.getStatusByReference(req.user.id, String(req.query.tx_ref || ''));
   res.render('payments/return', { result });
 }));
@@ -38,6 +44,9 @@ app.use('/api/disputes', require('./routes/disputeRoutes'));
 app.use('/api/owner', require('./routes/ownerRoutes'));
 app.use('/api/admin', require('./routes/adminRoutes'));
 app.use('/api/wallet', require('./routes/walletRoutes'));
+app.use('/api/notifications', require('./routes/notificationRoutes'));
+app.use('/home', require('./routes/dashboardRoutes'));
+app.use('/admin', require('./routes/adminPageRoutes'));
 app.use('/', require('./routes/public.routes'));
 app.get('/health', (req, res) => res.json({ ok: true }));
 

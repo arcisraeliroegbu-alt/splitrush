@@ -1,0 +1,62 @@
+<%- include('../partials/head') %>
+<div class="dashboard-page">
+  <%- include('../partials/dashboard-header', { user, active: 'home' }) %>
+
+  <main class="container dashboard-container" data-earnings>
+    <div class="share-flow">
+      <div class="dashboard-page-head">
+        <a class="dashboard-back" href="/home/listings" aria-label="Back to My shared plans">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M11 18l-6-6 6-6"/></svg>
+        </a>
+        <h1 class="dashboard-greeting">Earnings</h1>
+      </div>
+      <p class="dashboard-status" data-earnings-status role="status" aria-live="polite"></p>
+
+      <section class="dashboard-wallet sub-available" aria-labelledby="available-label">
+        <div class="dashboard-wallet__main">
+          <p class="dashboard-wallet__label" id="available-label">Earnings balance (withdraw only)</p>
+          <p class="dashboard-wallet__balance" data-earn-available>—</p>
+        </div>
+        <button class="dashboard-wallet__fund" type="button" data-withdraw-open>Withdraw</button>
+      </section>
+
+      <div class="sub-owed" data-earn-owed hidden></div>
+
+      <dl class="earn-tiles" aria-label="Earnings summary">
+        <div><dt>On hold</dt><dd data-earn-hold>—</dd><p>Waiting for each month (+48h) to end</p></div>
+        <div><dt>Releasing in 7 days</dt><dd data-earn-soon>—</dd><p>Moves to your Earnings balance automatically</p></div>
+        <div><dt>Frozen</dt><dd data-earn-frozen>—</dd><p>Open case or SplitRush hold</p></div>
+        <div><dt>Withdrawal pending</dt><dd data-earn-wpending>—</dd><p>Awaiting review or transfer</p></div>
+        <div><dt>Paid out</dt><dd data-earn-paid>—</dd><p>Sent to your bank</p></div>
+        <div><dt>Deducted</dt><dd data-earn-deducted>—</dd><p>Refunds and recovered amounts</p></div>
+      </dl>
+
+      <section class="dashboard-section" aria-labelledby="upcoming-title">
+        <div class="dashboard-section__head"><h2 id="upcoming-title">Upcoming</h2></div>
+        <ul class="earn-list" data-earn-upcoming><li class="dashboard-empty">Loading…</li></ul>
+      </section>
+
+      <section class="dashboard-section" aria-labelledby="released-title">
+        <div class="dashboard-section__head"><h2 id="released-title">Released and refunded</h2></div>
+        <ul class="earn-list" data-earn-released></ul>
+      </section>
+
+      <section class="dashboard-section" aria-labelledby="withdrawals-title">
+        <div class="dashboard-section__head"><h2 id="withdrawals-title">Withdrawals</h2></div>
+        <ul class="earn-list" data-earn-withdrawals></ul>
+      </section>
+
+      <section class="dashboard-section" aria-labelledby="debts-title" data-earn-debts-section hidden>
+        <div class="dashboard-section__head"><h2 id="debts-title">Amounts owed</h2></div>
+        <ul class="earn-list" data-earn-debts></ul>
+      </section>
+    </div>
+
+    <footer class="dashboard-footer">
+      <nav aria-label="Footer"><a href="mailto:support@splitrush.com">Help</a><a href="/terms">Terms</a><a href="/privacy">Privacy</a><a href="mailto:support@splitrush.com">Contact</a></nav>
+      <p>© <%= new Date().getFullYear() %> SplitRush. All rights reserved.</p>
+    </footer>
+  </main>
+  <%- include('../partials/withdraw-dialog', { minWithdrawal, payoutsEnabled, defaultSource: 'earnings' }) %>
+</div>
+<%- include('../partials/scripts', { pageJs: ['dashboard-shared', 'withdraw', 'earnings'] }) %>

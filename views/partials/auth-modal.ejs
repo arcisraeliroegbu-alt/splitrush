@@ -1,28 +1,108 @@
-<dialog class="auth" id="auth" aria-labelledby="auth-title" data-mode="signup">
-  <button class="auth__close" type="button" data-auth-close aria-label="Close">&times;</button>
+<dialog class="auth" id="auth" aria-labelledby="signup-title" data-mode="signup">
+  <button class="auth__close" type="button" data-auth-close aria-label="Close dialog">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>
+  </button>
   <div class="auth__panel">
-    <h2 class="auth__title" id="auth-title">Create your SplitRush account</h2>
-    <p class="auth__sub" id="auth-sub">Join a shared subscription or become a host.</p>
-    <form class="auth__form" novalidate>
-      <div class="auth__field">
-        <label for="auth-email">Email</label>
-        <input id="auth-email" name="email" type="email" autocomplete="email" required>
-      </div>
-      <div class="auth__field">
-        <label for="auth-password">Password</label>
-        <input id="auth-password" name="password" type="password" autocomplete="new-password" minlength="10" maxlength="128" required>
-      </div>
-      <div class="auth__field" data-for="signup">
-        <label for="auth-role">I want to join/share</label>
-        <select id="auth-role" name="role">
-          <option value="joiner">Join subscriptions</option>
-          <option value="sharer">Share subscriptions</option>
-        </select>
-      </div>
-      <button class="button auth__submit" type="submit">Get Started</button>
-      <p class="auth__status" role="status" aria-live="polite"></p>
-    </form>
-    <p class="auth__switch" data-for="signup">Already have an account? <button class="auth__link" type="button" data-auth-switch="login">Log in</button></p>
-    <p class="auth__switch" data-for="login" hidden>New to SplitRush? <button class="auth__link" type="button" data-auth-switch="signup">Sign up</button></p>
+    <section class="auth__view" data-auth-view="signup">
+      <h2 class="auth__title" id="signup-title">Join SplitRush</h2>
+      <p class="auth__sub">Create an account to find or share subscriptions.</p>
+      <a class="auth__google" href="/api/auth/google?mode=signup" data-google-auth>
+        <%- include('../partials/google-icon') %>
+        <span>Continue with Google</span>
+      </a>
+      <div class="auth__divider"><span>or</span></div>
+      <form class="auth__form" data-auth-form="signup">
+        <div class="auth__row">
+          <div class="auth__field">
+            <label for="auth-first-name">First Name <span class="auth__required" aria-hidden="true">*</span></label>
+            <input id="auth-first-name" name="firstName" type="text" autocomplete="given-name" placeholder="First name" maxlength="60" required>
+          </div>
+          <div class="auth__field">
+            <label for="auth-last-name">Last Name <span class="auth__required" aria-hidden="true">*</span></label>
+            <input id="auth-last-name" name="lastName" type="text" autocomplete="family-name" placeholder="Last name" maxlength="60" required>
+          </div>
+        </div>
+        <div class="auth__field">
+          <label for="auth-email">Email Address <span class="auth__required" aria-hidden="true">*</span></label>
+          <input id="auth-email" name="email" type="email" autocomplete="email" placeholder="you@example.com" maxlength="254" required>
+        </div>
+        <div class="auth__field">
+          <label for="auth-password">Password <span class="auth__required" aria-hidden="true">*</span></label>
+          <div class="auth__password">
+            <input id="auth-password" name="password" type="password" autocomplete="new-password" placeholder="At least 10 characters" minlength="10" maxlength="128" aria-describedby="auth-password-hint" required>
+            <button class="auth__password-toggle" type="button" data-password-toggle aria-controls="auth-password" aria-label="Show password" aria-pressed="false">Show</button>
+          </div>
+          <p class="auth__hint" id="auth-password-hint">Use at least 10 characters.</p>
+        </div>
+        <div class="auth__row">
+          <div class="auth__field">
+            <label for="auth-phone">Phone Number (+234) <span class="auth__required" aria-hidden="true">*</span></label>
+            <div class="auth__phone-control">
+              <span class="auth__phone-prefix" aria-hidden="true">+234</span>
+              <input class="auth__phone-input" id="auth-phone" name="phone" type="tel" inputmode="numeric" autocomplete="tel-national" placeholder="8012345678" minlength="10" aria-describedby="auth-phone-hint" required>
+            </div>
+            <p class="auth__hint" id="auth-phone-hint">Enter 10 digits, or paste a number with +234, 234, or a leading 0.</p>
+          </div>
+          <div class="auth__field">
+            <label for="auth-username">Username <span class="auth__required" aria-hidden="true">*</span></label>
+            <input id="auth-username" name="username" type="text" autocomplete="username" placeholder="Choose a username" minlength="3" maxlength="30" pattern="[A-Za-z0-9_]+" aria-describedby="auth-username-hint" required>
+            <p class="auth__hint" id="auth-username-hint">Use 3–30 letters, numbers, or underscores.</p>
+          </div>
+        </div>
+        <div class="auth__field">
+          <div class="auth__consent">
+            <input id="auth-accept-terms" name="acceptTerms" type="checkbox" value="true" required aria-describedby="auth-terms-hint">
+            <label for="auth-accept-terms">I agree to the Terms and Privacy Policy.</label>
+          </div>
+          <p class="auth__hint auth__consent-links" id="auth-terms-hint">
+            Read the <a href="/terms" target="_blank" rel="noopener noreferrer">Terms</a> and <a href="/privacy" target="_blank" rel="noopener noreferrer">Privacy Policy</a>.
+          </p>
+        </div>
+        <button class="button auth__submit" type="submit">Sign Up</button>
+        <p class="auth__status" data-auth-status role="status" aria-live="polite"></p>
+      </form>
+      <p class="auth__switch">Already have an account? <button class="auth__link" type="button" data-auth-switch="login">Sign In</button></p>
+    </section>
+
+    <section class="auth__view" data-auth-view="login" hidden>
+      <h2 class="auth__title" id="login-title">Sign In</h2>
+      <p class="auth__sub">Welcome back. Sign in to manage your subscriptions.</p>
+      <a class="auth__google" href="/api/auth/google?mode=login" data-google-auth>
+        <%- include('../partials/google-icon') %>
+        <span>Continue with Google</span>
+      </a>
+      <div class="auth__divider"><span>or</span></div>
+      <form class="auth__form" data-auth-form="login">
+        <div class="auth__field">
+          <label for="login-email">Email Address <span class="auth__required" aria-hidden="true">*</span></label>
+          <input id="login-email" name="email" type="email" autocomplete="email" placeholder="you@example.com" maxlength="254" required>
+        </div>
+        <div class="auth__field">
+          <label for="login-password">Password <span class="auth__required" aria-hidden="true">*</span></label>
+          <div class="auth__password">
+            <input id="login-password" name="password" type="password" autocomplete="current-password" placeholder="Your password" maxlength="128" required>
+            <button class="auth__password-toggle" type="button" data-password-toggle aria-controls="login-password" aria-label="Show password" aria-pressed="false">Show</button>
+          </div>
+          <button class="auth__forgot" type="button" data-auth-forgot>Forgot Password?</button>
+        </div>
+        <button class="button auth__submit" type="submit">Sign In</button>
+        <p class="auth__status" data-auth-status role="status" aria-live="polite"></p>
+      </form>
+      <p class="auth__switch">Not a member? <button class="auth__link" type="button" data-auth-switch="signup">Join Now</button></p>
+    </section>
+
+    <section class="auth__view" data-auth-view="forgot" hidden>
+      <h2 class="auth__title" id="forgot-title">Reset your password</h2>
+      <p class="auth__sub">Enter your email and we’ll send a reset link if email delivery is available.</p>
+      <form class="auth__form" data-auth-form="forgot">
+        <div class="auth__field">
+          <label for="forgot-email">Email Address <span class="auth__required" aria-hidden="true">*</span></label>
+          <input id="forgot-email" name="email" type="email" autocomplete="email" placeholder="you@example.com" maxlength="254" required>
+        </div>
+        <button class="button auth__submit" type="submit">Send Reset Link</button>
+        <p class="auth__status" data-auth-status role="status" aria-live="polite"></p>
+      </form>
+      <p class="auth__switch"><button class="auth__link" type="button" data-auth-switch="login">Back to Sign In</button></p>
+    </section>
   </div>
 </dialog>

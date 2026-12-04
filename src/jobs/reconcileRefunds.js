@@ -1,3 +1,4 @@
-// Sends approved refunds to Flutterwave and confirms processing ones. Duplicate-safe (see refundService).
+// Credits approved refunds to the joiner's SplitRush wallet (backstop for any refund not credited
+// straight after its transaction). Duplicate-safe: see refundService.processRefund.
 const refunds = require('../services/refundService');
-exports.run = async () => { await refunds.processApproved(); await refunds.reconcileProcessing(); };
+exports.run = () => refunds.processApproved();

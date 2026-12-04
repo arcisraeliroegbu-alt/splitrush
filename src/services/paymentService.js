@@ -9,9 +9,9 @@ const { toNaira, toKobo } = require('../utils/money');
 const pricing = require('./pricingService');
 const seats = require('./seatService');
 const ledger = require('./ledgerService');
+const { serviceAllows, isSecretMethod } = require('../utils/accessMethods');
 const membership = require('./membershipService');
 const refunds = require('./refundService');
-const trust = require('./trustService');
 const { notify } = require('./notificationService');
 
 // If the user already has a live checkout for this listing, return it instead of creating a duplicate.
@@ -31,7 +31,7 @@ async function initWithProvider(payment, user) {
       tx_ref: payment.flutterwave_reference,
       amount: toNaira(payment.amount),               // amount comes from OUR database row, not the browser
       currency: payment.currency,
-      redirect_url: `${process.env.APP_BASE_URL}/payments/return`,
+      redirect_url: `${(process.env.APP_URL || process.env.APP_BASE_URL).replace(/\/$/, '')}/payments/return`,
       customer: { email: user.email, name: user.full_name },
       meta: { payment_id: payment.id },
     });
@@ -45,7 +45,8 @@ async function initWithProvider(payment, user) {
 }
 
 // Step 1-7 of the payment workflow (spec section 7): check, reserve, price, reference, initialise.
-async function startCheckout({ userId, subscriptionId, joinRequestId }) {
+async function startCheckout({ userId, subscriptionId, joinRequestId, termsAccepted }) {
+  if (termsAccepted !== true) throw new AppError(422, 'Accept the subscription sharing terms before continuing');
   const existing = await findOpenCheckout(userId, subscriptionId);
   if (existing) return checkoutResponse(existing);
 
@@ -67,56 +68,42 @@ async function startCheckout({ userId, subscriptionId, joinRequestId }) {
       reservation = await seats.reserveSeat(c, { subscriptionId, userId, type: 'checkout', ttlMs: C.CHECKOUT_HOLD_MS }); // row-locked seat check
     }
     const price = await pricing.getListingPrice(c, subscriptionId);        // authoritative price from the database
-    const { fee, net } = pricing.breakdown(price.plan_price);
+    const checkout = pricing.joinCheckoutBreakdown(price);
     const txRef = `SUB-${crypto.randomUUID()}`;                              // unique, unguessable reference
     const { rows: [payment] } = await c.query(
-      `INSERT INTO payments(user_id, subscription_id, reservation_id, purpose, flutterwave_reference, amount, currency, platform_fee, owner_earning)
-       VALUES ($1,$2,$3,'new',$4,$5,$6,$7,$8) RETURNING *`, [userId, subscriptionId, reservation.id, txRef, price.plan_price, price.currency, fee, net]);
+      `INSERT INTO payments(user_id, subscription_id, reservation_id, purpose, flutterwave_reference,
+                            amount, currency, platform_fee, owner_earning, seat_price, terms_accepted_at)
+       VALUES ($1,$2,$3,'new',$4,$5,$6,$7,$8,$9,now()) RETURNING *`,
+      [userId, subscriptionId, reservation.id, txRef, checkout.total, price.currency,
+        checkout.platformFee, checkout.ownerEarning, checkout.seatPrice]);
     const { rows: [user] } = await c.query('SELECT email, full_name FROM users WHERE id = $1', [userId]);
     return { payment: { ...payment, reservation_type: reservation.type }, user };
   });
   return initWithProvider(ctx.payment, ctx.user);
 }
 
-// Manual renewal: creates a NEW order and payment. Nothing is extended until the payment is verified.
-async function startRenewalCheckout({ userId, membershipId }) {
-  const ctx = await db.withTransaction(async (c) => {
-    const { rows: [m] } = await c.query(
-      `SELECT m.*, s.status AS listing_status, sv.eligibility_status, op.trust_tier FROM memberships m
-         JOIN subscriptions s ON s.id = m.subscription_id JOIN services sv ON sv.id = s.service_id JOIN owner_profiles op ON op.user_id = s.owner_id
-        WHERE m.id = $1 AND m.user_id = $2 FOR UPDATE OF m`, [membershipId, userId]);
-    if (!m) throw new AppError(404, 'Membership not found');
-    if (!['active', 'expired', 'closed'].includes(m.status)) throw new AppError(409, 'This membership cannot be renewed right now'); // blocks disputed/refunded
-    if (m.listing_status !== 'active' || m.eligibility_status !== 'approved') throw new AppError(409, 'This listing is no longer eligible for renewal');
-    trust.assertCanSell(m.trust_tier);
-    const { rows: [d] } = await c.query(`SELECT 1 FROM disputes WHERE membership_id = $1 AND status = ANY($2)`, [m.id, C.OPEN_DISPUTE]);
-    if (d) throw new AppError(409, 'Resolve the open dispute before renewing');
-
-    let reservation = null;
-    if (new Date(m.end_date) <= new Date()) {              // already expired: the seat was released, so reserve again
-      reservation = await seats.reserveSeat(c, { subscriptionId: m.subscription_id, userId, type: 'checkout' });
-    }                                                     // renewing early keeps the seat the joiner already holds
-    const price = await pricing.getListingPrice(c, m.subscription_id);   // CURRENT price, calculated by the server
-    const { fee, net } = pricing.breakdown(price.plan_price);
-    const txRef = `REN-${crypto.randomUUID()}`;
-    const { rows: [ro] } = await c.query(
-      `INSERT INTO renewal_orders(membership_id, user_id, amount, currency, payment_reference) VALUES ($1,$2,$3,$4,$5) RETURNING id`,
-      [m.id, userId, price.plan_price, price.currency, txRef]);
-    const { rows: [payment] } = await c.query(
-      `INSERT INTO payments(user_id, subscription_id, membership_id, reservation_id, renewal_order_id, purpose, flutterwave_reference, amount, currency, platform_fee, owner_earning)
-       VALUES ($1,$2,$3,$4,$5,'renewal',$6,$7,$8,$9,$10) RETURNING *`,
-      [userId, m.subscription_id, m.id, reservation ? reservation.id : null, ro.id, txRef, price.plan_price, price.currency, fee, net]);
-    const { rows: [user] } = await c.query('SELECT email, full_name FROM users WHERE id = $1', [userId]);
-    return { payment: { ...payment, reservation_type: reservation ? 'checkout' : 'none' }, user };
-  });
-  return initWithProvider(ctx.payment, ctx.user);
-}
+// Renewals are paid from the wallet or by bank transfer, priced like joining (walletService).
 
 // Late-success helper: gets a seat for a payment whose reservation already lapsed. Returns null if sold out.
 async function secureSeat(client, p) {
   if (p.reservation_id) {
     const { rows: [r] } = await client.query('SELECT * FROM seat_reservations WHERE id = $1 FOR UPDATE', [p.reservation_id]);
-    if (r && C.LIVE_RESERVATION.includes(r.status)) return r.id;
+    if (r && C.LIVE_RESERVATION.includes(r.status)) {
+      const { rows: [listing] } = await client.query(
+        `SELECT s.status,s.approval_status,sv.status AS service_status,sv.eligibility_status,
+                s.sharing_method,sv.credential_sharing_allowed,sv.invitation_sharing_allowed,sv.invite_link_sharing_allowed,
+                (sc.subscription_id IS NOT NULL) AS credentials_ready
+           FROM subscriptions s JOIN services sv ON sv.id=s.service_id
+           LEFT JOIN subscription_credentials sc ON sc.subscription_id=s.id
+          WHERE s.id=$1`, [p.subscription_id]);
+      if (listing && listing.status === 'active' && listing.approval_status === 'approved'
+          && listing.service_status === 'active' && listing.eligibility_status === 'approved'
+          && serviceAllows(listing, listing.sharing_method)
+          && (!isSecretMethod(listing.sharing_method) || listing.credentials_ready)) {
+        return r.id;
+      }
+      return null;
+    }
   }
   try {
     const r = await seats.reserveSeat(client, { subscriptionId: p.subscription_id, userId: p.user_id, type: 'checkout', ttlMs: C.MIN });
@@ -125,6 +112,31 @@ async function secureSeat(client, p) {
     if (e instanceof AppError) return null;      // sold out / listing closed: caller issues an automatic refund
     throw e;
   }
+}
+
+
+// Credits a verified payment that could not be fulfilled to the payer's wallet. The money is already
+// in held customer funds (payment_received), so no ledger movement is needed beyond the wallet entry.
+async function creditWalletForUnfulfilledPayment(client, p) {
+  await client.query(`INSERT INTO wallets(user_id,currency) VALUES ($1,'NGN') ON CONFLICT (user_id) DO NOTHING`, [p.user_id]);
+  const { rows: [wallet] } = await client.query('SELECT * FROM wallets WHERE user_id=$1 FOR UPDATE', [p.user_id]);
+  // Agreed: the ₦50,000 cap only limits top-ups, so money owed back to a customer is always credited.
+  if (!wallet) return false;
+  const inserted = await client.query(
+    `INSERT INTO wallet_transactions(wallet_id,user_id,type,amount,currency,status,reference,reference_type,reference_id,
+                                     flutterwave_reference,description)
+     VALUES ($1,$2,'refund',$3,$4,'successful',$5,'payment',$6,$7,'Seat unavailable after payment; returned to wallet')
+     ON CONFLICT(reference) DO NOTHING RETURNING id`,
+    [wallet.id, p.user_id, p.amount, p.currency, `REFUND-WALLET-${p.id}`, p.id, p.flutterwave_reference]);
+  if (!inserted.rowCount) return true;
+  await client.query('UPDATE wallets SET available_balance=available_balance+$2,updated_at=now() WHERE id=$1', [wallet.id, p.amount]);
+  await client.query(`UPDATE payments SET status='refunded' WHERE id=$1`, [p.id]);
+  await client.query(
+    `INSERT INTO audit_logs(user_id,action,entity_type,entity_id,details) VALUES ($1,'payment.refunded_to_wallet','payment',$2,$3)`,
+    [p.user_id, p.id, { amount: p.amount }]);
+  await notify(client, p.user_id, 'payment_refund',
+    'The seat was no longer available, so your payment was added to your SplitRush wallet.', { paymentId: p.id });
+  return true;
 }
 
 // Records a VERIFIED successful payment and creates the membership/extension. Runs inside one transaction
@@ -152,6 +164,18 @@ async function applySuccessfulPayment(client, paymentId, verified) {
   }
   const rid = await secureSeat(client, p);          // reservation may have expired while payment was uncertain
   if (!rid) {                                       // never keep money for a seat we cannot give
+    if (p.payment_method === 'bank_transfer') {
+      // Bank transfers: return the money to the customer's SplitRush wallet (an internal, verifiable
+      // operation) rather than relying on a provider refund for a transfer.
+      const credited = await creditWalletForUnfulfilledPayment(client, p);
+      if (credited) return { applied: true, walletCredit: true };
+      await client.query(`UPDATE payments SET needs_manual_review=true WHERE id=$1`, [p.id]);
+      await client.query(
+        `INSERT INTO risk_flags(subject_type,subject_id,flag_type,source) VALUES ('payment',$1,'paid_no_seat_wallet_full','paymentService')`,
+        [p.id]);
+      await notify(client, p.user_id, 'payment_review', 'The seat was no longer available. Our team will return your payment.', { paymentId: p.id });
+      return { applied: true, manualReview: true };
+    }
     await notify(client, p.user_id, 'payment_refund', 'The seat was no longer available, so your payment is being refunded in full.', {});
     return { applied: true, refund: await autoRefund('late_success_no_seat') };
   }
@@ -160,27 +184,43 @@ async function applySuccessfulPayment(client, paymentId, verified) {
 }
 
 // Asks Flutterwave for the truth and applies it. Returns an outcome string. Used by webhook, return page and jobs.
-async function reconcileByReference(txRef) {
+async function reconcileByReference(txRef, transactionId) {
   const { rows: [payment] } = await db.query('SELECT * FROM payments WHERE flutterwave_reference = $1', [txRef]);
   if (!payment) return 'missing';
   if (['successful', 'partially_refunded', 'refunded'].includes(payment.status)) return 'successful';
+  if (payment.status === 'flagged') return 'flagged';
 
   let v;
-  try { v = await flw.verifyByReference(txRef); } catch { return 'unknown'; }   // API error = UNCERTAIN, never "failed"
+  try {
+    v = transactionId ? await flw.verifyByTransactionId(transactionId) : await flw.verifyByReference(txRef);
+  } catch { return 'unknown'; }   // API error = UNCERTAIN, never "failed"
   if (v === null) return 'not_found';
 
   if (v.status === 'successful') {
     // Never trust the amount blindly: reference, kobo amount and currency must all match OUR record.
-    if (v.tx_ref !== txRef || toKobo(v.amount) !== payment.amount || v.currency !== payment.currency) {
-      await db.query(`UPDATE payments SET status = 'flagged', needs_manual_review = true WHERE id = $1`, [payment.id]);
-      await db.query(`INSERT INTO risk_flags(subject_type, subject_id, flag_type, source) VALUES ('payment',$1,'amount_mismatch','paymentService')`, [payment.id]);
+    // For bank transfers, Flutterwave's quoted amount (which can include its fee) is also accepted.
+    const paid = toKobo(v.amount);
+    const amountOk = paid === Number(payment.amount)
+      || (payment.payment_method === 'bank_transfer' && payment.virtual_account_amount != null
+        && paid === Number(payment.virtual_account_amount));
+    if (v.tx_ref !== txRef || !amountOk || v.currency !== payment.currency) {
+      // Held for an admin (Admin → Payouts & refunds → Transfers held for review), who credits it to the
+      // payer's wallet or records that it was returned. The customer is told straight away.
+      await db.withTransaction(async (c) => {
+        const flagged = await c.query(
+          `UPDATE payments SET status = 'flagged', needs_manual_review = true, received_amount = $2
+            WHERE id = $1 AND status NOT IN ('flagged','successful','partially_refunded','refunded') RETURNING id`,
+          [payment.id, Number.isSafeInteger(paid) && paid >= 0 ? paid : null]);
+        if (!flagged.rowCount) return;
+        await c.query(`INSERT INTO risk_flags(subject_type, subject_id, flag_type, source) VALUES ('payment',$1,'amount_mismatch','paymentService')`, [payment.id]);
+        await notify(c, payment.user_id, 'payment_review',
+          'We received a bank transfer that does not match your checkout. Our team will review it and add it to your SplitRush wallet or contact you.',
+          { paymentId: payment.id });
+      });
       return 'flagged';
     }
-    if (payment.payment_method === 'bank_transfer' && payment.virtual_account_expiry && new Date(payment.virtual_account_expiry) < new Date()) {
-      await db.query(`UPDATE payments SET status = 'flagged', needs_manual_review = true WHERE id = $1`, [payment.id]);
-      await db.query(`INSERT INTO risk_flags(subject_type, subject_id, flag_type, source) VALUES ('payment',$1,'late_bank_transfer','paymentService')`, [payment.id]);
-      return 'flagged';
-    }
+    // A matching transfer that arrives after expiry or after the customer cancelled is still applied:
+    // applySuccessfulPayment gives the seat if one is free, otherwise returns the money to the wallet.
     const result = await db.withTransaction((c) => applySuccessfulPayment(c, payment.id, v));
     if (result.refund) await refunds.processRefund(result.refund.id);           // after commit
     return 'successful';
@@ -207,21 +247,24 @@ async function processWebhook(event) {
   // Duplicate protection: unique (provider, event id). A previously FAILED event may be retried.
   const ins = await db.query(
     `INSERT INTO webhook_events(provider, provider_event_id, event_type, payload) VALUES ('flutterwave',$1,$2,$3)
-     ON CONFLICT (provider, provider_event_id) DO UPDATE SET received_at = now() WHERE webhook_events.processing_status = 'failed' RETURNING id`,
+     ON CONFLICT (provider, provider_event_id) DO UPDATE SET received_at = now(), attempts = webhook_events.attempts + 1
+       WHERE webhook_events.processing_status = 'failed' RETURNING id`,
     [eventId, event.event || 'unknown', event]);
   if (!ins.rowCount) return { duplicate: true };
   try {
+    const wallet = require('./walletService');
     if (event.event === 'charge.completed' && data.tx_ref) {
-      await require('./walletService').processWalletFundingWebhook(data);
+      await wallet.processWalletFundingWebhook(data);
+      await reconcileByReference(data.tx_ref, data.id);
     }
-    if (event.event === 'charge.completed' && data.tx_ref) await reconcileByReference(data.tx_ref);
     if (event.event === 'transfer.completed' && data.reference) {
-      await require('./payoutService').handleTransferEvent(data);
-      await require('./walletService').handleWithdrawalWebhook(data);
+      await wallet.handleSubaccountTransferEvent(data);  // dedicated-account deposits and their sweeps
+      await wallet.handleWithdrawalWebhook(data);
     }
-    await db.query(`UPDATE webhook_events SET processing_status = 'processed', processed_at = now() WHERE id = $1`, [ins.rows[0].id]);
+    await db.query(`UPDATE webhook_events SET processing_status = 'processed', processed_at = now(), last_error = NULL WHERE id = $1`, [ins.rows[0].id]);
   } catch (e) {
-    await db.query(`UPDATE webhook_events SET processing_status = 'failed' WHERE id = $1`, [ins.rows[0].id]);
+    await db.query(`UPDATE webhook_events SET processing_status = 'failed', last_error = $2 WHERE id = $1`,
+      [ins.rows[0].id, String(e.code || e.message).slice(0, 300)]);
     throw e;                                          // non-2xx makes Flutterwave retry
   }
   return { duplicate: false };
@@ -242,4 +285,4 @@ async function getStatusByReference(userId, txRef) {
   return getStatus(userId, p.id);
 }
 
-module.exports = { startCheckout, startRenewalCheckout, reconcileByReference, processWebhook, getStatus, getStatusByReference };
+module.exports = { startCheckout, reconcileByReference, processWebhook, getStatus, getStatusByReference };

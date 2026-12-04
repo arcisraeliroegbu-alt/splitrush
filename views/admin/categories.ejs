@@ -1,0 +1,41 @@
+<%- include('_shell-open', { title, activePage, user }) %>
+<section class="admin-section">
+  <h2>Add category</h2>
+  <form class="admin-form" data-api-form data-endpoint="/api/admin/categories" data-method="POST" data-reload>
+    <div class="admin-form-grid">
+      <label>Category name<input name="name" required maxlength="80"></label>
+      <label>Slug (optional)<input name="slug" maxlength="90" placeholder="generated-from-name"></label>
+      <label class="wide">Description<textarea name="description" maxlength="500"></textarea></label>
+    </div>
+    <div class="admin-actions"><button class="button" type="submit">Add category</button></div>
+    <p class="admin-status" data-form-status role="status" aria-live="polite"></p>
+  </form>
+</section>
+<section class="admin-section">
+  <h2>Categories</h2>
+  <div class="admin-card-list">
+    <% categories.forEach(function (category) { %>
+      <article class="admin-card">
+        <div class="admin-card__head">
+          <div><h3><%= category.name %></h3><p class="admin-muted"><%= category.service_count %> services · <%= category.slug %></p></div>
+          <% if (category.icon_path) { %><img class="admin-logo" src="<%= category.icon_path %>" alt=""><% } %>
+        </div>
+        <form class="admin-inline-form" data-api-form data-endpoint="/api/admin/categories/<%= category.id %>" data-method="PATCH" data-reload>
+          <label>Name<input name="name" value="<%= category.name %>" required></label>
+          <label>Slug<input name="slug" value="<%= category.slug %>" required></label>
+          <label>Description<textarea name="description"><%= category.description || '' %></textarea></label>
+          <label>Status<select name="status"><option value="active" <%= category.status === 'active' ? 'selected' : '' %>>Active</option><option value="inactive" <%= category.status === 'inactive' ? 'selected' : '' %>>Inactive</option></select></label>
+          <div class="admin-actions"><button class="button" type="submit">Save category</button></div>
+          <p class="admin-status" data-form-status role="status" aria-live="polite"></p>
+        </form>
+        <form class="admin-inline-form" data-api-form data-endpoint="/api/admin/categories/<%= category.id %>/icon" data-method="POST" data-upload data-reload>
+          <label>Upload icon (PNG/JPEG)<input type="file" name="file" accept="image/png,image/jpeg" required></label>
+          <div class="admin-actions"><button class="button button--secondary" type="submit">Upload icon</button></div>
+          <p class="admin-status" data-form-status role="status" aria-live="polite"></p>
+        </form>
+      </article>
+    <% }) %>
+    <% if (!categories.length) { %><p class="admin-empty">No categories have been created.</p><% } %>
+  </div>
+</section>
+<%- include('_shell-close') %>

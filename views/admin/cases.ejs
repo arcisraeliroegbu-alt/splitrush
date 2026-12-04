@@ -1,0 +1,35 @@
+<%- include('_shell-open', { title, activePage, user, heading }) %>
+<%
+  const when = (v) => v ? new Date(v).toLocaleString('en-NG', { timeZone: 'Africa/Lagos', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) : '—';
+  const naira = (k) => '₦' + Math.round(Number(k) / 100).toLocaleString('en-NG');
+  const REASON = { no_access: 'Access never worked', access_stopped: 'Access stopped', removed_by_sharer: 'Removed by sharer',
+    sharer_cancelled_subscription: 'Subscription cancelled', wrong_plan_or_service: 'Wrong plan', other_fulfilment_failure: 'Other' };
+  const TONE = { awaiting_sharer: 'warn', under_review: 'warn', awaiting_evidence: 'warn', appealed: 'warn', decided: 'good', closed: '', late_rejected: 'bad' };
+%>
+<section class="admin-section">
+  <div class="admin-actions">
+    <% [['open', 'Open'], ['decided', 'Decided'], ['late', 'Late (after 48h)'], ['all', 'All']].forEach(function (f) { %>
+      <a class="button <%= filter === f[0] ? '' : 'button--secondary' %>" href="/admin/cases?filter=<%= f[0] %>"><%= f[1] %></a>
+    <% }) %>
+  </div>
+  <div class="admin-table-wrap">
+    <table class="admin-table">
+      <thead><tr><th>Opened</th><th>Member / sharer</th><th>Listing</th><th>Reason</th><th>Paid</th><th>Status</th><th></th></tr></thead>
+      <tbody>
+      <% list.forEach(function (d) { %>
+        <tr>
+          <td><%= when(d.opened_at) %><% if (d.status === 'awaiting_sharer') { %><p class="admin-muted">Sharer due <%= when(d.response_deadline) %></p><% } %></td>
+          <td><strong><%= d.joiner %></strong><p class="admin-muted"><%= d.sharer || 'SplitRush Official' %></p></td>
+          <td><%= d.service_name %></td>
+          <td><%= REASON[d.reason] || d.reason %><p class="admin-muted"><%= d.tier.replace('_', ' ') %></p></td>
+          <td><%= naira(d.amount) %></td>
+          <td><span class="admin-badge admin-badge--<%= TONE[d.status] || '' %>"><%= d.status.replace(/_/g, ' ') %></span><% if (d.refunds_awaiting) { %><p class="admin-muted">Refund awaiting approval</p><% } %></td>
+          <td><a class="admin-view-site" href="/admin/cases/<%= d.id %>">Open</a></td>
+        </tr>
+      <% }) %>
+      <% if (!list.length) { %><tr><td colspan="7" class="admin-empty">No cases.</td></tr><% } %>
+      </tbody>
+    </table>
+  </div>
+</section>
+<%- include('_shell-close') %>

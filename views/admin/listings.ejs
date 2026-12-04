@@ -1,0 +1,76 @@
+<%- include('_shell-open', { title, activePage, user }) %>
+<%
+  const METHOD = { invitation: 'Invited', credentials: 'Password', invite_link: 'Invite link' };
+  const ngn = (kobo) => '\u20A6' + (Number(kobo) / 100).toLocaleString('en-NG', { minimumFractionDigits: Number(kobo) % 100 ? 2 : 0, maximumFractionDigits: 2 });
+  const pMin = profitLimits.minBps / 100, pMax = profitLimits.maxBps / 100, pDef = profitLimits.defaultBps / 100;
+%>
+<section class="admin-section">
+  <h2>Create Official Store listing</h2>
+  <p class="admin-muted">Official listings have no member owner. Payments are recorded as platform revenue and are not credited to a sharer wallet. The seat price is calculated like a sharer's: from the plan's original price, all its member seats and the profit % (<%= pMin %>–<%= pMax %>%). Plans without an original price are not listed.</p>
+  <form class="admin-form" data-api-form data-endpoint="/api/admin/official-listings" data-method="POST" data-reload>
+    <div class="admin-form-grid">
+      <label>Plan<select name="planId" required><option value="">Select plan</option><% plans.filter(function (plan) { return plan.original_price; }).forEach(function (plan) { %><option value="<%= plan.id %>"><%= plan.service_name %> · <%= plan.name %><%= plan.region ? ' · ' + plan.region : '' %> (<%= ngn(plan.original_price) %>, <%= plan.max_member_seats %> seats)</option><% }) %></select></label>
+      <label>Profit (%)<input name="profitPercent" type="number" min="<%= pMin %>" max="<%= pMax %>" step="0.01" value="<%= pDef %>" data-number required></label>
+      <label>Listing title (optional)<input name="title" maxlength="120" placeholder="Defaults to service + plan"></label>
+      <label>Access method<select name="sharingMethod" required><option value="invitation">Invited</option><option value="credentials">Password</option><option value="invite_link">Invite link</option></select></label>
+      <label class="wide">Description<textarea name="description" maxlength="2000"></textarea></label>
+      <label class="wide">Instructions (never enter a password here)<textarea name="accessInstructions" maxlength="2000"></textarea></label>
+      <div class="wide admin-checks"><label><input type="checkbox" name="isFeatured" data-boolean> Feature this listing</label></div>
+    </div>
+    <div class="admin-actions"><button class="button" type="submit">Create Official Store listing</button></div>
+    <p class="admin-status" data-form-status role="status" aria-live="polite"></p>
+  </form>
+</section>
+<section class="admin-section">
+  <h2>All listings</h2>
+  <div class="admin-table-wrap">
+    <table class="admin-table">
+      <thead><tr><th>Listing</th><th>Owner</th><th>Seats</th><th>Approval</th><th>Price</th><th>Edit</th></tr></thead>
+      <tbody>
+      <% listings.forEach(function (listing) { %>
+        <tr>
+          <td><strong><%= listing.title %></strong><%= listing.service_name %> · <%= listing.plan_name || 'Legacy plan' %>
+            <p class="admin-muted"><%= listing.ownership_type %> · <%= METHOD[listing.sharing_method] || listing.sharing_method %> · <%= listing.id %></p>
+            <% if (listing.pricing_review_required) { %><p><span class="admin-badge">Needs re-pricing</span></p><% } %></td>
+          <td><%= listing.owner_name %></td>
+          <td><%= Number(listing.occupied_seats) + Number(listing.reserved_seats) %> / <%= listing.total_seats %></td>
+          <td><span class="admin-badge"><%= listing.approval_status %></span><br><span class="admin-badge"><%= listing.status %></span></td>
+          <td>&#8358;<%= (Number(listing.plan_price) / 100).toLocaleString('en-NG') %><% if (listing.original_price) { %><p class="admin-muted">was &#8358;<%= (Number(listing.original_price) / 100).toLocaleString('en-NG') %></p><% } %>
+            <% if (listing.pricing_model === 'profit_share') { %><p class="admin-muted"><%= listing.profit_bps / 100 %>% profit · fee <%= ngn(listing.profit_fee_per_seat) %>/seat · net <%= ngn(listing.net_profit) %></p><% } else { %><p class="admin-muted">Legacy price</p><% } %></td>
+          <td>
+            <% if (listing.owner_id && listing.owner_id === user.id) { %>
+              <p class="admin-muted"><strong>Your own listing.</strong> Another admin must edit or review it.</p>
+            <% } else { %>
+            <form class="admin-inline-form" data-api-form data-endpoint="/api/admin/listings/<%= listing.id %>" data-method="PATCH" data-reload>
+              <label>Title<input name="title" value="<%= listing.title %>" required></label>
+              <% if (listing.pricing_model === 'profit_share') { %>
+                <label>Profit (%)<input name="profitPercent" type="number" min="<%= pMin %>" max="<%= pMax %>" step="0.01" value="<%= listing.profit_bps / 100 %>" data-number required></label>
+              <% } else { %>
+                <label>Price (NGN)<input name="planPrice" type="number" min="1500" max="100000" step="0.01" value="<%= (Number(listing.plan_price) / 100).toFixed(2) %>" data-money required></label>
+                <label>Original price (NGN)<input name="originalPrice" type="number" min="1500" max="100000" step="0.01" value="<%= listing.original_price ? (Number(listing.original_price) / 100).toFixed(2) : '' %>" data-money></label>
+                <label>Member seats<input name="totalSeats" type="number" min="1" max="20" value="<%= listing.total_seats %>" data-number required></label>
+              <% } %>
+              <label>Access method<select name="sharingMethod"><% ['invitation', 'credentials', 'invite_link'].forEach(function (m) { %><option value="<%= m %>" <%= listing.sharing_method === m ? 'selected' : '' %>><%= METHOD[m] %></option><% }) %></select></label>
+              <label>Status<select name="status"><% ['pending_review','active','paused','closed','archived'].forEach(function (status) { %><option value="<%= status %>" <%= listing.status === status ? 'selected' : '' %>><%= status %></option><% }) %></select></label>
+              <label><span>Featured</span><input type="checkbox" name="isFeatured" data-boolean <%= listing.is_featured ? 'checked' : '' %>></label>
+              <div class="admin-actions"><button class="button button--secondary" type="submit">Save listing</button></div>
+              <p class="admin-status" data-form-status role="status" aria-live="polite"></p>
+            </form>
+            <% if (listing.pricing_model !== 'profit_share' && listing.plan_id) { %>
+              <form class="admin-inline-form" data-api-form data-endpoint="/api/admin/listings/<%= listing.id %>" data-method="PATCH" data-reload>
+                <label>Re-price with profit (%)<input name="profitPercent" type="number" min="<%= pMin %>" max="<%= pMax %>" step="0.01" value="<%= pDef %>" data-number required></label>
+                <p class="admin-muted">Moves this listing to calculated pricing from its plan (needs the plan's original price). Paid members keep what they paid.</p>
+                <div class="admin-actions"><button class="button button--secondary" type="submit">Re-price</button></div>
+                <p class="admin-status" data-form-status role="status" aria-live="polite"></p>
+              </form>
+            <% } %>
+            <% } %>
+          </td>
+        </tr>
+      <% }) %>
+      <% if (!listings.length) { %><tr><td colspan="6" class="admin-empty">No listings have been submitted.</td></tr><% } %>
+      </tbody>
+    </table>
+  </div>
+</section>
+<%- include('_shell-close') %>

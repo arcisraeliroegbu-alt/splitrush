@@ -1,0 +1,220 @@
+<%- include('../partials/head') %>
+<%
+  // Only what the wizard needs; the server re-validates every field on POST /api/subscriptions.
+  const shareData = {
+    services: services.map((s) => ({
+      id: s.id, name: s.name, logo_path: s.logo_path,
+      invitation: s.invitation_sharing_allowed, credentials: s.credential_sharing_allowed,
+      invite_link: s.invite_link_sharing_allowed,
+    })),
+    // Display only: the seat price and every amount come from GET /api/plans/:id/pricing.
+    plans: plans.map((p) => ({
+      id: p.id, service_id: p.service_id, name: p.name, billing_period: p.billing_period,
+      original_price: p.original_price === null ? null : Number(p.original_price), region: p.region,
+      max_member_seats: p.max_member_seats, sharing_methods: p.sharing_methods, restrictions: p.restrictions,
+    })),
+    config: shareConfig,
+  };
+%>
+<div class="dashboard-page">
+  <%- include('../partials/dashboard-header', { user, active: 'home' }) %>
+
+  <main class="container dashboard-container" data-share-flow data-share='<%= JSON.stringify(shareData) %>'>
+    <div class="share-flow">
+
+      <!-- Wizard -->
+      <section data-share-view="wizard" aria-labelledby="share-step-title">
+        <div class="share-top">
+          <button class="dashboard-back" type="button" data-share-back aria-label="Back">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M11 18l-6-6 6-6"/></svg>
+          </button>
+          <h1 class="share-top__title" id="share-step-title" data-step-title tabindex="-1">Choose a service</h1>
+        </div>
+        <div class="share-progress" role="progressbar" aria-label="Progress" aria-valuemin="1" aria-valuemax="5" aria-valuenow="1" data-progress><span></span></div>
+        <p class="share-count" data-step-count>Step 1 of 5</p>
+
+        <form class="share-form" data-share-form novalidate>
+          <!-- Step 1: service -->
+          <div class="share-panel" data-step="1">
+            <div class="share-notice" data-listing-limit hidden>
+              <p class="share-notice__title">You already have an offer running</p>
+              <p></p>
+            </div>
+            <div class="share-field">
+              <label class="sr" for="share-search">Search services</label>
+              <div class="share-search">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+                <input class="share-input" id="share-search" type="search" placeholder="Search services" autocomplete="off" data-service-search>
+              </div>
+            </div>
+            <div class="join-methods share-options" role="radiogroup" aria-label="Services" data-service-list></div>
+            <p class="share-error" data-err="service" role="alert"></p>
+            <p class="share-small">Can’t find your service? <a href="mailto:support@splitrush.com?subject=Please%20add%20a%20service">Ask us to add it</a>. We only list services whose terms allow sharing.</p>
+          </div>
+
+          <!-- Step 2: plan -->
+          <div class="share-panel" data-step="2" hidden>
+            <p class="share-small">Pick the plan you pay for. SplitRush sells every member seat on it; your own seat isn’t counted.</p>
+            <div class="join-methods share-options" role="radiogroup" aria-label="Plans" data-plan-list></div>
+            <p class="share-error" data-err="planId" role="alert"></p>
+            <p class="share-small" data-plan-restrictions hidden></p>
+          </div>
+
+          <!-- Step 3: profit -->
+          <div class="share-panel" data-step="3" hidden>
+            <div class="dashboard-wallet share-recover">
+              <div class="dashboard-wallet__main">
+                <p class="dashboard-wallet__label">Each seat sells for</p>
+                <p class="dashboard-wallet__balance" data-seat-price>…</p>
+                <p class="share-recover__sub" data-joiner-pays></p>
+              </div>
+            </div>
+            <div class="share-field">
+              <div class="share-profit__head">
+                <label class="share-label" for="share-profit">Your profit</label>
+                <output class="share-profit__value" for="share-profit" data-profit-value>25%</output>
+              </div>
+              <input class="share-range" id="share-profit" type="range" step="1" data-key="profit">
+              <div class="share-range__ends" aria-hidden="true"><span data-profit-min></span><span data-profit-max></span></div>
+              <p class="share-hint">SplitRush works out the seat price from the plan’s price, its member seats and your profit. You can’t type a price.</p>
+              <p class="share-error" data-err="profit" role="alert"></p>
+            </div>
+            <dl class="join-summary" data-price-rows aria-live="polite"></dl>
+            <div class="share-notice">
+              <p class="share-notice__title">Paid only for filled seats</p>
+              <p>These totals assume every seat is sold. You earn per paid seat, released after each member’s month.</p>
+            </div>
+          </div>
+
+          <!-- Step 4: rules and access -->
+          <div class="share-panel" data-step="4" hidden>
+            <fieldset class="share-fieldset">
+              <legend class="share-label">How should people join?</legend>
+              <!-- On = approval_mode 'automatic', off = 'manual'; sent as approvalMode when the offer is published. -->
+              <label class="share-toggle">
+                <span class="share-toggle__text" id="approval-toggle-label"><strong>Accept automatically</strong><span>People join as soon as they pay.</span></span>
+                <input class="share-toggle__input" type="checkbox" role="switch" data-key="approval" data-on="automatic" data-off="manual" aria-labelledby="approval-toggle-label">
+                <span class="share-toggle__track" aria-hidden="true"></span>
+              </label>
+            </fieldset>
+
+            <fieldset class="share-fieldset">
+              <legend class="share-label">How will members get access?</legend>
+              <div class="join-methods share-options">
+                <label class="join-method" data-access-option="invitation"><input type="radio" name="access" value="invitation" data-key="access">
+                  <span class="join-method__text"><strong>Invited</strong><span data-access-desc>Invite each member by email after they join and pay.</span></span>
+                  <span class="join-method__radio" aria-hidden="true"></span></label>
+                <label class="join-method" data-access-option="credentials"><input type="radio" name="access" value="credentials" data-key="access">
+                  <span class="join-method__text"><strong>Password</strong><span data-access-desc>Members sign in with the account details you provide.</span></span>
+                  <span class="join-method__radio" aria-hidden="true"></span></label>
+                <label class="join-method" data-access-option="invite_link"><input type="radio" name="access" value="invite_link" data-key="access">
+                  <span class="join-method__text"><strong>Invite link</strong><span data-access-desc>Members open a join link you provide.</span></span>
+                  <span class="join-method__radio" aria-hidden="true"></span></label>
+              </div>
+              <p class="share-error" data-err="access" role="alert"></p>
+            </fieldset>
+
+            <div class="share-notice" data-access-note="invitation" hidden>
+              <p class="share-notice__title">How invites work</p>
+              <p>When someone pays, you’ll see who to invite under My shared plans. Send the invite before the deadline shown there, then mark it as sent.</p>
+            </div>
+            <!-- Access details for the chosen method (shown only for that method). Never saved in the
+                 browser: the page keeps them in memory and sends them once, on publish, to be encrypted. -->
+            <!-- Password method: login details panel (kept in page memory only; sent once as accessDetails on publish). -->
+            <fieldset class="share-fieldset share-access-fields share-vault" data-access-fields="credentials" hidden>
+              <legend class="share-vault__title">Login details for <span data-access-service>the service</span></legend>
+              <span class="share-vault__badge" aria-hidden="true">
+                <svg viewBox="0 0 64 32"><rect x="2" y="7" width="42" height="18" rx="5"/><path d="M11 12.5v7M8 14.2l6 3.6M14 14.2l-6 3.6M23 12.5v7M20 14.2l6 3.6M26 14.2l-6 3.6M35 12.5v7M32 14.2l6 3.6M38 14.2l-6 3.6"/><rect x="44" y="14" width="16" height="14" rx="3"/><path d="M47.5 14v-3.5a4.5 4.5 0 0 1 9 0V14"/><path d="m48.5 21 2.3 2.2 4.2-4.4"/></svg>
+              </span>
+              <p class="share-vault__text">They’re encrypted and secured. Only members who have joined and paid can see them, once SplitRush approves your offer. They’re never emailed, and you can change them later under My shared plans.<br>We recommend using a password you only use for sharing.</p>
+              <div class="share-vault__grid">
+                <div class="share-field">
+                  <label class="share-vault__label" for="share-access-username">Email or username <span aria-hidden="true">*</span></label>
+                  <div class="share-vault__input">
+                    <input class="share-input" id="share-access-username" type="text" maxlength="500" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Email address" required data-secret="username">
+                    <svg class="share-vault__icon" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3.5 6.5 8.5 6.5 8.5-6.5"/></svg>
+                  </div>
+                  <p class="share-error" data-err="username" role="alert"></p>
+                </div>
+                <div class="share-field">
+                  <label class="share-vault__label" for="share-access-password">Password <span aria-hidden="true">*</span></label>
+                  <div class="share-vault__input">
+                    <input class="share-input" id="share-access-password" type="password" maxlength="2000" autocomplete="new-password" autocapitalize="off" spellcheck="false" placeholder="Password" required data-secret="password">
+                    <button class="share-vault__eye" type="button" data-secret-toggle aria-controls="share-access-password" aria-pressed="false" aria-label="Show password">
+                      <svg class="share-vault__eye-show" viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/></svg>
+                      <svg class="share-vault__eye-hide" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10c2.4 3 5.4 4.5 9 4.5s6.6-1.5 9-4.5"/><path d="m5.5 12.6-1.6 2.2M9.3 14.2l-.7 2.6M14.7 14.2l.7 2.6M18.5 12.6l1.6 2.2"/></svg>
+                    </button>
+                  </div>
+                  <p class="share-error" data-err="password" role="alert"></p>
+                </div>
+              </div>
+              <div class="share-field">
+                <label class="share-vault__label" for="share-access-login-note">Private note for members (optional)</label>
+                <textarea class="share-input" id="share-access-login-note" rows="2" maxlength="2000" placeholder="e.g. Use profile 3" data-secret="instructions"></textarea>
+              </div>
+            </fieldset>
+            <fieldset class="share-fieldset share-access-fields" data-access-fields="invite_link" hidden>
+              <legend class="share-label">Invite link members will open</legend>
+              <div class="share-field">
+                <label class="share-label" for="share-access-link">Invite link</label>
+                <input class="share-input" id="share-access-link" type="url" maxlength="2000" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="https://" data-secret="inviteLink">
+                <p class="share-hint">The join link from <span data-access-service>the service</span>. It must start with https://.</p>
+                <p class="share-error" data-err="inviteLink" role="alert"></p>
+              </div>
+              <div class="share-field">
+                <label class="share-label" for="share-access-link-note">Private note for members (optional)</label>
+                <textarea class="share-input" id="share-access-link-note" rows="2" maxlength="2000" placeholder="e.g. Accept with the email you joined with" data-secret="linkInstructions"></textarea>
+              </div>
+            </fieldset>
+
+            <div class="share-notice" data-access-note="invite_link" hidden>
+              <p class="share-notice__title">Who sees the invite link</p>
+              <p>Only members who have joined and paid, once SplitRush approves your offer. It’s stored encrypted, never emailed, and you can change it later under My shared plans.</p>
+            </div>
+
+            <div class="share-field">
+              <label class="share-label" for="share-notes">Service restrictions or requirements (optional)</label>
+              <textarea class="share-input" id="share-notes" data-key="notes" rows="3" maxlength="500" placeholder="e.g. One household device only"></textarea>
+              <p class="share-hint">Never put passwords here. Joiners can read this.</p>
+            </div>
+            <p class="share-small">Cancellation and refunds follow the <a href="/terms">platform refund policy</a>.</p>
+            <label class="join-terms share-agree">
+              <input type="checkbox" data-key="agree">
+              <span><strong>I own this account and can share it.</strong> The service’s terms allow sharing this plan, and I’ll only give access to members who joined through SplitRush.</span>
+            </label>
+            <p class="share-error" data-err="agree" role="alert"></p>
+          </div>
+
+          <!-- Step 5: review -->
+          <div class="share-panel" data-step="5" hidden>
+            <h2 class="share-subtitle">How joiners will see it</h2>
+            <div class="share-preview" data-preview></div>
+            <div class="share-review" data-review></div>
+            <dl class="join-summary" data-review-rows></dl>
+            <p class="share-error" data-err="submit" role="alert"></p>
+          </div>
+
+          <div class="share-actions"><button class="button share-next" type="submit" data-share-next>Continue</button></div>
+        </form>
+      </section>
+
+      <!-- Success -->
+      <section class="share-success" data-share-view="success" hidden aria-labelledby="share-success-title">
+        <div class="share-success__check" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m5 12 5 5 9-10"/></svg></div>
+        <h1 id="share-success-title" tabindex="-1">Offer submitted</h1>
+        <p>Your offer is <span class="dashboard-tag dashboard-tag--pending">In review</span> and goes live once it’s approved.</p>
+        <div class="share-actions">
+          <a class="button" href="/home/listings">View my offer</a>
+          <button class="button button--secondary" type="button" data-share-again>Share another</button>
+        </div>
+      </section>
+
+    </div>
+
+    <footer class="dashboard-footer">
+      <nav aria-label="Footer"><a href="mailto:support@splitrush.com">Help</a><a href="/terms">Terms</a><a href="/privacy">Privacy</a><a href="mailto:support@splitrush.com">Contact</a></nav>
+      <p>© <%= new Date().getFullYear() %> SplitRush. All rights reserved.</p>
+    </footer>
+  </main>
+</div>
+<%- include('../partials/scripts', { pageJs: ['dashboard-shared', 'share-flow'] }) %>

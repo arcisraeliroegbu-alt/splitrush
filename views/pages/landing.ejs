@@ -1,119 +1,222 @@
 <%- include('../partials/head') %>
-<%- include('../partials/navbar') %>
+<%
+  const totalOpenSeats = offers.reduce(function (n, o) { return n + o.seatsLeft; }, 0);
+%>
+<%- include('../partials/site-nav', { user, search }) %>
+
 <main>
-  <section class="wide marketplace-section category-section" aria-label="Subscription categories">
-    <div class="category-carousel">
-      <button class="category-control category-control--prev" type="button" data-category-prev aria-label="Scroll categories left">&#8592;</button>
-      <div class="category-grid" role="region" aria-label="Subscription categories" tabindex="0">
-        <% ['Streaming','Music','AI Tools','Productivity','Design & Creativity','Education','Cloud Storage','Gaming'].forEach(function (category) { %>
-          <a class="category-chip" href="/?search=<%= encodeURIComponent(category) %>">
-            <span class="category-chip__icon" aria-hidden="true"></span>
-            <span><%= category %></span>
-          </a>
+  <!-- Hero (DESIGN.md §5.3) -->
+  <section class="hero">
+    <div class="container">
+      <h1>Share the price of <span class="rotator" id="rotator">Netflix</span></h1>
+      <p class="lead">Join a verified shared plan or list your empty seats. Pay in naira and save<% if (maxDiscount > 0) { %> up to <%= maxDiscount %>%<% } %> on the subscriptions you already use.</p>
+      <div class="btn-row">
+        <a href="#offers" class="btn btn--primary">Explore plans</a>
+        <a href="#hosts" class="btn btn--outline">Share your plan <span aria-hidden="true">→</span></a>
+      </div>
+    </div>
+  </section>
+
+  <!-- Open seats: live listings from the database -->
+  <section class="offers" id="offers" aria-label="Open seats">
+    <div class="container">
+      <div class="cats" id="cats">
+        <button class="cats__arrow cats__arrow--prev" type="button" aria-label="Scroll categories left" hidden>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg>
+        </button>
+        <div class="chips chips--cats" role="tablist" aria-label="Filter by category" tabindex="0">
+          <button class="chip chip--cat" type="button" role="tab" aria-selected="<%= category === 'all' %>" data-cat="all">
+            All plans
+            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
+          </button>
+          <% categories.forEach(function (cat) { %>
+            <button class="chip chip--cat" type="button" role="tab" aria-selected="<%= category === cat.slug %>" data-cat="<%= cat.slug %>">
+              <%= cat.name %>
+              <%- include('../partials/category-icon', { slug: cat.slug, iconPath: cat.icon_path }) %>
+            </button>
+          <% }) %>
+        </div>
+        <button class="cats__arrow cats__arrow--next" type="button" aria-label="Scroll categories right" hidden>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
+        </button>
+      </div>
+
+      <div class="toolbar">
+        <p class="toolbar__count" id="offers-count" aria-live="polite"><b><%= offers.length %> <%= offers.length === 1 ? 'plan' : 'plans' %></b> · <%= totalOpenSeats %> open <%= totalOpenSeats === 1 ? 'seat' : 'seats' %></p>
+        <label class="sort">
+          <span class="sr-only">Sort by</span>
+          <select id="sort">
+            <option value="filling">Filling fast</option>
+            <option value="price">Lowest price</option>
+            <option value="saving">Biggest saving</option>
+          </select>
+        </label>
+      </div>
+
+      <div class="grid" id="grid">
+        <% offers.forEach(function (offer, index) { %>
+          <%- include('../partials/plan-card', { offer, index }) %>
         <% }) %>
       </div>
-      <button class="category-control category-control--next" type="button" data-category-next aria-label="Scroll categories right">&#8594;</button>
-    </div>
-  </section>
 
-  <% if (listings.length) { %>
-  <section class="wide marketplace-section" id="subscriptions" aria-labelledby="best-sellers-title">
-    <div class="section-heading">
-      <div><h2 id="best-sellers-title">Best Sellers</h2><p>The subscriptions everyone is joining.</p></div>
-      <a class="view-all" href="/?view=all">View All</a>
-    </div>
-    <div class="listing-carousel" data-carousel tabindex="0" aria-label="Best seller subscription listings">
-      <button class="carousel-control carousel-control--prev" type="button" data-carousel-prev aria-label="Previous listings">&#8592;</button>
-      <div class="listing-track">
-        <% listings.slice(0,10).forEach(function (listing) { %>
-          <%- include('../partials/subscription-card', { listing }) %>
-        <% }) %>
+      <div class="empty" id="empty"<% if (offers.length) { %> hidden<% } %>>
+        <h3><%= search ? 'No plans match that search yet.' : 'No plans match that yet.' %></h3>
+        <p>Try another category, or <a href="#hosts">list your own plan</a>.</p>
       </div>
-      <button class="carousel-control carousel-control--next" type="button" data-carousel-next aria-label="Next listings">&#8594;</button>
-    </div>
-  </section>
 
-  <section class="wide marketplace-section" aria-labelledby="recent-title">
-    <div class="section-heading">
-      <div><h2 id="recent-title">Recently Added</h2><p>Discover the latest subscription groups.</p></div>
-      <a class="view-all" href="/?view=all">View All</a>
-    </div>
-    <div class="listing-carousel" data-carousel tabindex="0" aria-label="Recently added subscription listings">
-      <button class="carousel-control carousel-control--prev" type="button" data-carousel-prev aria-label="Previous listings">&#8592;</button>
-      <div class="listing-track">
-        <% listings.forEach(function (listing) { %>
-          <%- include('../partials/subscription-card', { listing }) %>
-        <% }) %>
+      <div class="center" id="more-wrap" hidden>
+        <button class="btn btn--outline" id="more" type="button">Show more plans</button>
       </div>
-      <button class="carousel-control carousel-control--next" type="button" data-carousel-next aria-label="Next listings">&#8594;</button>
     </div>
   </section>
 
-  <% const lastSeat = listings.filter(function (listing) { return Number(listing.available_seats) === 1; }); %>
-  <% if (lastSeat.length) { %>
-  <section class="wide marketplace-section" aria-labelledby="last-seat-title">
-    <div class="section-heading">
-      <div><h2 id="last-seat-title">Last Seat Available</h2><p>Almost full! Grab the remaining spot.</p></div>
-    </div>
-    <div class="listing-carousel" data-carousel tabindex="0" aria-label="Last seat subscriptions">
-      <button class="carousel-control carousel-control--prev" type="button" data-carousel-prev aria-label="Previous listings">&#8592;</button>
-      <div class="listing-track">
-        <% lastSeat.forEach(function (listing) { %>
-          <%- include('../partials/subscription-card', { listing }) %>
-        <% }) %>
+  <!-- How it works (DESIGN.md §5.8–5.9) -->
+  <section class="how" id="how">
+    <div class="container">
+      <div class="section-head">
+        <h2>How it works</h2>
+        <p class="lead">Two sides, one simple loop. Pick yours.</p>
       </div>
-      <button class="carousel-control carousel-control--next" type="button" data-carousel-next aria-label="Next listings">&#8594;</button>
-    </div>
-  </section>
-  <% } %>
 
-  <% const affordable = listings.filter(function (listing) { return Number(listing.plan_price) < 200000; }); %>
-  <% if (affordable.length) { %>
-  <section class="wide marketplace-section" aria-labelledby="affordable-title">
-    <div class="section-heading">
-      <div><h2 id="affordable-title">Subscriptions Under &#8358;2,000</h2><p>Find subscriptions that fit your budget.</p></div>
-    </div>
-    <div class="listing-carousel" data-carousel tabindex="0" aria-label="Affordable subscriptions">
-      <button class="carousel-control carousel-control--prev" type="button" data-carousel-prev aria-label="Previous listings">&#8592;</button>
-      <div class="listing-track">
-        <% affordable.forEach(function (listing) { %>
-          <%- include('../partials/subscription-card', { listing }) %>
-        <% }) %>
+      <div class="switch" role="tablist" aria-label="Choose your path">
+        <button type="button" role="tab" aria-selected="true" aria-controls="panel-join" data-panel="join">I want to join</button>
+        <button type="button" role="tab" aria-selected="false" aria-controls="panel-host" data-panel="host">I have a plan</button>
       </div>
-      <button class="carousel-control carousel-control--next" type="button" data-carousel-next aria-label="Next listings">&#8594;</button>
+
+      <ol class="steps" id="panel-join" role="tabpanel">
+        <li class="step">
+          <span class="step__num">1</span>
+          <h3>Find a plan</h3>
+          <p>Search or browse by category. Every listing shows the live price, the seats left and whether the host is verified.</p>
+        </li>
+        <li class="step">
+          <span class="step__num">2</span>
+          <h3>Pay your share</h3>
+          <p>Pay in naira by bank transfer or from your SplitRush wallet. Your money is held until you're in.</p>
+        </li>
+        <li class="step">
+          <span class="step__num">3</span>
+          <h3>Get access</h3>
+          <p>The host adds you to the plan. Confirm it works and you're set for the cycle.</p>
+        </li>
+      </ol>
+
+      <ol class="steps" id="panel-host" role="tabpanel" hidden>
+        <li class="step">
+          <span class="step__num">1</span>
+          <h3>List your plan</h3>
+          <p>Choose the service, how many seats are open and your price per seat. We review every listing before it goes live.</p>
+        </li>
+        <li class="step">
+          <span class="step__num">2</span>
+          <h3>Members join</h3>
+          <p>Members pay upfront through SplitRush. You send them an invitation to your plan.</p>
+        </li>
+        <li class="step">
+          <span class="step__num">3</span>
+          <h3>Get paid back</h3>
+          <p>Once members confirm access, your earnings are released after each cycle.</p>
+        </li>
+      </ol>
     </div>
   </section>
-  <% } %>
-  <% } else { %>
-  <section class="wide marketplace-section" id="subscriptions" aria-labelledby="empty-title">
-    <div class="empty-listings"><h2 id="empty-title">No subscriptions found</h2><p>Try another search or check back when hosts add active listings.</p></div>
-  </section>
-  <% } %>
 
-  <section class="wide marketplace-section" id="how-it-works" aria-labelledby="how-title">
-    <div class="section-heading section-heading--center"><div><h2 id="how-title">How SplitRush Works</h2></div></div>
-    <div class="steps">
-      <article class="step"><span class="step-number">1</span><h3>Find a subscription</h3><p>Browse available subscription groups.</p></article>
-      <article class="step"><span class="step-number">2</span><h3>Choose an available seat</h3><p>Review the live price and join the listing.</p></article>
-      <article class="step"><span class="step-number">3</span><h3>Pay securely and get access</h3><p>Complete payment and wait for the host to send an invitation.</p></article>
+  <!-- Features (DESIGN.md §5.10) -->
+  <section class="features">
+    <div class="container">
+      <div class="section-head">
+        <h2>Built for secure, effortless sharing.</h2>
+      </div>
+      <div class="features__grid">
+        <article class="feature">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>
+          <h3>Money held until you're in</h3>
+          <p>Your payment goes to the host only after you confirm your access works.</p>
+        </article>
+        <article class="feature">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/></svg>
+          <h3>Refunds if a seat drops</h3>
+          <p>If access stops mid-cycle and the host can't fix it, you get the unused time back.</p>
+        </article>
+        <article class="feature">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6z"/><path d="m9 12 2 2 4-4"/></svg>
+          <h3>Reviewed listings</h3>
+          <p>Every listing is checked before it goes live, and verified hosts are clearly marked.</p>
+        </article>
+      </div>
     </div>
   </section>
 
-  <section class="wide marketplace-section" aria-labelledby="trust-title">
-    <div class="section-heading section-heading--center"><div><h2 id="trust-title">Trust and Safety</h2></div></div>
-    <div class="trust-grid">
-      <article class="trust-card"><span aria-hidden="true">&#10003;</span><h3>Verified Hosts</h3><p>Host verification status is shown only when recorded by the platform.</p></article>
-      <article class="trust-card"><span aria-hidden="true">&#8383;</span><h3>Transparent Pricing</h3><p>Listing prices come from the backend, never the browser.</p></article>
-      <article class="trust-card"><span aria-hidden="true">&#128274;</span><h3>Secure Payments</h3><p>Payments are confirmed server-side before memberships activate.</p></article>
+  <!-- Hosts + payback calculator (DESIGN.md §5.11) -->
+  <section class="hosts" id="hosts">
+    <div class="container">
+      <div class="hosts__card">
+        <div class="hosts__copy">
+          <span class="badge">For hosts</span>
+          <h2>Have empty seats? Get your subscription paid back.</h2>
+          <p class="lead">List the seats on your family or team plan. Members pay upfront, and your earnings are released every cycle.</p>
+          <div class="btn-row btn-row--left">
+            <% if (user) { %>
+              <a href="/home/share" class="btn btn--primary">List your plan</a>
+            <% } else { %>
+              <a href="/?auth=signup" class="btn btn--primary" data-auth="signup">List your plan</a>
+            <% } %>
+            <a href="#how" class="btn btn--outline" data-goto-path="host">How hosting works <span aria-hidden="true">→</span></a>
+          </div>
+        </div>
+
+        <div class="calc" aria-label="Payback estimate">
+          <h3>Estimate your payback</h3>
+          <label class="calc__field">
+            <span>Your plan costs (monthly)</span>
+            <span class="calc__input"><span>₦</span><input type="number" id="calc-price" value="8500" min="0" step="100" inputmode="numeric" /></span>
+          </label>
+          <label class="calc__field">
+            <span>Seats to share: <b id="calc-seats-out">3</b></span>
+            <input type="range" id="calc-seats" min="1" max="5" value="3" />
+          </label>
+          <div class="calc__seats" id="calc-dots" aria-hidden="true"></div>
+          <div class="calc__result">
+            <div><span>Each seat costs</span><strong id="calc-each">₦2,125</strong></div>
+            <div><span>You get back</span><strong id="calc-earn">₦6,375/mo</strong></div>
+          </div>
+          <p class="calc__note">Even split including your own seat. Members pay a 10% SplitRush fee on top of the seat price.</p>
+        </div>
+      </div>
     </div>
   </section>
 
-  <section class="wide final-cta" aria-labelledby="final-title">
-    <h2 id="final-title">Ready to spend less on subscriptions?</h2>
-    <p>Explore available plans and find your next subscription on SplitRush.</p>
-    <a class="button" href="#subscriptions">Explore Subscriptions</a>
+  <!-- FAQ (DESIGN.md §5.12) -->
+  <section class="faq" id="faq">
+    <div class="container faq__inner">
+      <div class="section-head">
+        <h2>Frequently asked questions</h2>
+      </div>
+      <details name="faq" open>
+        <summary>How does sharing a plan work? <span class="faq__icon" aria-hidden="true"></span></summary>
+        <p>A host who pays for a family or team plan lists their open seats. You pick a seat, pay your share in naira, and the host adds you to the plan. Your access lasts for the billing cycle, and nothing renews automatically.</p>
+      </details>
+      <details name="faq">
+        <summary>When does the host get paid? <span class="faq__icon" aria-hidden="true"></span></summary>
+        <p>SplitRush holds your payment until you confirm you have access. The host then receives the seat price; the 10% SplitRush fee is added to what members pay.</p>
+      </details>
+      <details name="faq">
+        <summary>What happens if my access stops? <span class="faq__icon" aria-hidden="true"></span></summary>
+        <p>Report it from your dashboard. If the host can't fix it within 48 hours, you're refunded for the unused time of that cycle.</p>
+      </details>
+      <details name="faq">
+        <summary>How do I pay? <span class="faq__icon" aria-hidden="true"></span></summary>
+        <p>In naira, by bank transfer to a one-time account number or from your SplitRush wallet. You don't need a dollar card.</p>
+      </details>
+      <details name="faq">
+        <summary>Is SplitRush affiliated with Netflix, Spotify or the other services? <span class="faq__icon" aria-hidden="true"></span></summary>
+        <p>No. SplitRush is an independent marketplace. Hosts are responsible for following the terms of the plans they share.</p>
+      </details>
+    </div>
   </section>
 </main>
-<%- include('../partials/footer') %>
+
+<%- include('../partials/site-footer', { user, categories }) %>
+<%- include('../partials/join-checkout') %>
 <%- include('../partials/auth-modal') %>
-<%- include('../partials/scripts', { pageJs: ['landing'] }) %>
+<%- include('../partials/scripts', { pageJs: ['category-row', 'home', 'wallet-funding', 'join-checkout'] }) %>

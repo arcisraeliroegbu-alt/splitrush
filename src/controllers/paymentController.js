@@ -4,7 +4,12 @@ const flw = require('../config/flutterwave');
 const payments = require('../services/paymentService');
 
 exports.initialize = asyncHandler(async (req, res) =>
-  res.status(201).json(await payments.startCheckout({ userId: req.user.id, subscriptionId: req.body.subscriptionId, joinRequestId: req.body.joinRequestId })));
+  res.status(201).json(await payments.startCheckout({
+    userId: req.user.id,
+    subscriptionId: req.body.subscriptionId,
+    joinRequestId: req.body.joinRequestId,
+    termsAccepted: req.body.termsAccepted,
+  })));
 
 exports.status = asyncHandler(async (req, res) => res.json(await payments.getStatus(req.user.id, req.params.id)));
 

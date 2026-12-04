@@ -1,0 +1,32 @@
+<%- include('_shell-open', { title, activePage, user }) %>
+<section class="admin-section">
+  <h2>Pending member listings</h2>
+  <div class="admin-card-list">
+    <% listings.forEach(function (listing) { %>
+      <article class="admin-card">
+        <div class="admin-card__head">
+          <div><h3><%= listing.title %></h3><p class="admin-muted"><%= listing.service_name %> · <%= listing.plan_name || 'Plan unavailable' %> · <%= listing.sharing_method %></p>
+            <p>By <strong><%= listing.owner_name || 'Unknown member' %></strong> (<%= listing.owner_email || 'no email' %>)</p>
+            <p class="admin-muted">Member verification: <%= listing.verification_status || 'not found' %> · &#8358;<%= (Number(listing.plan_price) / 100).toLocaleString('en-NG') %> · <%= listing.total_seats %> seats</p>
+          </div>
+          <span class="admin-badge admin-badge--warn"><%= listing.approval_status %></span>
+        </div>
+        <p><%= listing.description || 'No description provided.' %></p>
+        <p class="admin-muted"><%= listing.provider_attestation_text || 'Provider sharing attestation submitted.' %></p>
+        <div class="admin-evidence-list" data-evidence-list="/api/admin/listings/<%= listing.id %>/evidence" aria-live="polite">Loading evidence…</div>
+        <% if (listing.owner_id === user.id) { %>
+          <p class="admin-muted"><strong>This is your own listing.</strong> Another admin must review it.</p>
+        <% } else { %>
+        <form class="admin-inline-form" data-api-form data-endpoint="/api/admin/listings/<%= listing.id %>/review" data-method="POST" data-reload>
+          <label>Decision<select name="decision" required><option value="approved">Approve and publish</option><option value="changes_requested">Request changes</option><option value="rejected">Reject</option></select></label>
+          <label>Feedback (required for changes/rejection)<textarea name="feedback" maxlength="2000"></textarea></label>
+          <div class="admin-actions"><button class="button" type="submit">Submit review</button></div>
+          <p class="admin-status" data-form-status role="status" aria-live="polite"></p>
+        </form>
+        <% } %>
+      </article>
+    <% }) %>
+    <% if (!listings.length) { %><p class="admin-empty">There are no member listings awaiting review.</p><% } %>
+  </div>
+</section>
+<%- include('_shell-close') %>

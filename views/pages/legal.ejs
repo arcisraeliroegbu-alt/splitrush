@@ -1,0 +1,13 @@
+<%- include('../partials/head') %>
+<main class="auth-page">
+  <article class="auth-page__card">
+    <a class="auth-page__logo" href="/">Split<b>Rush</b></a>
+    <h1 class="auth-page__title"><%= heading %></h1>
+    <div class="auth-page__content">
+      <% paragraphs.forEach(function (paragraph) { %>
+        <p><%= paragraph %></p>
+      <% }) %>
+    </div>
+    <a class="auth-page__back" href="/">Back to SplitRush</a>
+  </article>
+</main>

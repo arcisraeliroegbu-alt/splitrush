@@ -5,6 +5,7 @@ const { AppError } = require('../utils/errors');
 const C = require('../config/constants');
 const { notify } = require('./notificationService');
 const trust = require('./trustService');
+const { serviceAllows, isSecretMethod } = require('../utils/accessMethods');
 
 // seats taken = live memberships + live reservations
 const TAKEN_SQL = `SELECT
@@ -15,10 +16,15 @@ async function lockSubscription(client, id) {
   // FOR UPDATE OF s serialises everyone trying to take a seat on this listing: the second buyer waits,
   // then sees the updated count. This is what makes "two people, one seat" safe.
   const { rows: [sub] } = await client.query(
-    `SELECT s.*, sv.eligibility_status, op.trust_tier
+    `SELECT s.*,sv.status AS service_status,sv.eligibility_status,
+            sv.invitation_sharing_allowed,sv.credential_sharing_allowed,sv.invite_link_sharing_allowed,
+            op.trust_tier,p.max_member_seats,p.status AS plan_status,p.sharing_methods,
+            (sc.subscription_id IS NOT NULL) AS credentials_ready
        FROM subscriptions s
        JOIN services sv ON sv.id = s.service_id
-       JOIN owner_profiles op ON op.user_id = s.owner_id
+       LEFT JOIN owner_profiles op ON op.user_id = s.owner_id
+       LEFT JOIN subscription_plans p ON p.id=s.plan_id
+       LEFT JOIN subscription_credentials sc ON sc.subscription_id=s.id
       WHERE s.id = $1 FOR UPDATE OF s`, [id]);
   if (!sub) throw new AppError(404, 'Listing not found');
   return sub;
@@ -27,9 +33,22 @@ async function lockSubscription(client, id) {
 async function reserveSeat(client, { subscriptionId, userId, type = 'checkout', ttlMs = C.CHECKOUT_HOLD_MS }) {
   const sub = await lockSubscription(client, subscriptionId);
   if (sub.status !== 'active') throw new AppError(409, 'Listing is not available', 'LISTING_INACTIVE');
+  if (sub.approval_status !== 'approved') throw new AppError(409, 'Listing is not approved', 'LISTING_NOT_APPROVED');
+  if (sub.service_status !== 'active') throw new AppError(409, 'This service is not currently available', 'SERVICE_INACTIVE');
   if (sub.eligibility_status !== 'approved') throw new AppError(409, 'This service is not currently available', 'SERVICE_NOT_APPROVED');
-  trust.assertCanSell(sub.trust_tier);
-  if (sub.owner_id === userId) throw new AppError(403, 'You cannot join your own listing', 'SELF_DEALING'); // anti-laundering rule
+  if (sub.plan_id && sub.plan_status !== 'active') throw new AppError(409, 'This plan is not currently available');
+  if (sub.plan_id && (sub.total_seats > sub.max_member_seats || !sub.sharing_methods.includes(sub.sharing_method))) {
+    throw new AppError(409, 'This listing no longer meets its plan restrictions');
+  }
+  if (!serviceAllows(sub, sub.sharing_method)) throw new AppError(409, 'This access method is not approved for this service');
+  if (isSecretMethod(sub.sharing_method) && !sub.credentials_ready) {
+    throw new AppError(409, 'Access details are not ready for this listing yet');
+  }
+  if (sub.ownership_type === 'member') {
+    if (!sub.trust_tier) throw new AppError(403, 'The listing owner is not eligible to sell');
+    trust.assertCanSell(sub.trust_tier);
+    if (sub.owner_id === userId) throw new AppError(403, 'You cannot join your own listing', 'SELF_DEALING');
+  }
 
   const { rows: [live] } = await client.query(
     `SELECT 1 FROM memberships WHERE subscription_id = $1 AND user_id = $2 AND status = ANY($3)`, [subscriptionId, userId, C.LIVE_MEMBERSHIP]);
@@ -60,8 +79,10 @@ async function setReservationStatus(id, status, db = require('../config/database
 // ---- Manual-approval flow: approve first, pay after ----
 async function createJoinRequest(userId, subscriptionId) {
   return withTransaction(async (c) => {
-    const { rows: [sub] } = await c.query('SELECT approval_mode, owner_id, title FROM subscriptions WHERE id = $1', [subscriptionId]);
-    if (!sub || sub.approval_mode !== 'manual') throw new AppError(400, 'This listing does not use manual approval');
+    const { rows: [sub] } = await c.query('SELECT approval_mode, owner_id, ownership_type, title FROM subscriptions WHERE id = $1', [subscriptionId]);
+    if (!sub || sub.approval_mode !== 'manual' || sub.ownership_type !== 'member' || !sub.owner_id) {
+      throw new AppError(400, 'This listing does not use sharer approval');
+    }
     const { rows: [n] } = await c.query(`SELECT count(*) AS n FROM join_requests WHERE user_id = $1 AND status IN ('pending','approved')`, [userId]);
     if (n.n >= C.MAX_PENDING_REQUESTS) throw new AppError(429, 'Too many pending requests', 'TOO_MANY_REQUESTS'); // anti seat-blocking
     const reservation = await reserveSeat(c, { subscriptionId, userId, type: 'approval_hold', ttlMs: C.APPROVAL_HOLD_MS });

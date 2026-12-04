@@ -1,0 +1,217 @@
+<%- include('_shell-open', { title, activePage, user, heading }) %>
+<%
+  const when = (v) => v ? new Date(v).toLocaleString('en-NG', { timeZone: 'Africa/Lagos', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) : '—';
+  const naira = (k) => '₦' + Math.round(Number(k) / 100).toLocaleString('en-NG');
+  const W_TONE = { pending_review: 'warn', approved: 'warn', processing: 'warn', uncertain: 'bad', successful: 'good', failed: 'bad', rejected: 'bad', reversed: 'bad' };
+%>
+<% if (!payoutsEnabled) { %>
+  <section class="admin-section"><p class="admin-badge admin-badge--warn">Bank transfers are OFF (PAYOUTS_ENABLED is not true). You can review and approve withdrawals; approved ones are queued and sent automatically once transfers are switched on.</p></section>
+<% } %>
+
+<div class="admin-metrics">
+  <div class="admin-metric"><span>Sharer earnings on hold</span><strong><%= naira(tiles.on_hold) %></strong></div>
+  <div class="admin-metric"><span>Releasing in 7 days</span><strong><%= naira(tiles.releasing_7d) %></strong></div>
+  <div class="admin-metric"><span>Frozen (case / hold)</span><strong><%= naira(tiles.frozen) %></strong></div>
+  <div class="admin-metric"><span>Withdrawals to review</span><strong><%= naira(tiles.w_review) %></strong><span><%= naira(tiles.w_queued) %> approved, queued · <%= tiles.w_uncertain %> uncertain</span></div>
+  <div class="admin-metric"><span>Refunds awaiting approval</span><strong><%= tiles.r_pending %></strong></div>
+  <div class="admin-metric"><span>Owed by sharers</span><strong><%= naira(tiles.debts) %></strong></div>
+</div>
+
+<%
+  const DEPOSIT_REASON = { funding_amount_mismatch: 'Amount does not match the deposit', wallet_limit_exceeded: 'Would exceed the ₦50,000 wallet limit', invalid_provider_amount: 'Flutterwave reported an unusable amount' };
+%>
+<section class="admin-section">
+  <h2>Transfers held for review</h2>
+  <p class="admin-muted">Money Flutterwave verified but that didn't match what we expected. Nothing reaches the customer until you decide. <strong>Credit to wallet</strong> adds the verified amount to the payer's SplitRush wallet (re-checked with Flutterwave for seat payments). <strong>Returned outside SplitRush</strong> only records that you sent the money back another way; nothing is credited.</p>
+  <div class="admin-table-wrap">
+    <table class="admin-table">
+      <thead><tr><th>Payer</th><th>What</th><th>Expected</th><th>Received</th><th>Why</th><th>Resolve</th></tr></thead>
+      <tbody>
+      <% heldTransfers.payments.forEach(function (p) { %>
+        <tr>
+          <td><%= p.payer %><p class="admin-muted"><%= p.payer_email %></p></td>
+          <td>Seat payment<% if (p.service_name) { %> · <%= p.service_name %><% } %><p class="admin-muted"><%= when(p.created_at) %> · <%= p.flutterwave_reference %></p></td>
+          <td><%= naira(p.amount) %><% if (p.virtual_account_amount && Number(p.virtual_account_amount) !== Number(p.amount)) { %><p class="admin-muted">or <%= naira(p.virtual_account_amount) %> with fee</p><% } %></td>
+          <td><%= p.received_amount == null ? '—' : naira(p.received_amount) %></td>
+          <td>Didn't match the checkout (amount, currency or reference)</td>
+          <td>
+            <% if (p.user_id === user.id) { %><span class="admin-muted">Your own payment: another admin must resolve it.</span><% } else { %>
+              <form class="admin-inline-form" data-api-form data-endpoint="/api/admin/held-payments/<%= p.id %>/resolve" data-method="POST" data-reload>
+                <label>Decision<select name="action"><option value="credit_wallet">Credit to wallet</option><option value="returned_externally">Returned outside SplitRush</option></select></label>
+                <label>Note<input name="note" minlength="10" maxlength="1000" required></label>
+                <button class="button button--secondary" type="submit">Resolve</button><p class="admin-status" data-form-status role="status" aria-live="polite"></p>
+              </form>
+            <% } %>
+          </td>
+        </tr>
+      <% }) %>
+      <% heldTransfers.deposits.forEach(function (d) { %>
+        <tr>
+          <td><%= d.payer %><p class="admin-muted"><%= d.payer_email %></p></td>
+          <td>Wallet top-up<p class="admin-muted"><%= when(d.paid_at || d.created_at) %> · <%= d.tx_ref %></p></td>
+          <td><%= naira(d.amount) %><% if (d.provider_amount && Number(d.provider_amount) !== Number(d.amount)) { %><p class="admin-muted">or <%= naira(d.provider_amount) %> with fee</p><% } %></td>
+          <td><%= d.held_amount == null ? '—' : naira(d.held_amount) %></td>
+          <td><%= DEPOSIT_REASON[d.failure_reason] || d.failure_reason || 'Needs review' %></td>
+          <td>
+            <% if (d.user_id === user.id) { %><span class="admin-muted">Your own deposit: another admin must resolve it.</span><% } else { %>
+              <form class="admin-inline-form" data-api-form data-endpoint="/api/admin/held-deposits/<%= d.id %>/resolve" data-method="POST" data-reload>
+                <label>Decision<select name="action"><option value="credit_wallet">Credit to wallet</option><option value="returned_externally">Returned outside SplitRush</option></select></label>
+                <label>Note<input name="note" minlength="10" maxlength="1000" required></label>
+                <button class="button button--secondary" type="submit">Resolve</button><p class="admin-status" data-form-status role="status" aria-live="polite"></p>
+              </form>
+            <% } %>
+          </td>
+        </tr>
+      <% }) %>
+      <% if (!heldTransfers.payments.length && !heldTransfers.deposits.length) { %><tr><td colspan="6" class="admin-empty">Nothing held for review.</td></tr><% } %>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section class="admin-section">
+  <h2>Withdrawals</h2>
+  <div class="admin-table-wrap">
+    <table class="admin-table">
+      <thead><tr><th>Requested</th><th>Member</th><th>Bank account</th><th>Amount</th><th>Status</th><th>Actions</th></tr></thead>
+      <tbody>
+      <% withdrawals.forEach(function (w) { %>
+        <tr>
+          <td><%= when(w.created_at) %><p class="admin-muted"><%= w.reference %></p></td>
+          <td><strong><%= w.member %></strong><p class="admin-muted"><%= w.past_paid %> earlier paid withdrawal(s)</p></td>
+          <td><%= w.bank_name %> ••••<%= w.last4 %><p class="admin-muted">Name on account: <%= w.account_name %> · member: <%= w.full_name %></p></td>
+          <td><strong><%= naira(w.amount) %></strong></td>
+          <td><span class="admin-badge admin-badge--<%= W_TONE[w.status] || '' %>"><%= w.status.replace(/_/g, ' ') %></span>
+            <% if (w.review_note) { %><p class="admin-muted"><%= w.review_note %></p><% } %><% if (w.failure_reason) { %><p class="admin-muted"><%= w.failure_reason %></p><% } %></td>
+          <td>
+            <% if (w.status === 'pending_review') { %>
+              <form class="admin-inline-form" data-api-form data-endpoint="/api/admin/withdrawals/<%= w.id %>/review" data-method="POST" data-reload>
+                <input type="hidden" name="action" value="approve">
+                <button class="button" type="submit">Approve</button><p class="admin-status" data-form-status role="status" aria-live="polite"></p>
+              </form>
+              <form class="admin-inline-form" data-api-form data-endpoint="/api/admin/withdrawals/<%= w.id %>/review" data-method="POST" data-reload>
+                <input type="hidden" name="action" value="reject">
+                <label>Reject (reason, shown to member)<input name="note" minlength="10" required></label>
+                <button class="button button--secondary" type="submit">Reject and return money</button><p class="admin-status" data-form-status role="status" aria-live="polite"></p>
+              </form>
+            <% } else if (w.status === 'approved') { %>
+              <p class="admin-muted"><%= payoutsEnabled ? 'Sending shortly.' : 'Queued until transfers are switched on.' %></p>
+              <form class="admin-inline-form" data-api-form data-endpoint="/api/admin/withdrawals/<%= w.id %>/review" data-method="POST" data-reload>
+                <input type="hidden" name="action" value="reject">
+                <label>Cancel before sending (reason)<input name="note" minlength="10" required></label>
+                <button class="button button--secondary" type="submit">Reject and return money</button><p class="admin-status" data-form-status role="status" aria-live="polite"></p>
+              </form>
+            <% } else if (w.status === 'uncertain') { %>
+              <p class="admin-muted">Flutterwave did not clearly accept or refuse this transfer. Check reference <%= w.reference %> in the Flutterwave dashboard first. The webhook may still settle it.</p>
+              <form class="admin-inline-form" data-api-form data-endpoint="/api/admin/withdrawals/<%= w.id %>/resolve" data-method="POST" data-reload>
+                <label>Outcome in Flutterwave<select name="outcome"><option value="successful">Transfer exists and succeeded</option><option value="failed">No transfer / failed: return the money</option></select></label>
+                <label>Note (required)<input name="note" minlength="10" required></label>
+                <button class="button" type="submit">Record outcome</button><p class="admin-status" data-form-status role="status" aria-live="polite"></p>
+              </form>
+            <% } %>
+          </td>
+        </tr>
+      <% }) %>
+      <% if (!withdrawals.length) { %><tr><td colspan="6" class="admin-empty">No withdrawals.</td></tr><% } %>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section class="admin-section">
+  <h2>Earnings releasing next</h2>
+  <p class="admin-muted">Released automatically to the sharer’s wallet on the date shown. You can hold an earning (with a reason); it can never be released early.</p>
+  <div class="admin-table-wrap">
+    <table class="admin-table">
+      <thead><tr><th>Releases</th><th>Sharer</th><th>Member / listing</th><th>Amount</th><th>Hold</th></tr></thead>
+      <tbody>
+      <% releasing.forEach(function (f) { %>
+        <tr>
+          <td><%= when(f.release_eligible_at) %><p class="admin-muted">Period ends <%= when(f.period_end) %></p></td>
+          <td><%= f.sharer %></td>
+          <td><%= f.joiner %><p class="admin-muted"><%= f.service_name %></p></td>
+          <td><%= naira(f.owner_amount) %></td>
+          <td>
+            <form class="admin-inline-form" data-api-form data-endpoint="/api/admin/funds/<%= f.id %>/hold" data-method="POST" data-reload>
+              <label>Reason<input name="reason" minlength="10" required></label>
+              <button class="button button--secondary" type="submit">Hold</button><p class="admin-status" data-form-status role="status" aria-live="polite"></p>
+            </form>
+          </td>
+        </tr>
+      <% }) %>
+      <% if (!releasing.length) { %><tr><td colspan="5" class="admin-empty">Nothing scheduled.</td></tr><% } %>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section class="admin-section">
+  <h2>Held and frozen earnings</h2>
+  <div class="admin-table-wrap">
+    <table class="admin-table">
+      <thead><tr><th>Sharer</th><th>Listing</th><th>Amount</th><th>Why</th><th>Unhold</th></tr></thead>
+      <tbody>
+      <% held.forEach(function (f) { %>
+        <tr>
+          <td><%= f.sharer %></td><td><%= f.service_name %></td><td><%= naira(f.owner_amount) %></td>
+          <td><%= f.status === 'disputed' ? 'Open case' : 'Admin hold' %><% if (f.hold_reason) { %><p class="admin-muted"><%= f.hold_reason %> (<%= when(f.held_at) %>)</p><% } %></td>
+          <td>
+            <% if (f.hold_reason) { %>
+              <form class="admin-inline-form" data-api-form data-endpoint="/api/admin/funds/<%= f.id %>/unhold" data-method="POST" data-reload>
+                <label>Reason<input name="reason" minlength="10" required></label>
+                <button class="button button--secondary" type="submit">Lift hold</button><p class="admin-status" data-form-status role="status" aria-live="polite"></p>
+              </form>
+            <% } else { %><span class="admin-muted">Released when the case is decided</span><% } %>
+          </td>
+        </tr>
+      <% }) %>
+      <% if (!held.length) { %><tr><td colspan="5" class="admin-empty">Nothing held.</td></tr><% } %>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section class="admin-section">
+  <h2>Refunds (credited to the member’s SplitRush wallet)</h2>
+  <div class="admin-table-wrap">
+    <table class="admin-table">
+      <thead><tr><th>Created</th><th>Member</th><th>Listing</th><th>Amount</th><th>Status</th><th>Actions</th></tr></thead>
+      <tbody>
+      <% refunds.forEach(function (r) { %>
+        <tr>
+          <td><%= when(r.created_at) %><p class="admin-muted"><%= r.reason %></p></td>
+          <td><%= r.member %></td><td><%= r.service_name %></td><td><%= naira(r.amount) %></td>
+          <td><span class="admin-badge"><%= r.status.replace(/_/g, ' ') %></span><% if (r.credited_at) { %><p class="admin-muted">Credited <%= when(r.credited_at) %></p><% } %></td>
+          <td>
+            <% if (r.status === 'pending_admin') { %>
+              <% if (r.dispute_id) { %><a class="admin-view-site" href="/admin/cases/<%= r.dispute_id %>">Review in case</a><% } %>
+              <form class="admin-inline-form" data-api-form data-endpoint="/api/admin/refunds/<%= r.id %>/approve" data-method="POST" data-reload>
+                <button class="button" type="submit">Approve</button><p class="admin-status" data-form-status role="status" aria-live="polite"></p>
+              </form>
+            <% } %>
+          </td>
+        </tr>
+      <% }) %>
+      <% if (!refunds.length) { %><tr><td colspan="6" class="admin-empty">No recent refunds.</td></tr><% } %>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section class="admin-section">
+  <h2>Money owed by sharers</h2>
+  <p class="admin-muted">Recovered automatically from each sharer’s next released earnings (or paid from their balance). Their withdrawals are paused while they owe.</p>
+  <div class="admin-table-wrap">
+    <table class="admin-table">
+      <thead><tr><th>Created</th><th>Sharer</th><th>Amount</th><th>Recovered</th><th>Status</th></tr></thead>
+      <tbody>
+      <% debts.forEach(function (d) { %>
+        <tr><td><%= when(d.created_at) %><p class="admin-muted"><%= d.reason %></p></td><td><%= d.sharer %></td><td><%= naira(d.amount) %></td><td><%= naira(d.recovered_amount) %></td><td><span class="admin-badge"><%= d.status %></span></td></tr>
+      <% }) %>
+      <% if (!debts.length) { %><tr><td colspan="5" class="admin-empty">No sharer debts.</td></tr><% } %>
+      </tbody>
+    </table>
+  </div>
+  <p><a class="admin-view-site" href="/admin/transactions">Full transaction and ledger history →</a></p>
+</section>
+<%- include('_shell-close') %>

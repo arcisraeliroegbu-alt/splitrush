@@ -1,0 +1,33 @@
+<%- include('_shell-open', { title, activePage, user }) %>
+<section class="admin-section">
+  <h2>Orders / payments</h2>
+  <div class="admin-table-wrap">
+    <table class="admin-table">
+      <thead><tr><th>Reference</th><th>Member</th><th>Listing</th><th>Amount</th><th>Status / fulfilment</th><th>Created</th><th>Verified</th></tr></thead>
+      <tbody>
+      <% orders.forEach(function (order) { %>
+        <tr>
+          <td><strong><%= order.flutterwave_reference %></strong><p class="admin-muted"><%= order.purpose %> · <%= order.payment_method %></p></td>
+          <td><%= order.member_name %><p class="admin-muted"><%= order.member_email %></p></td>
+          <td><%= order.listing_title %><p class="admin-muted"><%= order.service_name %> · <%= order.ownership_type %></p></td>
+          <td>&#8358;<%= (Number(order.amount) / 100).toLocaleString('en-NG') %></td>
+          <td><span class="admin-badge"><%= order.status %></span><% if (order.needs_manual_review) { %><p class="admin-muted">Manual review required</p><% } %>
+            <% if (order.ownership_type === 'official' && order.sharing_method === 'invitation' && order.membership_status === 'pending_invitation') { %>
+              <form class="admin-inline-form" data-api-form data-endpoint="/api/admin/memberships/<%= order.membership_id %>/invitation-sent" data-method="POST" data-reload>
+                <button class="button button--secondary" type="submit">Mark invitation sent</button>
+                <p class="admin-status" data-form-status role="status" aria-live="polite"></p>
+              </form>
+            <% } else if (order.ownership_type === 'official' && order.sharing_method === 'credentials' && order.membership_status === 'active') { %>
+              <p class="admin-muted">Credential access active</p>
+            <% } %>
+          </td>
+          <td><%= new Date(order.created_at).toLocaleString() %></td>
+          <td><%= order.verified_at ? new Date(order.verified_at).toLocaleString() : '—' %></td>
+        </tr>
+      <% }) %>
+      <% if (!orders.length) { %><tr><td colspan="7" class="admin-empty">No orders recorded.</td></tr><% } %>
+      </tbody>
+    </table>
+  </div>
+</section>
+<%- include('_shell-close') %>

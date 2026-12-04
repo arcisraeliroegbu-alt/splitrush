@@ -1,0 +1,158 @@
+<%- include('_shell-open', { title, activePage, user, heading }) %>
+<%
+  const when = (v) => v ? new Date(v).toLocaleString('en-NG', { timeZone: 'Africa/Lagos', day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' }) : '—';
+  const naira = (k) => '₦' + Math.round(Number(k) / 100).toLocaleString('en-NG');
+  const d = detail.dispute;
+  const s = detail.suggestedRefund || {};
+  const f = detail.funds || {};
+  const open = openStatuses.includes(d.status);
+  const decidable = ['awaiting_sharer', 'under_review', 'awaiting_evidence', 'appealed'].includes(d.status);
+  const who = (id) => id === d.joiner_id ? 'Member' : (id === d.sharer_id ? 'Sharer' : 'SplitRush');
+%>
+<p><a class="admin-view-site" href="/admin/cases">← All cases</a></p>
+
+<section class="admin-section">
+  <div class="admin-card__head">
+    <div>
+      <h2><%= ctx.service_name %> · <%= ctx.title %></h2>
+      <p class="admin-muted">Opened <%= when(d.opened_at) %> · tier <%= d.tier.replace('_', ' ') %><%= d.is_late_dispute ? ' · late' : '' %><%= d.reopening_reason ? ' · reopened: ' + d.reopening_reason : '' %></p>
+    </div>
+    <span class="admin-badge admin-badge--warn"><%= d.status.replace(/_/g, ' ') %></span>
+  </div>
+  <p><strong>Reason:</strong> <%= d.reason.replace(/_/g, ' ') %></p>
+  <p class="admin-muted" style="white-space:pre-line"><%= d.description %></p>
+  <% if (d.status === 'awaiting_sharer') { %><p class="admin-muted">Sharer must respond by <%= when(d.response_deadline) %>; otherwise the automatic rule decides.</p><% } %>
+  <% if (d.appeal_reason) { %><p><strong>Appeal:</strong> <%= d.appeal_reason %></p><% } %>
+</section>
+
+<div class="admin-metrics">
+  <div class="admin-metric"><span>Paid by member</span><strong><%= naira(ctx.amount) %></strong></div>
+  <div class="admin-metric"><span>Suggested refund (server)</span><strong><%= naira(s.refundAmount || 0) %></strong><span><%= s.unfulfilledHours || 0 %> of <%= s.totalHours || 720 %> hours without access</span></div>
+  <div class="admin-metric"><span>Sharer earning</span><strong><%= naira(f.owner_amount || 0) %></strong><span><%= (f.status || '—').replace(/_/g, ' ') %></span></div>
+  <div class="admin-metric"><span>Sharer trust</span><strong><%= ctx.trust_tier || '—' %></strong><span><%= ctx.active_strikes %> active strike(s)</span></div>
+</div>
+
+<section class="admin-section">
+  <h2>Seat and evidence</h2>
+  <div class="admin-table-wrap">
+    <table class="admin-table">
+      <tbody>
+        <tr><th>Member</th><td><%= ctx.joiner %> · <%= ctx.joiner_email %></td></tr>
+        <tr><th>Sharer</th><td><%= ctx.sharer || 'SplitRush Official' %><%= ctx.sharer_email ? ' · ' + ctx.sharer_email : '' %></td></tr>
+        <tr><th>Access method</th><td><%= ctx.sharing_method === 'credentials' ? 'Shared login' : 'Invite' %><%= ctx.invite_email ? ' · invite to ' + ctx.invite_email : '' %></td></tr>
+        <tr><th>Delivered</th><td><%= when(ctx.delivered_at) %></td></tr>
+        <tr><th>Confirmed</th><td><%= ctx.access_confirmed_at ? when(ctx.access_confirmed_at) + (ctx.confirmed_by === 'timeout' ? ' (automatically, member silent 72h)' : ' (by the member)') : 'No' %></td></tr>
+        <tr><th>Period</th><td><%= when(ctx.start_date) %> → <%= when(ctx.end_date) %></td></tr>
+        <tr><th>Payment</th><td><%= ctx.payment_method %> · <%= ctx.flutterwave_reference %></td></tr>
+      </tbody>
+    </table>
+  </div>
+  <h3>Recorded problems (used for the refund calculation)</h3>
+  <ul>
+    <% detail.interruptions.forEach(function (i) { %>
+      <li><%= when(i.started_at) %> → <%= i.restored_at ? when(i.restored_at) : 'not restored' %> · <%= i.source %><%= i.reason ? ' · ' + i.reason.replace(/_/g, ' ') : '' %><%= i.description ? ': ' + i.description : '' %><%= i.sharer_note ? ' · sharer: ' + i.sharer_note : '' %></li>
+    <% }) %>
+    <% if (!detail.interruptions.length) { %><li class="admin-muted">None recorded.</li><% } %>
+  </ul>
+  <h3>Refunds</h3>
+  <ul>
+    <% refunds.forEach(function (r) { %>
+      <li><%= naira(r.amount) %> · <%= r.status.replace(/_/g, ' ') %> · <%= r.reason %> · <%= when(r.created_at) %>
+        <% if (r.status === 'pending_admin') { %>
+          <form class="admin-inline-form" data-api-form data-endpoint="/api/admin/refunds/<%= r.id %>/approve" data-method="POST" data-reload>
+            <button class="button" type="submit">Approve refund to wallet</button><p class="admin-status" data-form-status role="status" aria-live="polite"></p>
+          </form>
+          <form class="admin-inline-form" data-api-form data-endpoint="/api/admin/refunds/<%= r.id %>/reject" data-method="POST" data-reload>
+            <label>Reject (reason)<input name="reason" minlength="10" required></label>
+            <button class="button button--secondary" type="submit">Reject</button><p class="admin-status" data-form-status role="status" aria-live="polite"></p>
+          </form>
+        <% } %>
+      </li>
+    <% }) %>
+    <% if (!refunds.length) { %><li class="admin-muted">No refunds.</li><% } %>
+  </ul>
+</section>
+
+<section class="admin-section">
+  <h2>Messages</h2>
+  <div class="admin-card-list">
+    <% detail.messages.forEach(function (m) { %>
+      <div class="admin-card"><strong><%= who(m.sender_id) %></strong> <span class="admin-muted"><%= when(m.created_at) %></span><p style="white-space:pre-line"><%= m.message %></p></div>
+    <% }) %>
+    <% if (!detail.messages.length) { %><p class="admin-empty">No messages.</p><% } %>
+  </div>
+  <% if (d.status !== 'closed') { %>
+    <form class="admin-inline-form" data-api-form data-endpoint="/api/admin/disputes/<%= d.id %>/messages" data-method="POST" data-reload>
+      <label>Message both parties<textarea name="message" required></textarea></label>
+      <div class="admin-actions"><button class="button button--secondary" type="submit">Send message</button></div>
+      <p class="admin-status" data-form-status role="status" aria-live="polite"></p>
+    </form>
+  <% } %>
+</section>
+
+<% if (decidable) { %>
+  <section class="admin-section">
+    <h2>Decide</h2>
+    <% if (d.status === 'appealed' && sameAdminAsLastDecision) { %>
+      <p class="admin-badge admin-badge--bad">You made the previous decision. A different admin must review this appeal.</p>
+    <% } else { %>
+      <p class="admin-muted">Amounts are calculated by the server: full = everything not yet refunded (<%= naira(s.remaining || 0) %>); partial = the recorded time without access (<%= naira(s.refundAmount || 0) %>). Refunds go to the member’s SplitRush wallet. An upheld refund records a strike against the sharer.</p>
+      <form class="admin-inline-form admin-inline-form--row" data-api-form data-endpoint="/api/admin/disputes/<%= d.id %>/decision" data-method="POST" data-reload>
+        <label>Decision<select name="decision" required><option value="partial">Partial refund</option><option value="full">Full refund</option><option value="none">No refund</option></select></label>
+        <label style="grid-column:span 2">Reason (shown to both parties)<textarea name="reason" minlength="10" required></textarea></label>
+        <div class="admin-actions"><button class="button" type="submit">Record decision</button></div>
+        <p class="admin-status" data-form-status role="status" aria-live="polite"></p>
+      </form>
+    <% } %>
+    <div class="admin-actions">
+      <form class="admin-inline-form" data-api-form data-endpoint="/api/admin/disputes/<%= d.id %>/review" data-method="POST" data-reload>
+        <button class="button button--secondary" type="submit">Assign to me</button><p class="admin-status" data-form-status role="status" aria-live="polite"></p>
+      </form>
+    </div>
+    <form class="admin-inline-form" data-api-form data-endpoint="/api/admin/disputes/<%= d.id %>/request-evidence" data-method="POST" data-reload>
+      <label>Request evidence (both parties are notified)<textarea name="message" minlength="10" required placeholder="e.g. Please share a screenshot of the error and the time it happened"></textarea></label>
+      <div class="admin-actions"><button class="button button--secondary" type="submit">Request evidence</button></div>
+      <p class="admin-status" data-form-status role="status" aria-live="polite"></p>
+    </form>
+  </section>
+<% } %>
+
+<% if (['late_rejected', 'closed', 'decided'].includes(d.status)) { %>
+  <section class="admin-section">
+    <h2>Reopen</h2>
+    <p class="admin-muted">For exceptional cases. If the earning was already released, any refund becomes money the sharer owes.</p>
+    <form class="admin-inline-form" data-api-form data-endpoint="/api/admin/disputes/<%= d.id %>/reopen" data-method="POST" data-reload>
+      <label>Reason (required)<textarea name="reason" minlength="10" required></textarea></label>
+      <div class="admin-actions"><button class="button button--secondary" type="submit">Reopen case</button></div>
+      <p class="admin-status" data-form-status role="status" aria-live="polite"></p>
+    </form>
+  </section>
+<% } %>
+
+<% if (d.sharer_id) { %>
+  <section class="admin-section">
+    <h2>Sharer actions</h2>
+    <form class="admin-inline-form" data-api-form data-endpoint="/api/admin/sharers/<%= d.sharer_id %>/strike" data-method="POST" data-reload>
+      <input type="hidden" name="disputeId" value="<%= d.id %>">
+      <label>Record a strike (reason)<input name="reason" minlength="10" required></label>
+      <div class="admin-actions"><button class="button button--secondary" type="submit">Record strike</button></div>
+      <p class="admin-status" data-form-status role="status" aria-live="polite"></p>
+    </form>
+    <% if (ctx.listing_status === 'active') { %>
+      <form class="admin-inline-form" data-api-form data-endpoint="/api/admin/listings/<%= ctx.subscription_id %>" data-method="PATCH" data-reload>
+        <input type="hidden" name="status" value="paused">
+        <div class="admin-actions"><button class="button button--secondary" type="submit">Pause this listing for new joiners</button></div>
+        <p class="admin-status" data-form-status role="status" aria-live="polite"></p>
+      </form>
+    <% } %>
+  </section>
+<% } %>
+
+<section class="admin-section">
+  <h2>Case history</h2>
+  <ul>
+    <% (detail.events || []).forEach(function (e) { %><li><%= when(e.created_at) %> · <%= e.event_type.replace(/_/g, ' ') %></li><% }) %>
+    <% detail.decisions.forEach(function (x) { %><li><%= when(x.created_at) %> · decision <%= x.decision %> (<%= naira(x.refund_amount) %>) by <%= x.decided_by_type %>: <%= x.admin_reason %></li><% }) %>
+  </ul>
+</section>
+<%- include('_shell-close') %>
