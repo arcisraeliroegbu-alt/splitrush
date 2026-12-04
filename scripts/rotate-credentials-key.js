@@ -16,9 +16,12 @@ const credentials = require('../src/services/credentialService');
   const done = await credentials.rotateAll(db);
   const { rows } = await db.query('SELECT key_version FROM subscription_credentials');
   const remaining = rows.filter((r) => credentials.needsReencryption(r)).length;
-  console.log(`Current key version: ${credentials.currentVersion()}. Re-encrypted: ${done}. Still on an old key: ${remaining}.`);
+  // Payout account numbers use the same key (design/SETTINGS.md §5.4).
+  const payout = await require('../src/services/payoutAccountService').rotateAll();
+  console.log(`Current key version: ${credentials.currentVersion()}. Login details re-encrypted: ${done}, still on an old key: ${remaining}. `
+    + `Payout accounts re-encrypted: ${payout.reencrypted}, still on an old key: ${payout.remaining}.`);
   await db.pool.end();
-  process.exit(remaining ? 1 : 0);
+  process.exit(remaining || payout.remaining ? 1 : 0);
 })().catch(async (error) => {
   console.error(`Key rotation failed: ${error.message}`);
   await db.pool.end().catch(() => {});
