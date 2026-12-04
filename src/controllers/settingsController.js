@@ -12,8 +12,7 @@ exports.page = asyncHandler(async (req, res) => {
   res.render('pages/settings', {
     title: 'SplitRush | Settings',
     user: req.user,
-    pageCss: ['dashboard', 'settings'],
-    pageJs: ['settings'],
+    pageCss: ['dashboard', 'share', 'settings'],
     settings: data,
     supportLinks: footerLinks.settingsLinks(),
     noindex: true,

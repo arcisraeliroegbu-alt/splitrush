@@ -1,15 +1,18 @@
 // Withdraw dialog (Earnings and Transactions pages). The server enforces every rule (minimum,
-// 72h after adding an account, no withdrawal while money is owed, balance); this only collects input.
+// verified payout account past its 72h hold, no withdrawal while money is owed, balance); this only
+// collects input. The payout account is added or changed only in Settings.
 // Each withdrawal comes from one balance (Spending or Earnings); the server debits only that one.
 // Fires `splitrush:withdrawal-requested` so the page can refresh.
 (() => {
   const dialog = document.querySelector('[data-withdraw-dialog]');
   if (!dialog || !window.SplitRushDashboard) return;
-  const { requestJson, csrfToken, shortDateTime } = window.SplitRushDashboard;
+  const { requestJson, csrfToken } = window.SplitRushDashboard;
   const naira = (kobo) => `₦${Math.round(Number(kobo) / 100).toLocaleString('en-NG')}`;
   const form = dialog.querySelector('[data-withdraw-form]');
-  const accountForm = dialog.querySelector('[data-account-form]');
-  const accountSelect = dialog.querySelector('[data-withdraw-accounts]');
+  const accountIdInput = dialog.querySelector('[data-withdraw-account-id]');
+  const accountText = dialog.querySelector('[data-withdraw-account]');
+  const accountHint = dialog.querySelector('[data-withdraw-account-hint]');
+  const accountLink = dialog.querySelector('[data-withdraw-account-link]');
   const min = Number(dialog.dataset.minWithdrawal) || 0;
   const payoutsOn = dialog.dataset.payoutsEnabled === 'true';
   const sourceSelect = dialog.querySelector('[data-withdraw-source]');
@@ -38,21 +41,22 @@
     payoutsOn ? '' : 'Bank transfers are not switched on yet: approved withdrawals are sent as soon as they are.',
   ].filter(Boolean).join(' ');
 
+  // The one active payout account (masked), its review status and hold.
   function renderAccounts() {
-    accountSelect.replaceChildren();
-    if (!accounts.length) {
-      accountSelect.append(new Option('No bank account yet', ''));
-      dialog.querySelector('[data-withdraw-account-hint]').textContent = 'Add a bank account to withdraw.';
+    const a = accounts[0];
+    accountIdInput.value = a ? a.id : '';
+    if (!a) {
+      accountText.textContent = 'No payout account yet.';
+      accountHint.textContent = 'Add the bank account you want to withdraw to in Settings.';
+      accountLink.textContent = 'Add in Settings';
       return;
     }
-    accounts.forEach((a) => accountSelect.append(new Option(`${a.bank_name} ••••${a.account_last4} · ${a.account_name}`, a.id)));
-    const sync = () => {
-      const a = accounts.find((x) => x.id === accountSelect.value);
-      const usable = a && new Date(a.usable_from) <= new Date();
-      dialog.querySelector('[data-withdraw-account-hint]').textContent = a && !usable ? `Usable from ${shortDateTime(a.usable_from)} (72 hours after it was added).` : '';
-    };
-    accountSelect.onchange = sync;
-    sync();
+    accountText.textContent = `${a.bankName} ${a.maskedNumber} · ${a.accountName}`;
+    accountLink.textContent = 'Change in Settings';
+    if (a.status === 'pending_review') accountHint.textContent = "Waiting for review by SplitRush. You can withdraw once it's approved.";
+    else if (a.status === 'rejected') accountHint.textContent = "This account wasn't approved. Add a different one in Settings.";
+    else if (a.onHold) accountHint.textContent = `Withdrawals to this account are available from ${a.availableFromText}.`;
+    else accountHint.textContent = '';
   }
 
   async function load() {
@@ -71,8 +75,6 @@
   document.addEventListener('click', (event) => {
     if (!event.target.closest('[data-withdraw-open]')) return;
     const trigger = event.target.closest('[data-withdraw-open]');
-    form.hidden = false;
-    accountForm.hidden = true;
     form.reset();
     sourceSelect.value = trigger.dataset.withdrawSource || dialog.dataset.defaultSource || 'spending';
     balances = { spending: null, earnings: null };
@@ -81,47 +83,11 @@
     load();
   });
 
-  dialog.querySelector('[data-withdraw-add-toggle]').addEventListener('click', async () => {
-    form.hidden = true;
-    accountForm.hidden = false;
-    accountForm.reset();
-    const select = accountForm.querySelector('[data-bank-select]');
-    try {
-      const banks = await requestJson('/api/wallet/banks');
-      select.replaceChildren(new Option('Choose your bank', ''), ...banks.map((b) => new Option(b.name, b.code)));
-    } catch (error) {
-      accountForm.querySelector('[data-account-error]').textContent = error.message;
-    }
-  });
-  dialog.querySelector('[data-account-cancel]').addEventListener('click', () => { accountForm.hidden = true; form.hidden = false; });
-
-  accountForm.addEventListener('submit', async (event) => {
-    event.preventDefault();
-    const err = accountForm.querySelector('[data-account-error]');
-    const select = accountForm.querySelector('[data-bank-select]');
-    const accountNumber = accountForm.accountNumber.value.trim();
-    if (!select.value) { err.textContent = 'Choose your bank.'; return; }
-    if (!/^\d{10}$/.test(accountNumber)) { err.textContent = 'Enter your 10-digit account number.'; return; }
-    const submit = accountForm.querySelector('[type="submit"]');
-    submit.disabled = true;
-    err.textContent = '';
-    try {
-      await requestJson('/api/wallet/withdrawal-accounts', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrfToken() },
-        body: JSON.stringify({ bankCode: select.value, bankName: select.options[select.selectedIndex].text, accountNumber }),
-      });
-      accountForm.hidden = true;
-      form.hidden = false;
-      await load();
-    } catch (error) { err.textContent = error.message; } finally { submit.disabled = false; }
-  });
-
   form.addEventListener('submit', async (event) => {
     event.preventDefault();
     const err = form.querySelector('[data-withdraw-error]');
     const amount = Number(form.amount.value);
-    if (!form.accountId.value) { err.textContent = 'Choose a bank account.'; return; }
+    if (!accountIdInput.value) { err.textContent = 'Add a payout account in Settings first.'; return; }
     if (!Number.isInteger(amount) || amount <= 0) { err.textContent = 'Enter a whole naira amount.'; return; }
     const submit = form.querySelector('[type="submit"]');
     submit.disabled = true;
@@ -130,7 +96,7 @@
       await requestJson('/api/wallet/withdrawals', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrfToken(), 'Idempotency-Key': crypto.randomUUID() },
-        body: JSON.stringify({ accountId: form.accountId.value, amount: amount * 100, source: sourceSelect.value }),
+        body: JSON.stringify({ accountId: accountIdInput.value, amount: amount * 100, source: sourceSelect.value }),
       });
       close();
       document.dispatchEvent(new CustomEvent('splitrush:withdrawal-requested'));

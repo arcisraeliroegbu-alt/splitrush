@@ -1,0 +1,339 @@
+<%#
+  Settings (design/SETTINGS.md). Everything shown comes from settingsService.overview (no hashes,
+  tokens or full bank numbers). Every change goes through /api/settings/* (public/js/settings.js);
+  the server checks every rule. Hidden on purpose (owner decisions): avatar upload (initials only,
+  S10), username changes (S7), phone changes (support only, S4), messaging and WhatsApp (S11).
+%>
+<%
+  const s = settings;
+  const monthYear = new Intl.DateTimeFormat('en-GB', { month: 'long', year: 'numeric', timeZone: 'Africa/Lagos' }).format(new Date(s.memberSince));
+  const signInLabel = { password: 'Email and password', google: 'Google', both: 'Email and password, and Google' }[s.signInMethod];
+  const emailStatus = s.pendingEmail ? { text: 'Change pending', cls: 'pending' } : (s.emailVerified ? { text: 'Verified', cls: 'ok' } : { text: 'Not verified', cls: 'warn' });
+  const payout = s.payoutAccount;
+  const payoutStatus = payout ? { verified: { text: 'Verified', cls: 'ok' }, pending_review: { text: 'Pending review', cls: 'pending' }, rejected: { text: 'Rejected', cls: 'bad' } }[payout.status] : null;
+%>
+<%- include('../partials/head') %>
+<div class="dashboard-page">
+  <%- include('../partials/dashboard-header', { user, active: 'settings' }) %>
+
+  <main class="container dashboard-container settings" data-settings
+        data-has-password="<%= s.hasPassword ? 'true' : 'false' %>" data-email="<%= s.email %>">
+    <div class="dashboard-page-head">
+      <a class="dashboard-back" href="/home" aria-label="Back to home">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M11 18l-6-6 6-6"/></svg>
+      </a>
+      <h1 class="dashboard-greeting">Settings</h1>
+    </div>
+
+    <nav class="settings-toc" aria-label="On this page">
+      <a href="#profile">Profile</a><a href="#contact">Contact details</a><a href="#payout">Payout account</a>
+      <a href="#notifications">Notifications</a><a href="#security">Security</a><a href="#privacy">Privacy &amp; support</a><a href="#account">Account</a>
+    </nav>
+
+    <%# ---- Profile ---- %>
+    <section class="settings-card" id="profile" aria-labelledby="profile-title">
+      <h2 class="settings-card__title" id="profile-title">Profile</h2>
+      <div class="settings-profile">
+        <span class="settings-avatar" aria-hidden="true"><%= s.initials %></span>
+        <div class="settings-profile__name">
+          <strong data-display-name><%= s.displayName %></strong>
+          <span>Shown on the offers you share.</span>
+        </div>
+        <button class="button button--secondary share-btn-sm" type="button" data-open="profile">Edit</button>
+      </div>
+      <dl class="settings-rows">
+        <div class="settings-row">
+          <dt>Username</dt>
+          <dd><%= s.username ? '@' + s.username : 'Not set' %><span class="settings-help">Usernames can't be changed yet.</span></dd>
+        </div>
+        <div class="settings-row"><dt>Member since</dt><dd><%= monthYear %></dd></div>
+        <div class="settings-row"><dt>Sign-in method</dt><dd><%= signInLabel %></dd></div>
+      </dl>
+    </section>
+
+    <%# ---- Contact details ---- %>
+    <section class="settings-card" id="contact" aria-labelledby="contact-title">
+      <h2 class="settings-card__title" id="contact-title">Contact details</h2>
+      <dl class="settings-rows">
+        <div class="settings-row settings-row--stack">
+          <dt>Email address</dt>
+          <dd>
+            <span class="settings-value"><span class="settings-break"><%= s.email %></span>
+              <span class="settings-badge settings-badge--<%= emailStatus.cls %>" data-email-status><%= emailStatus.text %></span></span>
+            <% if (s.pendingEmail) { %>
+              <p class="settings-help" data-email-pending>We sent a confirmation link to <strong class="settings-break"><%= s.pendingEmail.newEmail %></strong>. Your current email stays active until you confirm.</p>
+            <% } %>
+            <div class="settings-actions">
+              <% if (!s.emailVerified && !s.pendingEmail) { %>
+                <button class="button button--secondary share-btn-sm" type="button" data-resend-verification>Resend verification email</button>
+              <% } %>
+              <% if (s.pendingEmail) { %>
+                <button class="button button--secondary share-btn-sm" type="button" data-cancel-email>Cancel email change</button>
+              <% } %>
+              <% if (s.hasPassword) { %>
+                <button class="button button--secondary share-btn-sm" type="button" data-open="email">Change email</button>
+              <% } %>
+            </div>
+            <% if (!s.hasPassword) { %>
+              <p class="settings-help">To change your email, add a password to your account first.</p>
+            <% } %>
+          </dd>
+        </div>
+        <div class="settings-row settings-row--stack">
+          <dt>Phone number</dt>
+          <dd>
+            <span class="settings-value"><%= s.phoneMasked || 'Not added' %></span>
+            <p class="settings-help">To change your number, <a href="/contact?category=account_security">contact support</a>.</p>
+          </dd>
+        </div>
+      </dl>
+    </section>
+
+    <%# ---- Payout account ---- %>
+    <section class="settings-card" id="payout" aria-labelledby="payout-title" data-payout>
+      <h2 class="settings-card__title" id="payout-title">Payout account</h2>
+      <p class="settings-lead">The bank account your SplitRush withdrawals are sent to. Your balances and withdrawals are on <a href="/home/transactions">Transactions</a> and <a href="/home/earnings">Earnings</a>.</p>
+      <div data-payout-view>
+        <% if (payout) { %>
+          <dl class="settings-rows">
+            <div class="settings-row"><dt>Bank</dt><dd><%= payout.bankName %></dd></div>
+            <div class="settings-row"><dt>Account number</dt><dd class="settings-num"><%= payout.maskedNumber %></dd></div>
+            <div class="settings-row"><dt>Account name</dt><dd><%= payout.accountName %></dd></div>
+            <div class="settings-row"><dt>Status</dt><dd><span class="settings-badge settings-badge--<%= payoutStatus.cls %>"><%= payoutStatus.text %></span></dd></div>
+          </dl>
+          <% if (payout.status === 'pending_review') { %>
+            <p class="settings-note">The account name doesn't match the name on your SplitRush account. Our team will review it before withdrawals can be made.</p>
+          <% } else if (payout.status === 'rejected') { %>
+            <p class="settings-note settings-note--bad">This account wasn't approved. Add a different bank account in your own name, or <a href="/contact?category=withdrawal">contact support</a>.</p>
+          <% } %>
+          <% if (payout.onHold) { %>
+            <p class="settings-note">Withdrawals to this account are available from <%= payout.availableFromText %>.</p>
+          <% } %>
+        <% } else { %>
+          <p class="settings-empty">You haven't added a payout account yet. Add your bank account to withdraw your available SplitRush earnings.</p>
+        <% } %>
+      </div>
+      <% if (s.hasPassword) { %>
+        <div class="settings-actions">
+          <button class="button share-btn-sm" type="button" data-open="payout"><%= payout ? 'Manage payout account' : 'Add bank account' %></button>
+        </div>
+      <% } else { %>
+        <p class="settings-help">To add a payout account, add a password to your account first (see Security below).</p>
+      <% } %>
+    </section>
+
+    <%# ---- Notifications ---- %>
+    <section class="settings-card" id="notifications" aria-labelledby="notifications-title">
+      <h2 class="settings-card__title" id="notifications-title">Notifications</h2>
+      <label class="share-toggle settings-toggle" for="email-reminders">
+        <span class="share-toggle__text">
+          <strong>Email reminders and updates</strong>
+          <span>Get optional emails such as subscription reminders. Important emails about payments, purchases and account security are always sent.</span>
+        </span>
+        <input class="share-toggle__input" id="email-reminders" type="checkbox" role="switch" data-email-reminders
+               aria-checked="<%= s.emailReminders ? 'true' : 'false' %>"<% if (s.emailReminders) { %> checked<% } %>>
+        <span class="share-toggle__track" aria-hidden="true"></span>
+      </label>
+      <p class="settings-help">Notifications in SplitRush (the bell) are always on.</p>
+    </section>
+
+    <%# ---- Security ---- %>
+    <section class="settings-card" id="security" aria-labelledby="security-title">
+      <h2 class="settings-card__title" id="security-title">Security</h2>
+      <dl class="settings-rows">
+        <div class="settings-row"><dt>Sign-in method</dt><dd><%= signInLabel %></dd></div>
+        <div class="settings-row settings-row--stack">
+          <dt>Password</dt>
+          <dd>
+            <% if (s.hasPassword) { %>
+              <div class="settings-actions"><button class="button button--secondary share-btn-sm" type="button" data-open="password">Change password</button></div>
+            <% } else { %>
+              <p class="settings-help">Your account signs in with Google. To add a SplitRush password, we'll email you a secure link.</p>
+              <div class="settings-actions"><button class="button button--secondary share-btn-sm" type="button" data-add-password>Email me a link to add a password</button></div>
+            <% } %>
+          </dd>
+        </div>
+        <div class="settings-row settings-row--stack">
+          <dt>Other devices</dt>
+          <dd>
+            <p class="settings-help">Signs you out everywhere except this device.</p>
+            <div class="settings-actions"><button class="button button--secondary share-btn-sm" type="button" data-open="sessions">Sign out of other devices</button></div>
+          </dd>
+        </div>
+      </dl>
+    </section>
+
+    <%# ---- Privacy & support ---- %>
+    <section class="settings-card" id="privacy" aria-labelledby="privacy-title">
+      <h2 class="settings-card__title" id="privacy-title">Privacy &amp; support</h2>
+      <ul class="settings-list">
+        <li>Your email address is never shown publicly.</li>
+        <li>Your phone number is never shown to other users.</li>
+        <li>Your display name appears on the offers you share.</li>
+        <li>Your bank details are never shown to other users.</li>
+      </ul>
+      <% if (supportLinks.length) { %>
+        <ul class="settings-links" aria-label="Help and policies">
+          <% supportLinks.forEach(function (link) { %><li><a href="<%= link.href %>"><%= link.label %></a></li><% }) %>
+        </ul>
+      <% } %>
+    </section>
+
+    <%# ---- Account actions ---- %>
+    <section class="settings-card" id="account" aria-labelledby="account-title">
+      <h2 class="settings-card__title" id="account-title">Account</h2>
+      <div class="settings-actions"><button class="button button--secondary share-btn-sm" type="button" data-sign-out>Sign out</button></div>
+      <h3 class="settings-subtitle">Close account</h3>
+      <p class="settings-help">To close your SplitRush account, contact support. If you have active subscriptions, pending earnings, a wallet balance, pending withdrawals or open disputes, these must be settled before your account can be closed. Some records are kept after closure for legal and accounting reasons.</p>
+      <div class="settings-actions"><a class="button button--secondary share-btn-sm" href="/contact?category=account_security">Contact support to close account</a></div>
+    </section>
+
+    <p class="settings-toast" data-toast role="status" aria-live="polite" hidden></p>
+  </main>
+
+  <%# ---- Dialogs ---- %>
+  <dialog class="dashboard-dialog settings-dialog" data-dialog="profile" aria-labelledby="dlg-profile-title">
+    <form class="dashboard-dialog__panel share-form" data-form="profile" novalidate>
+      <button class="dashboard-dialog__close" type="button" data-close aria-label="Close">&times;</button>
+      <h2 id="dlg-profile-title">Edit profile</h2>
+      <div class="share-field">
+        <label class="share-label" for="f-display-name">Display name</label>
+        <input class="share-input" id="f-display-name" name="displayName" maxlength="50" autocomplete="name" value="<%= s.displayName %>" aria-describedby="f-display-name-err f-display-name-hint" required>
+        <p class="share-hint" id="f-display-name-hint">2 to 50 characters: letters, spaces, hyphens, apostrophes and full stops. Your first and last name (used to check your bank account) stay the same.</p>
+        <p class="share-error" id="f-display-name-err" data-field-error="displayName"></p>
+      </div>
+      <p class="share-error" data-form-error role="alert"></p>
+      <div class="share-actions share-actions--dialog">
+        <button class="button button--secondary" type="button" data-close>Cancel</button>
+        <button class="button" type="submit">Save</button>
+      </div>
+    </form>
+  </dialog>
+
+  <% if (s.hasPassword) { %>
+  <dialog class="dashboard-dialog settings-dialog" data-dialog="email" aria-labelledby="dlg-email-title">
+    <form class="dashboard-dialog__panel share-form" data-form="email" novalidate>
+      <button class="dashboard-dialog__close" type="button" data-close aria-label="Close">&times;</button>
+      <h2 id="dlg-email-title">Change email</h2>
+      <p class="share-small">We'll send a link to the new address. Your current email stays active until you confirm it.</p>
+      <div class="share-field">
+        <label class="share-label" for="f-new-email">New email address</label>
+        <input class="share-input" id="f-new-email" name="newEmail" type="email" maxlength="254" autocomplete="email" aria-describedby="f-new-email-err" required>
+        <p class="share-error" id="f-new-email-err" data-field-error="newEmail"></p>
+      </div>
+      <div class="share-field">
+        <label class="share-label" for="f-email-password">Current password</label>
+        <input class="share-input" id="f-email-password" name="password" type="password" autocomplete="current-password" aria-describedby="f-email-password-err" required>
+        <p class="share-error" id="f-email-password-err" data-field-error="password"></p>
+      </div>
+      <p class="share-error" data-form-error role="alert"></p>
+      <div class="share-actions share-actions--dialog">
+        <button class="button button--secondary" type="button" data-close>Cancel</button>
+        <button class="button" type="submit">Send link</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog class="dashboard-dialog settings-dialog" data-dialog="payout" aria-labelledby="dlg-payout-title">
+    <div class="dashboard-dialog__panel">
+      <button class="dashboard-dialog__close" type="button" data-close aria-label="Close">&times;</button>
+      <h2 id="dlg-payout-title">Payout account</h2>
+      <p class="settings-step" data-payout-step-label>Step 1 of 3</p>
+
+      <form class="share-form" data-form="payout-details" novalidate>
+        <div class="share-field">
+          <label class="share-label" for="f-bank-search">Bank</label>
+          <input class="share-input" id="f-bank-search" type="search" placeholder="Search banks" autocomplete="off" aria-controls="f-bank" data-bank-search>
+          <select class="share-input" id="f-bank" name="bankCode" size="6" aria-label="Choose your bank" aria-describedby="f-bank-err" data-bank-select required>
+            <option value="">Loading banks…</option>
+          </select>
+          <p class="share-error" id="f-bank-err" data-field-error="bankCode"></p>
+        </div>
+        <div class="share-field">
+          <label class="share-label" for="f-account-number">Account number</label>
+          <input class="share-input" id="f-account-number" name="accountNumber" inputmode="numeric" maxlength="10" autocomplete="off" aria-describedby="f-account-number-hint f-account-number-err" required>
+          <p class="share-hint" id="f-account-number-hint">Your 10-digit account number. We check the account name with your bank.</p>
+          <p class="share-error" id="f-account-number-err" data-field-error="accountNumber"></p>
+        </div>
+        <p class="share-error" data-form-error role="alert"></p>
+        <div class="share-actions share-actions--dialog">
+          <button class="button button--secondary" type="button" data-close>Cancel</button>
+          <button class="button" type="submit">Check account</button>
+        </div>
+      </form>
+
+      <div class="share-form" data-payout-check hidden>
+        <dl class="settings-rows settings-rows--boxed">
+          <div class="settings-row"><dt>Bank</dt><dd data-check-bank></dd></div>
+          <div class="settings-row"><dt>Account number</dt><dd class="settings-num" data-check-number></dd></div>
+          <div class="settings-row"><dt>Account name</dt><dd data-check-name></dd></div>
+        </dl>
+        <p class="share-hint">The account name comes from your bank and can't be edited.</p>
+        <p class="settings-note" data-check-mismatch hidden></p>
+        <div class="share-actions share-actions--dialog">
+          <button class="button button--secondary" type="button" data-payout-back>Back</button>
+          <button class="button" type="button" data-payout-continue>Continue</button>
+        </div>
+      </div>
+
+      <form class="share-form" data-form="payout-confirm" hidden novalidate>
+        <p class="share-small" data-confirm-summary></p>
+        <p class="share-hint">For your security, withdrawals to a new or changed account start 72 hours after you save it. We'll email you about this change.</p>
+        <div class="share-field">
+          <label class="share-label" for="f-payout-password">Current password</label>
+          <input class="share-input" id="f-payout-password" name="password" type="password" autocomplete="current-password" aria-describedby="f-payout-password-err" required>
+          <p class="share-error" id="f-payout-password-err" data-field-error="password"></p>
+        </div>
+        <p class="share-error" data-form-error role="alert"></p>
+        <div class="share-actions share-actions--dialog">
+          <button class="button button--secondary" type="button" data-payout-back>Back</button>
+          <button class="button" type="submit">Save payout account</button>
+        </div>
+      </form>
+    </div>
+  </dialog>
+
+  <dialog class="dashboard-dialog settings-dialog" data-dialog="password" aria-labelledby="dlg-password-title">
+    <form class="dashboard-dialog__panel share-form" data-form="password" novalidate>
+      <button class="dashboard-dialog__close" type="button" data-close aria-label="Close">&times;</button>
+      <h2 id="dlg-password-title">Change password</h2>
+      <div class="share-field">
+        <label class="share-label" for="f-current-password">Current password</label>
+        <input class="share-input" id="f-current-password" name="currentPassword" type="password" autocomplete="current-password" aria-describedby="f-current-password-err" required>
+        <p class="share-error" id="f-current-password-err" data-field-error="currentPassword"></p>
+      </div>
+      <div class="share-field">
+        <label class="share-label" for="f-new-password">New password</label>
+        <input class="share-input" id="f-new-password" name="newPassword" type="password" autocomplete="new-password" minlength="10" maxlength="72" aria-describedby="f-new-password-hint f-new-password-err" required>
+        <p class="share-hint" id="f-new-password-hint">10 to 72 characters. Not your email address or username.</p>
+        <p class="share-error" id="f-new-password-err" data-field-error="newPassword"></p>
+      </div>
+      <div class="share-field">
+        <label class="share-label" for="f-confirm-password">Confirm new password</label>
+        <input class="share-input" id="f-confirm-password" name="confirmPassword" type="password" autocomplete="new-password" maxlength="72" aria-describedby="f-confirm-password-err" required>
+        <p class="share-error" id="f-confirm-password-err" data-field-error="confirmPassword"></p>
+      </div>
+      <p class="share-hint">Your other devices will be signed out.</p>
+      <p class="share-error" data-form-error role="alert"></p>
+      <div class="share-actions share-actions--dialog">
+        <button class="button button--secondary" type="button" data-close>Cancel</button>
+        <button class="button" type="submit">Change password</button>
+      </div>
+    </form>
+  </dialog>
+  <% } %>
+
+  <dialog class="dashboard-dialog settings-dialog" data-dialog="sessions" aria-labelledby="dlg-sessions-title">
+    <form class="dashboard-dialog__panel share-form" data-form="sessions" novalidate>
+      <button class="dashboard-dialog__close" type="button" data-close aria-label="Close">&times;</button>
+      <h2 id="dlg-sessions-title">Sign out of other devices?</h2>
+      <p class="share-small">You'll stay signed in on this device. Everywhere else, you'll need to sign in again.</p>
+      <p class="share-error" data-form-error role="alert"></p>
+      <div class="share-actions share-actions--dialog">
+        <button class="button button--secondary" type="button" data-close>Cancel</button>
+        <button class="button" type="submit">Sign out other devices</button>
+      </div>
+    </form>
+  </dialog>
+</div>
+<%- include('../partials/scripts', { pageJs: ['dashboard-shared', 'settings'] }) %>

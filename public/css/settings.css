@@ -1,0 +1,79 @@
+/* Settings (/home/settings, design/SETTINGS.md §10). Built from DESIGN.md tokens and the existing
+   dashboard dialog, share form and share toggle components. */
+.settings { display: grid; gap: 20px; }
+.dashboard-page .settings.container { width: 100%; max-width: 752px; }   /* ~720px content + 16px gutters */
+.settings .dashboard-page-head { margin-bottom: 0; }
+
+/* "On this page" (desktop only) */
+.settings-toc { display: flex; flex-wrap: wrap; gap: 8px; }
+.settings-toc a { padding: 6px 12px; border-radius: var(--r-pill); background: var(--gray-50); color: var(--gray-900); font-size: .875rem; font-weight: 500; text-decoration: none; }
+.settings-toc a:hover { color: var(--brand-700); }
+.settings-toc a:focus-visible { outline: 3px solid var(--brand-200); outline-offset: 2px; }
+
+.settings-card { display: grid; gap: 16px; padding: clamp(20px, 4vw, 28px); border: 1px solid var(--gray-100); border-radius: var(--r-card); background: var(--white); scroll-margin-top: 96px; }
+.settings-card__title { font-size: clamp(1.25rem, 2.4vw, 1.5rem); letter-spacing: -.02em; text-wrap: balance; }
+.settings-subtitle { margin-top: 8px; font-size: 1.0625rem; }
+.settings-lead { color: var(--gray-500); font-size: .9375rem; line-height: 1.55; }
+.settings-lead a, .settings-help a, .settings-note a, .settings-links a { color: var(--link); }
+
+/* Profile */
+.settings-profile { display: flex; align-items: center; gap: 16px; }
+.settings-avatar { display: grid; place-items: center; flex: none; width: 64px; height: 64px; border-radius: 50%; background: var(--gray-50); color: var(--gray-900); font-size: 1.375rem; font-weight: 800; letter-spacing: -.02em; }
+.settings-profile__name { display: grid; flex: 1; min-width: 0; gap: 2px; }
+.settings-profile__name strong { font-size: 1.125rem; overflow-wrap: anywhere; }
+.settings-profile__name span { color: var(--gray-500); font-size: .875rem; }
+
+/* Label / value rows (at least 48px tall) */
+.settings-rows { display: grid; margin: 0; }
+.settings-row { display: grid; grid-template-columns: minmax(120px, 34%) minmax(0, 1fr); align-items: center; gap: 4px 16px; min-height: 48px; padding: 10px 0; border-top: 1px solid var(--gray-100); }
+.settings-row:first-child { border-top: 0; }
+.settings-row dt { color: var(--gray-500); font-size: .875rem; font-weight: 600; }
+.settings-row dd { display: grid; gap: 6px; min-width: 0; margin: 0; color: var(--gray-900); font-weight: 500; overflow-wrap: anywhere; }
+.settings-row--stack { align-items: start; }
+.settings-rows--boxed { padding: 4px 16px; border-radius: 12px; background: var(--gray-50); }
+.settings-rows--boxed .settings-row { border-color: var(--rule); }
+.settings-value { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.settings-break { overflow-wrap: anywhere; }
+.settings-num { font-variant-numeric: tabular-nums; letter-spacing: .02em; }
+.settings-help { color: var(--gray-500); font-size: .875rem; font-weight: 400; line-height: 1.5; }
+.settings-empty { padding: 16px; border-radius: 12px; background: var(--gray-50); font-size: .9375rem; line-height: 1.5; }
+.settings-note { padding: 12px 14px; border-radius: 12px; background: var(--warning-100); color: var(--warning-700); font-size: .875rem; font-weight: 600; line-height: 1.5; }
+.settings-note--bad { background: var(--danger-100); color: var(--danger-700); }
+.settings-note[hidden] { display: none; }
+.settings-actions { display: flex; flex-wrap: wrap; gap: 12px; }
+
+/* Status badges: text and colour */
+.settings-badge { justify-self: start; display: inline-flex; align-items: center; padding: 5px 10px; border-radius: var(--r-pill); font: 600 12px/1 var(--font); white-space: nowrap; }
+.settings-badge--ok { background: var(--success-100); color: var(--success-700); }
+.settings-badge--pending, .settings-badge--warn { background: var(--warning-100); color: var(--warning-700); }
+.settings-badge--bad { background: var(--danger-100); color: var(--danger-700); }
+
+.settings-toggle { min-height: 48px; }
+.settings-list { display: grid; gap: 8px; padding-left: 20px; font-size: .9375rem; line-height: 1.5; list-style: disc; }
+.settings-links { display: flex; flex-wrap: wrap; gap: 8px 20px; font-size: .9375rem; font-weight: 500; }
+.settings-links a { display: inline-block; padding: 6px 0; }
+
+/* Dialogs: payout account step label and bank list */
+.settings-step { margin: -8px 0 16px; color: var(--gray-500); font-size: .875rem; font-weight: 600; }
+.settings-dialog select[size] { min-height: 180px; padding: 6px; }
+.settings-dialog select[size] option { padding: 8px 10px; border-radius: 8px; }
+.settings-dialog [hidden] { display: none !important; }
+.settings-dialog .share-input { font-size: 16px; }     /* no zoom on iOS */
+
+/* Toast (role=status) */
+.settings-toast { position: fixed; left: 50%; bottom: 24px; z-index: 60; max-width: min(560px, calc(100vw - 32px)); padding: 14px 20px; border-radius: 12px; background: var(--ink-900); color: var(--white); font-size: .9375rem; font-weight: 600; line-height: 1.4; box-shadow: 0 12px 32px rgba(17, 17, 18, .25); transform: translateX(-50%); }
+.settings-toast[hidden] { display: none; }
+.settings-toast.is-error { background: var(--danger-700); }
+
+@media (max-width: 760px) {
+  .settings-toc { display: none; }
+  .settings-row { grid-template-columns: minmax(0, 1fr); }
+  .settings-actions .button { width: 100%; min-height: 48px; }
+  .settings-profile { flex-wrap: wrap; }
+  .settings-profile .button { width: 100%; min-height: 48px; }
+}
+/* Small screens: dialogs become full-screen sheets */
+@media (max-width: 560px) {
+  .settings-dialog { width: 100vw; max-width: 100vw; height: 100dvh; max-height: 100dvh; margin: 0; border-radius: 0; }
+  .settings-dialog .dashboard-dialog__panel { max-height: 100dvh; min-height: 100dvh; padding: 56px 16px 24px; }
+}

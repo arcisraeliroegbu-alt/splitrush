@@ -37,7 +37,7 @@
           <ul class="notif__list" data-notif-list><li class="notif__empty">Loading…</li></ul>
         </div>
       </div>
-      <span class="dashboard-avatar" aria-label="Profile for <%= user.full_name %>"><%= headerFirstName.charAt(0).toUpperCase() %></span>
+      <a class="dashboard-avatar" href="/home/settings" aria-label="Settings for <%= user.full_name %>"<% if (activeNav === 'settings') { %> aria-current="page"<% } %>><%= headerFirstName.charAt(0).toUpperCase() %></a>
       <button class="dashboard-logout" type="button" data-logout>Log out</button>
     </div>
   </div>

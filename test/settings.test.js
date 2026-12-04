@@ -252,6 +252,25 @@ it('Google-only accounts: shown as Google sign-in, and must add a password befor
   assert.equal((await api(both, 'GET', '/api/settings')).body.signInMethod, 'both');
 });
 
+it('the Settings page renders for each kind of account and shows only forms that work for it', async () => {
+  const pass = await makeUser();
+  const page = await api(pass, 'GET', '/home/settings');
+  assert.equal(page.status, 200);
+  for (const part of ['id="profile"', 'id="contact"', 'id="payout"', 'id="notifications"', 'id="security"', 'id="privacy"', 'id="account"',
+    'data-form="password"', 'data-form="email"', 'data-dialog="payout"', "Usernames can't be changed yet.", '/contact?category=account_security',
+    "You haven't added a payout account yet."]) assert.ok(page.text.includes(part), part);
+  assert.ok(!/type="file"/.test(page.text), 'no avatar upload (S10)');
+  assert.ok(!/name="phone"/.test(page.text), 'no phone form (S4)');
+  assert.ok(page.text.includes('href="/home/settings"'), 'header avatar links to Settings');
+
+  const google = await makeUser({ password: null, google: true });
+  const gPage = await api(google, 'GET', '/home/settings');
+  assert.equal(gPage.status, 200);
+  assert.ok(!gPage.text.includes('data-form="password"'), 'Google-only: no password form');
+  assert.ok(!gPage.text.includes('data-form="email"') && !gPage.text.includes('data-dialog="payout"'));
+  assert.ok(gPage.text.includes('Email me a link to add a password'));
+});
+
 // ---- Notifications ------------------------------------------------------------------------------------
 it('email reminders switch: saves, persists, stops only optional emails; the bell is unaffected', async () => {
   const u = await makeUser();

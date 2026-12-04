@@ -10,6 +10,9 @@
 .dashboard-nav__icon{width:22px;height:22px;fill:currentColor;stroke:none}  /* filled brand icons (dashboard-header.ejs) */
 .dashboard-nav__account{display:flex;align-items:center;gap:12px}
 .dashboard-avatar{display:grid;place-items:center;flex:none;width:40px;height:40px;border-radius:50%;background:var(--gray-50);color:var(--ink);font-weight:700}
+a.dashboard-avatar{text-decoration:none;transition:box-shadow var(--ease)}  /* links to Settings */
+a.dashboard-avatar:hover,a.dashboard-avatar[aria-current=page]{box-shadow:0 0 0 2px var(--brand-600)}
+a.dashboard-avatar:focus-visible{outline:3px solid var(--brand-200);outline-offset:2px}
 .dashboard-logout{padding:8px 0;border:0;border-bottom:2px solid transparent;background:none;font-size:.875rem;font-weight:600;cursor:pointer}
 .dashboard-logout:hover{border-color:var(--magenta-dark);color:var(--magenta-dark)}
 /* Reusable centered content container for everything below the dashboard header (header stays full-width). */
