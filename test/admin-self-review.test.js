@@ -198,8 +198,10 @@ test('an admin cannot review or resolve their own withdrawal', async (t) => {
   const adminA = await makeUser('admin', 'admin');
   const adminB = await makeUser('admin', 'admin');
   const { rows: [account] } = await db.query(
-    `INSERT INTO withdrawal_accounts(user_id,bank_name,bank_code,account_number,account_name,verified,created_at,updated_at)
-     VALUES ($1,'Test Bank','044','0123456789','Admin Tester',true, now()-interval '100 hours', now()-interval '100 hours') RETURNING id`, [adminA.id]);
+    `INSERT INTO withdrawal_accounts(user_id,bank_name,bank_code,account_number,account_name,verified,created_at,updated_at,
+                                     account_last4,status,is_active,withdrawals_enabled_at)
+     VALUES ($1,'Test Bank','044','0123456789','Admin Tester',true, now()-interval '100 hours', now()-interval '100 hours',
+             '6789','verified',true, now()-interval '28 hours') RETURNING id`, [adminA.id]);
   const wd = await wallet.withdraw(adminA.id, account.id, 500000, `k-${uid()}`, 'spending');
   const id = wd.id || (await db.query('SELECT id FROM wallet_withdrawals WHERE user_id=$1', [adminA.id])).rows[0].id;
   assert.ok(isSelfBlock(await api(adminA, 'POST', `/api/admin/withdrawals/${id}/review`, { action: 'approve' })));

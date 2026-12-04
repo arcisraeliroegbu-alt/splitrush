@@ -187,6 +187,9 @@ test('password reset emails carry a one-time token and successful reset hashes t
           }
           return { rows: [{ user_id: 'user-id' }], rowCount: 1 };
         }
+        if (sql.includes('SELECT email, username FROM users')) {
+          return { rows: [{ email: 'member@example.com', username: 'member' }], rowCount: 1 };
+        }
         if (sql.startsWith('UPDATE users SET password_hash')) {
           state.passwordHash = params[0];
           return { rows: [], rowCount: 1 };

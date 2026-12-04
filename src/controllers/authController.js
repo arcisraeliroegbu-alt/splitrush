@@ -11,6 +11,7 @@ const { isSafeReturnPath } = require('../utils/returnPath');
 const emailService = require('../services/emailService');
 const paystackFunding = require('../services/paystackFundingService');
 const C = require('../config/constants');
+const passwordPolicy = require('../utils/passwordPolicy');
 
 const sha256 = (value) => crypto.createHash('sha256').update(value).digest('hex');
 const sessionLifetime = 8 * 60 * 60 * 1000;
@@ -298,9 +299,14 @@ exports.completePasswordReset = asyncHandler(async (req, res) => {
       [sha256(req.body.token)],
     );
     if (!reset) return false;
+    const { rows: [owner] } = await client.query('SELECT email, username FROM users WHERE id = $1', [reset.user_id]);
+    const problem = passwordPolicy.accountProblem(req.body.password, owner);
+    if (problem) throw new AppError(422, problem, 'PASSWORD_INVALID');
 
+    // credentials_changed_at: a payout account added soon after gets the payout hold (Settings, S2).
     await client.query(
-      'UPDATE users SET password_hash = $1, token_version = token_version + 1, updated_at = now() WHERE id = $2',
+      `UPDATE users SET password_hash = $1, token_version = token_version + 1, credentials_changed_at = now(), updated_at = now()
+        WHERE id = $2`,
       [newPasswordHash, reset.user_id],
     );
     await client.query(
@@ -382,3 +388,4 @@ exports.logout = (req, res) => {
 };
 
 exports.me = (req, res) => res.json(req.user);
+exports.setSessionCookie = setSessionCookie;   // Settings re-issues this device's session after a password change

@@ -121,4 +121,36 @@ We will never email you passwords or login details.`;
   return { subject: `SplitRush: ${message.length > 70 ? `${message.slice(0, 67)}...` : message}`, html, text };
 }
 
-module.exports = { verification, passwordReset, welcome, notification };
+// Settings: confirm a new email address. Sent to the NEW address only.
+function emailChange({ name, url }) {
+  return actionEmail({
+    title: 'Confirm your new email address',
+    preheader: 'Confirm this address to use it for your SplitRush account.',
+    greeting: name || 'there',
+    message: 'Confirm this email address to make it the email for your SplitRush account. Your current email stays active until you confirm.',
+    buttonText: 'Confirm new email',
+    url,
+    expiry: 'This link expires in 24 hours.',
+    subject: 'Confirm your new SplitRush email',
+  });
+}
+
+// Security alert sent straight to a specific address (the OLD address during an email change, which
+// the notification job can no longer reach after the swap). Our own fixed text only.
+function securityAlert({ name, message, url }) {
+  const safeUrl = escapeHtml(url);
+  const html = layout({
+    title: 'Security alert',
+    preheader: message,
+    content: `<p style="font-size:16px;line-height:1.6">Hi ${escapeHtml(name || 'there')},</p>
+      <p style="font-size:16px;line-height:1.6">${escapeHtml(message)}</p>
+      <p style="font-size:16px;line-height:1.6">If this wasn't you, secure your account and contact support.</p>
+      <p style="margin:26px 0">
+        <a href="${safeUrl}" style="display:inline-block;padding:13px 20px;border-radius:999px;background:${BRAND.accent};color:${BRAND.ink};font-weight:700;text-decoration:none">Contact support</a>
+      </p>`,
+  });
+  const text = `Security alert\n\nHi ${name || 'there'},\n\n${message}\n\nIf this wasn't you, secure your account and contact support: ${url}`;
+  return { subject: 'SplitRush security alert', html, text };
+}
+
+module.exports = { verification, passwordReset, welcome, notification, emailChange, securityAlert };

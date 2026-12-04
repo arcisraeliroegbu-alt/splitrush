@@ -6,6 +6,8 @@ const infoPages = require('../controllers/infoPageController');
 
 router.get('/', optionalAuthenticate, publicController.landing);
 router.get('/verify-email', authController.verifyEmail);
+// Email change link (sent to the NEW address from Settings). Works signed in or out.
+router.get('/verify-email-change', require('../controllers/settingsController').verifyEmailChange);
 // Information and legal pages (design/FOOTER.md). Public; signed-in state only changes nav/footer links.
 // Legal text is a working draft until reviewed: bump TERMS_VERSION in src/config/constants.js when
 // the reviewed Terms go live (users then re-accept before a Paystack wallet account is created).

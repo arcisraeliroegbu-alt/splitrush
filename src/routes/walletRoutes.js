@@ -41,12 +41,9 @@ router.post('/bank-transfer', idempotency, validate(z.object({
 })), c.startBankTransfer);
 router.post('/bank-transfer/:id/cancel', idParam, c.cancelBankTransfer);
 router.get('/banks', c.banks);
+// The active payout account (masked). Adding or changing it happens only in Settings
+// (POST /api/settings/payout-account: bank name check, password, 72h hold).
 router.get('/withdrawal-accounts', c.withdrawalAccounts);
-router.post('/withdrawal-accounts', validate(z.object({
-  bankName: z.string().min(2).max(100),
-  bankCode: z.string().min(3).max(20),
-  accountNumber: z.string().regex(/^\d{10}$/),
-})), c.addWithdrawalAccount);
 router.post('/withdrawals', idempotency, validate(z.object({
   accountId: z.string().uuid(),
   amount: z.number().int().positive(),

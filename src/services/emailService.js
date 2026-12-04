@@ -69,4 +69,14 @@ async function sendNotification(to, name, message, url) {
   return send(to, templates.notification({ name, message, url }));
 }
 
-module.exports = { isConfigured, sendPasswordReset, sendVerification, sendWelcome, sendNotification };
+async function sendEmailChange(to, url, name) {
+  return send(to, templates.emailChange({ name, url }));
+}
+
+async function sendSecurityAlert(to, name, message, url) {
+  return send(to, templates.securityAlert({ name, message, url }));
+}
+
+module.exports = {
+  isConfigured, sendPasswordReset, sendVerification, sendWelcome, sendNotification, sendEmailChange, sendSecurityAlert,
+};

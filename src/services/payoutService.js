@@ -113,7 +113,7 @@ async function getEarnings(ownerId) {
         WHERE f.owner_id=$1 ORDER BY CASE WHEN f.status IN ('eligible','released','reversed') THEN 1 ELSE 0 END, f.release_eligible_at DESC LIMIT 200`, [ownerId]),
     q('SELECT earnings_balance, pending_balance FROM wallets WHERE user_id=$1', [ownerId]),
     q(`SELECT id, amount, recovered_amount, status, reason, created_at, settled_at FROM sharer_debts WHERE owner_id=$1 ORDER BY created_at DESC LIMIT 50`, [ownerId]),
-    q(`SELECT w.id, w.amount, w.status, w.source, w.created_at, w.processed_at, w.review_note, a.bank_name, right(a.account_number,4) AS account_last4
+    q(`SELECT w.id, w.amount, w.status, w.source, w.created_at, w.processed_at, w.review_note, a.bank_name, a.account_last4
          FROM wallet_withdrawals w JOIN withdrawal_accounts a ON a.id=w.withdrawal_account_id WHERE w.user_id=$1 ORDER BY w.created_at DESC LIMIT 50`, [ownerId]),
     q(`SELECT COALESCE(sum(amount),0)::bigint AS total FROM wallet_withdrawals WHERE user_id=$1 AND status='successful'`, [ownerId]),
     q(`SELECT COALESCE(sum(amount) FILTER (WHERE type IN ('earning_deduction','debt_recovery')),0)::bigint AS total FROM wallet_transactions WHERE user_id=$1`, [ownerId]),

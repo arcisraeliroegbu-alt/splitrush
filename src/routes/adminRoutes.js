@@ -98,6 +98,12 @@ router.post('/contact-messages/:id/status', id, notOwn('contact_message'),
   asyncHandler(async (req, res) => res.json(await contactService.setStatus(req.user.id, req.params.id, req.body.status))));
 router.post('/withdrawals/:id/review', id, notOwn('withdrawal'), validate(z.object({ action: z.enum(['approve', 'reject']), note: z.string().trim().max(1000).optional() })
   .refine((b) => b.action === 'approve' || (b.note && b.note.length >= 10), { message: 'Give a reason (at least 10 characters) when rejecting' })), access.reviewWithdrawal);
+// Payout accounts whose bank name didn't match the member's name (design/SETTINGS.md S1).
+router.post('/payout-accounts/:id/review', id, notOwn('payout_account'), validate(z.object({
+  decision: z.enum(['verified', 'rejected']),
+  note: z.string().trim().max(1000).optional(),
+}).strict().refine((b) => b.decision === 'verified' || (b.note && b.note.length >= 10), { message: 'Give a reason (at least 10 characters) when rejecting' })),
+asyncHandler(async (req, res) => res.json(await require('../services/payoutAccountService').review(req.user.id, req.params.id, req.body.decision, req.body.note))));
 router.post('/withdrawals/:id/resolve', id, notOwn('withdrawal'), validate(z.object({ outcome: z.enum(['successful', 'failed']), note: z.string().trim().min(10).max(1000) })), access.resolveWithdrawal);
 router.get('/services', catalog.listServices);
 router.post('/services', validate(serviceSchema), catalog.createService);

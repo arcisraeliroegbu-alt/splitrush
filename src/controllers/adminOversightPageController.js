@@ -100,7 +100,7 @@ exports.money = asyncHandler(async (req, res) => {
          JOIN services sv ON sv.id=s.service_id JOIN users o ON o.id=f.owner_id
         WHERE f.status IN ('on_hold','disputed') ORDER BY f.held_at NULLS LAST, f.release_eligible_at LIMIT 100`),
     q(`SELECT w.id, w.amount, w.status, w.created_at, w.reviewed_at, w.review_note, w.failure_reason, w.reference,
-              a.bank_name, right(a.account_number,4) AS last4, a.account_name, ${NAME('u')} AS member, u.full_name,
+              a.bank_name, a.account_last4 AS last4, a.account_name, ${NAME('u')} AS member, u.full_name,
               (SELECT count(*)::int FROM wallet_withdrawals x WHERE x.user_id=w.user_id AND x.status='successful') AS past_paid
          FROM wallet_withdrawals w JOIN withdrawal_accounts a ON a.id=w.withdrawal_account_id JOIN users u ON u.id=w.user_id
         WHERE w.status IN ('pending_review','approved','processing','uncertain') OR w.created_at > now() - interval '14 days'
@@ -115,5 +115,6 @@ exports.money = asyncHandler(async (req, res) => {
         ORDER BY d.created_at DESC LIMIT 100`),
   ]);
   const heldTransfers = await require('../services/heldTransferService').listHeld();
-  shell(res, 'money', 'money', req.user, { tiles, releasing, held, withdrawals, refunds, debts, heldTransfers, payoutsEnabled: process.env.PAYOUTS_ENABLED === 'true' });
+  const payoutAccounts = await require('../services/payoutAccountService').pendingReview();
+  shell(res, 'money', 'money', req.user, { tiles, releasing, held, withdrawals, refunds, debts, heldTransfers, payoutAccounts, payoutsEnabled: process.env.PAYOUTS_ENABLED === 'true' });
 });

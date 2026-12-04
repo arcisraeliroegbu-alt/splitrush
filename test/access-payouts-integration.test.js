@@ -91,10 +91,14 @@ async function deliver(listing, m) {
   await memberships.markInvitationSent(listing.owner, m.id);
   return membership(m.id);
 }
+// The user's active, verified payout account (as Settings saves it), added agedHours ago (72h hold).
 async function bankAccount(userId, { agedHours = 100 } = {}) {
+  await db.query('UPDATE withdrawal_accounts SET is_active=false WHERE user_id=$1 AND is_active', [userId]);
   const { rows: [a] } = await db.query(
-    `INSERT INTO withdrawal_accounts(user_id,bank_name,bank_code,account_number,account_name,verified,created_at,updated_at)
-     VALUES ($1,'Test Bank','044',$2,'Account Holder',true, now()-$3::interval, now()-$3::interval) RETURNING id`,
+    `INSERT INTO withdrawal_accounts(user_id,bank_name,bank_code,account_number,account_name,verified,created_at,updated_at,
+                                     account_last4,status,is_active,withdrawals_enabled_at)
+     VALUES ($1,'Test Bank','044',$2,'Account Holder',true, now()-$3::interval, now()-$3::interval,
+             right($2,4),'verified',true, now()-$3::interval + interval '72 hours') RETURNING id`,
     [userId, String(1000000000 + Math.floor(Math.random() * 8999999999)).slice(0, 10), `${agedHours} hours`]);
   return a.id;
 }
@@ -524,7 +528,7 @@ test('permissions: people only reach their own seats, cases, earnings and withdr
   assert.equal(asSharer.suggestedRefund, undefined, 'admin-only money details are hidden from participants');
   const strangerAccount = await bankAccount(stranger.id);
   await giveBalance(stranger.id, 1000000);
-  await assert.rejects(() => wallet.withdraw(joiner.id, strangerAccount, 500000, `k-${uid()}`), /not found/i, 'cannot withdraw to someone else\'s account');
+  await assert.rejects(() => wallet.withdraw(joiner.id, strangerAccount, 500000, `k-${uid()}`), (e) => e.code === 'NO_PAYOUT_ACCOUNT', 'cannot withdraw to someone else\'s account');
   const earnings = await payouts.getEarnings(stranger.id);
   assert.equal(earnings.items.length, 0);
   const list = await memberships.listForUser(listing.owner);

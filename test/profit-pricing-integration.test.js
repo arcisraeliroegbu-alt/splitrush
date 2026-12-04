@@ -482,8 +482,10 @@ test('released earnings go to the Earnings balance and are withdrawn only from i
   const tx = (await db.query(`SELECT balance_type FROM wallet_transactions WHERE user_id=$1 AND type='earning_available'`, [sharer.id])).rows;
   assert.deepEqual(tx.map((r) => r.balance_type), ['earnings']);
   const { rows: [acct] } = await db.query(
-    `INSERT INTO withdrawal_accounts(user_id,bank_name,bank_code,account_number,account_name,verified,created_at,updated_at)
-     VALUES ($1,'Test Bank','044','0123456789','Account Holder',true, now()-interval '100 hours', now()-interval '100 hours') RETURNING id`, [sharer.id]);
+    `INSERT INTO withdrawal_accounts(user_id,bank_name,bank_code,account_number,account_name,verified,created_at,updated_at,
+                                     account_last4,status,is_active,withdrawals_enabled_at)
+     VALUES ($1,'Test Bank','044','0123456789','Account Holder',true, now()-interval '100 hours', now()-interval '100 hours',
+             '6789','verified',true, now()-interval '28 hours') RETURNING id`, [sharer.id]);
   await assert.rejects(() => wallet.withdraw(sharer.id, acct.id, 500000, `k-${uid()}`, 'spending'), /balance|insufficient|enough/i,
     'Spending has nothing, so earnings cannot be withdrawn as Spending');
   const wd = await wallet.withdraw(sharer.id, acct.id, 500000, `k-${uid()}`, 'earnings');

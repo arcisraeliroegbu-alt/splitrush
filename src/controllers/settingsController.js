@@ -1,0 +1,61 @@
+// Settings page and its JSON API (design/SETTINGS.md). Thin: the work is in settingsService and
+// payoutAccountService. The user always comes from the session (req.user).
+const { asyncHandler } = require('../utils/errors');
+const settings = require('../services/settingsService');
+const payoutAccounts = require('../services/payoutAccountService');
+const { setSessionCookie } = require('./authController');
+const footerLinks = require('../config/footerLinks');
+
+exports.page = asyncHandler(async (req, res) => {
+  const data = await settings.overview(req.user.id);
+  res.set('Cache-Control', 'private, no-store');
+  res.render('pages/settings', {
+    title: 'SplitRush | Settings',
+    user: req.user,
+    pageCss: ['dashboard', 'settings'],
+    pageJs: ['settings'],
+    settings: data,
+    supportLinks: footerLinks.settingsLinks(),
+    noindex: true,
+  });
+});
+
+exports.overview = asyncHandler(async (req, res) => res.json(await settings.overview(req.user.id)));
+
+exports.updateProfile = asyncHandler(async (req, res) => res.json(await settings.updateProfile(req.user.id, req.body)));
+
+exports.startEmailChange = asyncHandler(async (req, res) => res.status(202).json(await settings.startEmailChange(req.user.id, req.body)));
+exports.cancelEmailChange = asyncHandler(async (req, res) => res.json(await settings.cancelEmailChange(req.user.id)));
+
+exports.verifyEmailChange = asyncHandler(async (req, res) => {
+  const { state } = await settings.completeEmailChange(req.query.token);
+  const messages = {
+    changed: { heading: 'Email address changed', message: 'Your new email address is confirmed and is now the email for your SplitRush account.' },
+    expired: { heading: 'Link expired', message: 'This link has expired. Start the email change again from Settings.' },
+    taken: { heading: 'Email already in use', message: 'Another account now uses this email address, so it could not be changed. Your email was not changed.' },
+    invalid: { heading: 'Invalid link', message: 'This link is invalid or has already been used.' },
+  };
+  res.set({ 'Cache-Control': 'private, no-store', 'Referrer-Policy': 'no-referrer' });
+  res.render('pages/email-verification', {
+    title: `${messages[state].heading} | SplitRush`,
+    state: state === 'changed' ? 'verified' : state,
+    ...messages[state],
+  });
+});
+
+exports.resolvePayoutAccount = asyncHandler(async (req, res) => res.json(await payoutAccounts.preview(req.user.id, req.body)));
+exports.savePayoutAccount = asyncHandler(async (req, res) => res.status(201).json(await payoutAccounts.save(req.user.id, req.body)));
+
+exports.setNotifications = asyncHandler(async (req, res) => res.json(await settings.setEmailReminders(req.user.id, req.body.emailReminders)));
+
+exports.changePassword = asyncHandler(async (req, res) => {
+  const updated = await settings.changePassword(req.user.id, req.body);
+  setSessionCookie(res, updated);               // a new session for this device; every other one has ended
+  res.json({ message: 'Your password has been changed.' });
+});
+
+exports.revokeOtherSessions = asyncHandler(async (req, res) => {
+  const updated = await settings.revokeOtherSessions(req.user.id);
+  setSessionCookie(res, updated);
+  res.json({ message: "You've been signed out of all other devices." });
+});

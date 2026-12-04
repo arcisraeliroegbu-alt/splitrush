@@ -72,4 +72,15 @@ function allLinks() {
   ].map((link) => link.href))];
 }
 
-module.exports = { footerGroups, allLinks };
+// Settings "Privacy & support" (design/SETTINGS.md §8.2, decision S12): the same pages, in that
+// order, only while their footer link is enabled.
+const SETTINGS_ORDER = [
+  ['/help', 'Help Centre'], ['/contact', 'Contact support'], ['/home/report-problem', 'Report a problem'],
+  ['/terms', 'Terms of Service'], ['/privacy', 'Privacy Policy'], ['/refund-policy', 'Refund & Cancellation Policy'],
+];
+function settingsLinks() {
+  const enabled = new Set(allLinks());
+  return SETTINGS_ORDER.filter(([href]) => enabled.has(href)).map(([href, label]) => ({ href, label }));
+}
+
+module.exports = { footerGroups, allLinks, settingsLinks };

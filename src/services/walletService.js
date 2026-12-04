@@ -13,6 +13,7 @@ const { serviceAllows, isSecretMethod } = require('../utils/accessMethods');
 const { audit } = require('../utils/audit');
 const { notify, notifyAdmins } = require('./notificationService');
 const { getSetting } = require('../config/settings');
+const payoutAccounts = require('./payoutAccountService');
 const MIN_DEPOSIT = 100000;
 const MAX_DEPOSIT = 2000000;
 const MAX_WALLET_BALANCE = 5000000;
@@ -1020,26 +1021,11 @@ async function listBanks() {
   return banks;
 }
 
+// The withdraw dialog's account: the user's one active payout account (added and changed only in
+// Settings), masked, with its review status and the time withdrawals to it open. [] if none.
 async function listWithdrawalAccounts(userId) {
-  const { rows } = await db.query(
-    `SELECT id, bank_name, bank_code, right(account_number,4) AS account_last4, account_name, verified, created_at, updated_at,
-            (GREATEST(created_at, updated_at) + ($2 || ' milliseconds')::interval) AS usable_from
-       FROM withdrawal_accounts WHERE user_id=$1 AND verified ORDER BY created_at DESC`, [userId, String(C.PAYOUT_COOLING_OFF_MS)]);
-  return rows;
-}
-
-async function addWithdrawalAccount(userId, body) {
-  const resolved = await flw.resolveBankAccount({ accountNumber: body.accountNumber, bankCode: body.bankCode });
-  const accountName = resolved.account_name || resolved.accountName;
-  if (!accountName) throw new AppError(422, 'Bank account could not be verified');
-  const { rows: [account] } = await db.query(
-    `INSERT INTO withdrawal_accounts(user_id,bank_name,bank_code,account_number,account_name,verified)
-     VALUES ($1,$2,$3,$4,$5,true)
-     ON CONFLICT(user_id,account_number,bank_code) DO UPDATE SET account_name=EXCLUDED.account_name,verified=true,updated_at=now()
-     RETURNING id, bank_name, right(account_number,4) AS account_last4, account_name, created_at`,
-    [userId, body.bankName, body.bankCode, body.accountNumber, accountName]);
-  await audit(db, { userId, action: 'wallet.withdrawal_account.saved', entityType: 'withdrawal_account', entityId: account.id });
-  return account;
+  const account = await payoutAccounts.activeAccount(userId);
+  return account ? [account] : [];
 }
 
 // source: 'spending' (top-ups and refunds) or 'earnings' (released sharer earnings). Agreed: the two
@@ -1053,11 +1039,14 @@ async function withdraw(userId, accountId, amount, idempotencyKey, source = 'spe
     const { rows: [wallet] } = await c.query('SELECT * FROM wallets WHERE user_id=$1 FOR UPDATE', [userId]);
     const { rows: [dup] } = await c.query('SELECT * FROM wallet_withdrawals WHERE user_id=$1 AND idempotency_key=$2', [userId, idempotencyKey]);
     if (dup) return dup;                                                        // the same request sent twice
-    const { rows: [account] } = await c.query('SELECT * FROM withdrawal_accounts WHERE id=$1 AND user_id=$2', [accountId, userId]);
-    if (!account || !account.verified) throw new AppError(404, 'Verified withdrawal account not found');
-    if (Date.now() - +new Date(account.updated_at > account.created_at ? account.updated_at : account.created_at) < C.PAYOUT_COOLING_OFF_MS) {
-      throw new AppError(403, 'This bank account was added recently. For your security you can withdraw to it 72 hours after adding it.', 'ACCOUNT_COOLING_OFF');
-    }
+    // Approved guard (design/SETTINGS.md §5.4.5): only the user's ACTIVE payout account, verified
+    // (name matched or approved by an admin) and past its hold.
+    const { rows: [account] } = await c.query(
+      `SELECT *, withdrawals_enabled_at > now() AS on_hold
+         FROM withdrawal_accounts WHERE id=$1 AND user_id=$2 AND is_active`, [accountId, userId]);
+    if (!account) throw new AppError(404, 'Add a payout account in Settings first', 'NO_PAYOUT_ACCOUNT');
+    if (account.status !== 'verified') throw new AppError(403, 'Your payout account is waiting for review. You can withdraw once it is approved.', 'PAYOUT_ACCOUNT_NOT_VERIFIED');
+    if (account.on_hold) throw new AppError(403, 'For your security, withdrawals to this account start 72 hours after it was added or changed.', 'ACCOUNT_COOLING_OFF');
     if (!Number.isInteger(amount) || amount <= 0) throw new AppError(422, 'Invalid withdrawal amount');
     const min = await getSetting('min_payout');
     if (amount < min) throw new AppError(422, `The minimum withdrawal is ₦${(min / 100).toLocaleString('en-NG')}`, 'BELOW_MINIMUM');
@@ -1135,9 +1124,14 @@ async function sendWithdrawal(withdrawalId) {
   if (!payoutsEnabled()) return { id: withdrawalId, status: 'approved', queued: true };
   const claimed = await db.withTransaction(async (c) => {
     const { rows: [w] } = await c.query(
-      `SELECT w.*, a.bank_code, a.account_number, a.account_name FROM wallet_withdrawals w
+      `SELECT w.*, a.bank_code, a.account_number, a.account_name,
+              a.account_number_enc, a.account_number_nonce, a.account_number_tag, a.account_number_key_version
+         FROM wallet_withdrawals w
          JOIN withdrawal_accounts a ON a.id=w.withdrawal_account_id WHERE w.id=$1 FOR UPDATE OF w`, [withdrawalId]);
     if (!w || w.status !== 'approved') return null;
+    // Approved change: the number is stored encrypted. If it can't be decrypted this throws, the
+    // transaction rolls back and the withdrawal stays approved (nothing is sent).
+    w.account_number = payoutAccounts.accountNumberFor(w);
     await c.query(`UPDATE wallet_withdrawals SET status='processing',processed_at=now() WHERE id=$1`, [w.id]);
     return w;
   });
@@ -1335,7 +1329,6 @@ module.exports = {
   paidAmountMatches,
   listBanks,
   listWithdrawalAccounts,
-  addWithdrawalAccount,
   withdraw,
   reviewWithdrawal,
   sendWithdrawal,

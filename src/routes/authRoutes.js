@@ -4,6 +4,7 @@ const rateLimit = require('express-rate-limit');
 const c = require('../controllers/authController');
 const authenticate = require('../middleware/authenticate');
 const validate = require('../middleware/validate');
+const passwordPolicy = require('../utils/passwordPolicy');
 
 const rateLimitMessage = { message: { error: 'Too many attempts. Please wait a few minutes and try again.' } };
 const createLimiter = (options) => rateLimit({
@@ -38,11 +39,13 @@ const registerSchema = z.object({
   email: z.string({ required_error: 'Enter your email address', invalid_type_error: 'Enter a valid email address' })
     .trim().email('Enter a valid email address').max(254, 'Email address must be 254 characters or fewer')
     .transform((value) => value.toLowerCase()),
-  password: z.string({ required_error: 'Enter a password', invalid_type_error: 'Enter a valid password' })
-    .min(10, 'Password must be at least 10 characters').max(128, 'Password must be 128 characters or fewer'),
+  password: passwordPolicy.newPassword(),
   phone: z.string({ required_error: 'Enter your phone number', invalid_type_error: 'Enter a valid Nigerian phone number' })
     .regex(/^\+234[1-9][0-9]{9}$/, 'Enter a valid Nigerian phone number'),
   acceptTerms: z.literal(true, { errorMap: () => ({ message: 'You must agree to the Terms and Privacy Policy' }) }),
+}).superRefine((body, ctx) => {
+  const problem = passwordPolicy.accountProblem(body.password, body);
+  if (problem) ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['password'], message: problem });
 });
 const emailSchema = z.object({
   email: z.string().trim().email('Enter a valid email address').max(254).transform((value) => value.toLowerCase()),
@@ -56,7 +59,7 @@ router.post('/login', loginLimiter, validate(z.object({
 router.post('/password-reset/request', resetLimiter, validate(emailSchema), c.requestPasswordReset);
 router.post('/password-reset/complete', resetLimiter, validate(z.object({
   token: z.string().regex(/^[a-f0-9]{64}$/i),
-  password: z.string().min(10).max(128),
+  password: passwordPolicy.newPassword(),
 })), c.completePasswordReset);
 router.get('/google', googleLimiter, c.googleStart);
 router.get('/google/callback', googleLimiter, c.googleCallback);

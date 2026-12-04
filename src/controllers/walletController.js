@@ -31,8 +31,6 @@ exports.cancelFunding = asyncHandler(async (req, res) =>
   res.json(await wallet.cancelWalletFunding(req.user.id, req.params.id)));
 exports.cancelBankTransfer = asyncHandler(async (req, res) =>
   res.json(await wallet.cancelBankTransfer(req.user.id, req.params.id)));
-exports.addWithdrawalAccount = asyncHandler(async (req, res) =>
-  res.status(201).json(await wallet.addWithdrawalAccount(req.user.id, req.body)));
 exports.withdraw = asyncHandler(async (req, res) =>
   res.status(201).json(await wallet.withdraw(req.user.id, req.body.accountId, req.body.amount, req.get('idempotency-key'), req.body.source)));
 exports.banks = asyncHandler(async (req, res) => res.json(await wallet.listBanks()));

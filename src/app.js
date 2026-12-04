@@ -59,6 +59,7 @@ app.use('/api/owner', require('./routes/ownerRoutes'));
 app.use('/api/admin', require('./routes/adminRoutes'));
 app.use('/api/wallet', require('./routes/walletRoutes'));
 app.use('/api/notifications', require('./routes/notificationRoutes'));
+app.use('/api/settings', require('./routes/settingsRoutes'));   // design/SETTINGS.md
 app.use('/home', require('./routes/dashboardRoutes'));
 app.use('/admin', require('./routes/adminPageRoutes'));
 app.use('/', require('./routes/public.routes'));
