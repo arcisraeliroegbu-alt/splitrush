@@ -480,6 +480,22 @@ it('name mismatch: pending review, admins asked; withdrawals wait for another ad
   await assert.rejects(() => wallet.withdraw(adminA.id, ownRow.id, 600000, `k-${uid()}`, 'spending'), (e) => e.code === 'PAYOUT_ACCOUNT_NOT_VERIFIED');
 });
 
+it('/admin/money lists payout accounts awaiting review (masked), with no review form on your own', async () => {
+  const member = await makeUser({ first: 'Emeka', last: 'Nwosu' });
+  const adminC = await makeUser({ first: 'Admin', last: 'Four', role: 'admin' });
+  await api(member, 'POST', '/api/settings/payout-account', { bankCode: '044', accountNumber: '5555566666', password: PASSWORD });
+  await api(adminC, 'POST', '/api/settings/payout-account', { bankCode: '044', accountNumber: '5555566666', password: PASSWORD });
+  const page = await api(adminC, 'GET', '/admin/money');
+  assert.equal(page.status, 200);
+  assert.ok(page.text.includes('Payout accounts awaiting review'));
+  const memberRow = await activeRow(member.id);
+  assert.ok(page.text.includes(`/api/admin/payout-accounts/${memberRow.id}/review`));
+  const ownRow = await activeRow(adminC.id);
+  assert.ok(!page.text.includes(`/api/admin/payout-accounts/${ownRow.id}/review`), 'no form for the admin\'s own account');
+  assert.ok(page.text.includes('Your own payout account: another admin must review it.'));
+  assert.ok(page.text.includes('******6666') && !page.text.includes('5555566666'), 'masked only');
+});
+
 it('approved withdrawals are sent to the decrypted account number (approved change in sendWithdrawal)', async () => {
   const u = await makeUser();
   const admin = await makeUser({ first: 'Admin', last: 'Three', role: 'admin' });

@@ -156,6 +156,7 @@
           reloadWith(result.message);
         } catch (error) {
           if (error.code === 'EMAIL_IN_USE' || error.code === 'SAME_EMAIL') fieldError(emailForm, 'newEmail', error.message);
+          else if (error.code === 'WRONG_PASSWORD') { emailForm.password.value = ''; fieldError(emailForm, 'password', error.message); }
           else showError(emailForm, error);
         }
       });
