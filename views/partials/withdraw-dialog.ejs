@@ -3,7 +3,7 @@
   SplitRush; nothing is sent while bank transfers are switched off. Amounts are checked on the server.
   Each withdrawal comes from ONE balance: Spending (top-ups, refunds) or Earnings (released sharer
   earnings). defaultSource picks the one selected first. The payout account is the user's one active
-  account, added or changed only in Settings (/home/settings#payout).
+  account, added or changed only in Settings (/home/settings/payout).
 %>
 <dialog class="dashboard-dialog" data-withdraw-dialog aria-labelledby="withdraw-title"
         data-min-withdrawal="<%= locals.minWithdrawal || 0 %>" data-payouts-enabled="<%= locals.payoutsEnabled ? 'true' : 'false' %>"
@@ -25,7 +25,7 @@
         <input type="hidden" name="accountId" data-withdraw-account-id>
         <p class="share-small" aria-labelledby="withdraw-account-label" data-withdraw-account>Loading…</p>
         <p class="share-hint" data-withdraw-account-hint></p>
-        <a class="sub-link-btn" href="/home/settings#payout" data-withdraw-account-link>Change in Settings</a>
+        <a class="sub-link-btn" href="/home/settings/payout" data-withdraw-account-link>Change in Settings</a>
       </div>
       <div class="share-field">
         <label class="share-label" for="withdraw-amount">Amount (₦)</label>

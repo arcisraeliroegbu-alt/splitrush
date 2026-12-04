@@ -98,6 +98,7 @@ router.get('/report-problem', authenticate, asyncHandler(async (req, res) => {
 
 // Settings (design/SETTINGS.md): profile, email, payout account, notifications, security.
 router.get('/settings', authenticate, require('../controllers/settingsController').page);
+router.get('/settings/:section', authenticate, require('../controllers/settingsController').page);
 
 // Full wallet history; the records load client-side from the existing GET /api/wallet.
 router.get('/transactions', authenticate, withdrawSettings, page('transactions', 'SplitRush | Transactions', { pageCss: ACCESS_CSS }));

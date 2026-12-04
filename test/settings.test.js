@@ -252,23 +252,45 @@ it('Google-only accounts: shown as Google sign-in, and must add a password befor
   assert.equal((await api(both, 'GET', '/api/settings')).body.signInMethod, 'both');
 });
 
-it('the Settings page renders for each kind of account and shows only forms that work for it', async () => {
+it('Settings menu groups the sections and each row opens its own page with only the forms that work for it', async () => {
   const pass = await makeUser();
-  const page = await api(pass, 'GET', '/home/settings');
-  assert.equal(page.status, 200);
-  for (const part of ['id="profile"', 'id="contact"', 'id="payout"', 'id="notifications"', 'id="security"', 'id="privacy"', 'id="account"',
-    'data-form="password"', 'data-form="email"', 'data-dialog="payout"', "Usernames can't be changed yet.", '/contact?category=account_security',
-    "You haven't added a payout account yet."]) assert.ok(page.text.includes(part), part);
-  assert.ok(!/type="file"/.test(page.text), 'no avatar upload (S10)');
-  assert.ok(!/name="phone"/.test(page.text), 'no phone form (S4)');
-  assert.ok(page.text.includes('href="/home/settings"'), 'header avatar links to Settings');
+  const hub = await api(pass, 'GET', '/home/settings');
+  assert.equal(hub.status, 200);
+  const sections = ['profile', 'contact', 'payout', 'close-account', 'notifications', 'security', 'privacy'];
+  assert.ok(hub.text.includes('>Your account</h2>') && hub.text.includes('>Settings</h2>'), 'two groups');
+  const order = sections.map((key) => hub.text.indexOf(`href="/home/settings/${key}"`));
+  assert.ok(order.every((i) => i > 0), 'every section is linked');
+  assert.deepEqual([...order].sort((a, b) => a - b), order, 'Your account (profile, contact, payout, close account), then Settings');
+  assert.ok(hub.text.includes('data-sign-out') && !hub.text.includes('<dialog'), 'menu page: log out, no forms');
+  assert.ok(hub.text.includes('href="/home/settings"'), 'header avatar links to Settings');
+
+  const expect = {
+    profile: ['data-dialog="profile"', "Usernames can't be changed yet."],
+    contact: ['data-dialog="email"', '/contact?category=account_security'],
+    payout: ['data-dialog="payout"', "You haven't added a payout account yet."],
+    'close-account': ['Contact support to close account'],
+    notifications: ['data-email-reminders'],
+    security: ['data-dialog="password"', 'data-dialog="sessions"'],
+    privacy: ['Your bank details are never shown to other users.', 'href="/terms"'],
+  };
+  for (const key of sections) {
+    const page = await api(pass, 'GET', `/home/settings/${key}`);
+    assert.equal(page.status, 200, key);
+    for (const part of expect[key]) assert.ok(page.text.includes(part), `${key}: ${part}`);
+    assert.ok(page.text.includes('href="/home/settings" aria-label="Back to settings"'), `${key}: back to the menu`);
+    assert.ok(!/type="file"/.test(page.text) && !/name="phone"/.test(page.text), 'no avatar upload (S10) or phone form (S4)');
+    const others = Object.entries(expect).filter(([k]) => k !== key).flatMap(([, parts]) => parts.filter((p) => p.startsWith('data-dialog')));
+    for (const other of others) assert.ok(!page.text.includes(other), `${key} page must not carry ${other}`);
+  }
+  assert.equal((await api(pass, 'GET', '/home/settings/nope')).status, 404);
+  assert.equal((await api(null, 'GET', '/home/settings/payout')).status, 302, 'signed out -> sign in');
 
   const google = await makeUser({ password: null, google: true });
-  const gPage = await api(google, 'GET', '/home/settings');
-  assert.equal(gPage.status, 200);
-  assert.ok(!gPage.text.includes('data-form="password"'), 'Google-only: no password form');
-  assert.ok(!gPage.text.includes('data-form="email"') && !gPage.text.includes('data-dialog="payout"'));
-  assert.ok(gPage.text.includes('Email me a link to add a password'));
+  const sec = await api(google, 'GET', '/home/settings/security');
+  assert.ok(!sec.text.includes('data-form="password"'), 'Google-only: no password form');
+  assert.ok(sec.text.includes('Email me a link to add a password'));
+  assert.ok(!(await api(google, 'GET', '/home/settings/contact')).text.includes('data-form="email"'));
+  assert.ok(!(await api(google, 'GET', '/home/settings/payout')).text.includes('data-dialog="payout"'));
 });
 
 // ---- Notifications ------------------------------------------------------------------------------------

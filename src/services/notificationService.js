@@ -35,7 +35,8 @@ function linkFor(n) {
     if (data.paystackDepositId) return '/admin/money';
     return data.disputeId ? `/admin/cases/${data.disputeId}` : (data.withdrawalId ? '/admin/money' : '/admin/access');
   }
-  if (n.type === 'security_alert' || data.payoutAccountId) return '/home/settings';
+  if (data.payoutAccountId) return '/home/settings/payout';
+  if (n.type === 'security_alert') return '/home/settings/security';
   if (data.disputeId) return `/home/cases/${data.disputeId}`;
   if (data.membershipId) return n.is_joiner ? `/home/subs/${data.membershipId}` : '/home/listings';
   if (data.withdrawalId || data.fundId || data.debtId) return '/home/earnings';

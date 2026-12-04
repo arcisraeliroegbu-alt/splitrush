@@ -1,4 +1,4 @@
-// Settings page (/home/settings). Collects input and shows the server's answers; every rule is
+// Settings (/home/settings menu and /home/settings/<section> pages). Collects input and shows the server's answers; every rule is
 // checked on the server (/api/settings/*). Nothing sensitive is stored in the browser: the account
 // number and passwords live only in the open dialog and are cleared when it closes.
 (() => {
@@ -28,7 +28,7 @@
     }
     const data = await response.json().catch(() => null);
     if (response.status === 401) {
-      window.location.assign(`/?auth=login&next=${encodeURIComponent('/home/settings')}`);
+      window.location.assign(`/?auth=login&next=${encodeURIComponent(window.location.pathname)}`);
       throw Object.assign(new Error('Please sign in again.'), { code: 'SIGNED_OUT' });
     }
     if (!response.ok) {
@@ -123,7 +123,7 @@
 
   // ---- Profile -----------------------------------------------------------------------------------
   const profileForm = document.querySelector('[data-form="profile"]');
-  profileForm.addEventListener('submit', (event) => {
+  if (profileForm) profileForm.addEventListener('submit', (event) => {
     event.preventDefault();
     clearErrors(profileForm);
     const displayName = profileForm.displayName.value.trim().replace(/\s+/g, ' ');
@@ -187,7 +187,7 @@
 
   // ---- Notifications (saves immediately) --------------------------------------------------------
   const reminders = root.querySelector('[data-email-reminders]');
-  reminders.addEventListener('change', async () => {
+  if (reminders) reminders.addEventListener('change', async () => {
     const wanted = reminders.checked;
     reminders.setAttribute('aria-checked', String(wanted));
     reminders.disabled = true;
@@ -228,7 +228,7 @@
 
   // ---- Sign out of other devices / sign out ----------------------------------------------------
   const sessionsForm = document.querySelector('[data-form="sessions"]');
-  sessionsForm.addEventListener('submit', (event) => {
+  if (sessionsForm) sessionsForm.addEventListener('submit', (event) => {
     event.preventDefault();
     clearErrors(sessionsForm);
     busy(sessionsForm.querySelector('[type="submit"]'), async () => {
@@ -240,7 +240,7 @@
     });
   });
   const signOut = root.querySelector('[data-sign-out]');
-  signOut.addEventListener('click', () => busy(signOut, async () => {
+  if (signOut) signOut.addEventListener('click', () => busy(signOut, async () => {
     try { await api('/api/auth/logout', 'POST', {}); window.location.assign('/'); } catch (error) { toast(error.message, true); }
   }));
 

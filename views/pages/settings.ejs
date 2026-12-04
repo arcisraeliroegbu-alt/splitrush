@@ -1,8 +1,10 @@
 <%#
-  Settings (design/SETTINGS.md). Everything shown comes from settingsService.overview (no hashes,
-  tokens or full bank numbers). Every change goes through /api/settings/* (public/js/settings.js);
-  the server checks every rule. Hidden on purpose (owner decisions): avatar upload (initials only,
-  S10), username changes (S7), phone changes (support only, S4), messaging and WhatsApp (S11).
+  Settings (design/SETTINGS.md). /home/settings is a menu (profile card + "Your account" and
+  "Settings" groups); each row opens /home/settings/<section>, which shows that section only.
+  Everything shown comes from settingsService.overview (no hashes, tokens or full bank numbers).
+  Every change goes through /api/settings/* (public/js/settings.js); the server checks every rule.
+  Hidden on purpose (owner decisions): avatar upload (initials only, S10), username changes (S7),
+  phone changes (support only, S4), messaging and WhatsApp (S11).
 %>
 <%
   const s = settings;
@@ -11,28 +13,85 @@
   const emailStatus = s.pendingEmail ? { text: 'Change pending', cls: 'pending' } : (s.emailVerified ? { text: 'Verified', cls: 'ok' } : { text: 'Not verified', cls: 'warn' });
   const payout = s.payoutAccount;
   const payoutStatus = payout ? { verified: { text: 'Verified', cls: 'ok' }, pending_review: { text: 'Pending review', cls: 'pending' }, rejected: { text: 'Rejected', cls: 'bad' } }[payout.status] : null;
+  // Line icons (DESIGN.md §5.14: 24 viewBox, 2px stroke, round caps, currentColor).
+  const ICONS = {
+    profile: '<circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/>',
+    contact: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/>',
+    payout: '<path d="M3 10 12 4l9 6"/><path d="M5 10v8M9.5 10v8M14.5 10v8M19 10v8"/><path d="M3 20h18"/>',
+    'close-account': '<circle cx="10" cy="8" r="4"/><path d="M3 21c1.3-3.6 3.9-5.5 7-5.5"/><path d="m16 15 5 5M21 15l-5 5"/>',
+    notifications: '<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/>',
+    security: '<path d="M12 3 5 6v6c0 4.4 3 7.6 7 9 4-1.4 7-4.6 7-9V6l-7-3z"/>',
+    privacy: '<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1 .9-1 1.7"/><path d="M12 17h.01"/>',
+  };
+  const icon = (key, cls) => `<svg class="${cls}" viewBox="0 0 24 24" aria-hidden="true" focusable="false">${ICONS[key]}</svg>`;
+  const GROUPS = [
+    { title: 'Your account', items: [
+      { key: 'profile', label: 'Profile', sub: 'Your display name and username.' },
+      { key: 'contact', label: 'Contact details', sub: 'Your email address and phone number.',
+        alert: !s.emailVerified || Boolean(s.pendingEmail) ? (s.pendingEmail ? 'Email change pending' : 'Email not verified') : null },
+      { key: 'payout', label: 'Payout account', sub: payout ? `${payout.bankName} ${payout.maskedNumber}` : 'Add the bank account you withdraw to.',
+        alert: payout && payout.status !== 'verified' ? (payout.status === 'rejected' ? 'Not approved' : 'Waiting for review') : null },
+      { key: 'close-account', label: 'Close account', sub: 'How to close your SplitRush account.' },
+    ] },
+    { title: 'Settings', items: [
+      { key: 'notifications', label: 'Notifications', sub: 'Choose which optional emails you get.' },
+      { key: 'security', label: 'Security', sub: s.hasPassword ? 'Your password and signed-in devices.' : 'Add a password and manage signed-in devices.' },
+      { key: 'privacy', label: 'Privacy & support', sub: 'How your details are shown, help and policies.' },
+    ] },
+  ];
 %>
 <%- include('../partials/head') %>
 <div class="dashboard-page">
   <%- include('../partials/dashboard-header', { user, active: 'settings' }) %>
 
-  <main class="container dashboard-container settings" data-settings
+  <main class="container dashboard-container settings<%= section ? ' settings--section' : ' settings--hub' %>" data-settings
         data-has-password="<%= s.hasPassword ? 'true' : 'false' %>" data-email="<%= s.email %>">
+  <% if (!section) { %>
+    <h1 class="sr-only">Settings</h1>
+    <div class="settings-hub">
+      <div class="settings-hub__side">
+        <section class="settings-id" aria-label="Your profile">
+          <span class="settings-id__avatar" aria-hidden="true"><%= s.initials %></span>
+          <p class="settings-id__name"><%= s.displayName %></p>
+          <p class="settings-id__meta">Member since <%= monthYear %></p>
+          <% if (s.username) { %><p class="settings-id__tag">@<%= s.username %></p><% } %>
+        </section>
+        <button class="settings-logout" type="button" data-sign-out>Log out</button>
+      </div>
+
+      <div class="settings-hub__menus">
+        <% GROUPS.forEach(function (group, g) { %>
+          <nav class="settings-menu" aria-labelledby="settings-group-<%= g %>">
+            <h2 class="settings-menu__title" id="settings-group-<%= g %>"><%= group.title %></h2>
+            <ul>
+              <% group.items.forEach(function (item) { %>
+                <li>
+                  <a class="settings-menu__item" href="/home/settings/<%= item.key %>">
+                    <span class="settings-menu__icon"><%- icon(item.key, 'settings-menu__svg') %><% if (item.alert) { %><span class="settings-menu__dot" aria-hidden="true"></span><% } %></span>
+                    <span class="settings-menu__text">
+                      <strong><%= item.label %></strong>
+                      <span><%= item.sub %></span>
+                      <% if (item.alert) { %><span class="settings-menu__alert"><%= item.alert %></span><% } %>
+                    </span>
+                    <svg class="settings-menu__chevron" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m9 6 6 6-6 6"/></svg>
+                  </a>
+                </li>
+              <% }) %>
+            </ul>
+          </nav>
+        <% }) %>
+      </div>
+    </div>
+  <% } else { %>
     <div class="dashboard-page-head">
-      <a class="dashboard-back" href="/home" aria-label="Back to home">
+      <a class="dashboard-back" href="/home/settings" aria-label="Back to settings">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M11 18l-6-6 6-6"/></svg>
       </a>
-      <h1 class="dashboard-greeting">Settings</h1>
+      <h1 class="dashboard-greeting" id="page-title"><%= sectionTitle %></h1>
     </div>
 
-    <nav class="settings-toc" aria-label="On this page">
-      <a href="#profile">Profile</a><a href="#contact">Contact details</a><a href="#payout">Payout account</a>
-      <a href="#notifications">Notifications</a><a href="#security">Security</a><a href="#privacy">Privacy &amp; support</a><a href="#account">Account</a>
-    </nav>
-
-    <%# ---- Profile ---- %>
-    <section class="settings-card" id="profile" aria-labelledby="profile-title">
-      <h2 class="settings-card__title" id="profile-title">Profile</h2>
+    <% if (section === 'profile') { %>
+    <section class="settings-card" id="profile" aria-labelledby="page-title">
       <div class="settings-profile">
         <span class="settings-avatar" aria-hidden="true"><%= s.initials %></span>
         <div class="settings-profile__name">
@@ -50,10 +109,10 @@
         <div class="settings-row"><dt>Sign-in method</dt><dd><%= signInLabel %></dd></div>
       </dl>
     </section>
+    <% } %>
 
-    <%# ---- Contact details ---- %>
-    <section class="settings-card" id="contact" aria-labelledby="contact-title">
-      <h2 class="settings-card__title" id="contact-title">Contact details</h2>
+    <% if (section === 'contact') { %>
+    <section class="settings-card" id="contact" aria-labelledby="page-title">
       <dl class="settings-rows">
         <div class="settings-row settings-row--stack">
           <dt>Email address</dt>
@@ -75,7 +134,7 @@
               <% } %>
             </div>
             <% if (!s.hasPassword) { %>
-              <p class="settings-help">To change your email, add a password to your account first.</p>
+              <p class="settings-help">To change your email, add a password to your account first (<a href="/home/settings/security">Security</a>).</p>
             <% } %>
           </dd>
         </div>
@@ -88,10 +147,10 @@
         </div>
       </dl>
     </section>
+    <% } %>
 
-    <%# ---- Payout account ---- %>
-    <section class="settings-card" id="payout" aria-labelledby="payout-title" data-payout>
-      <h2 class="settings-card__title" id="payout-title">Payout account</h2>
+    <% if (section === 'payout') { %>
+    <section class="settings-card" id="payout" aria-labelledby="page-title" data-payout>
       <p class="settings-lead">The bank account your SplitRush withdrawals are sent to. Your balances and withdrawals are on <a href="/home/transactions">Transactions</a> and <a href="/home/earnings">Earnings</a>.</p>
       <div data-payout-view>
         <% if (payout) { %>
@@ -118,13 +177,20 @@
           <button class="button share-btn-sm" type="button" data-open="payout"><%= payout ? 'Manage payout account' : 'Add bank account' %></button>
         </div>
       <% } else { %>
-        <p class="settings-help">To add a payout account, add a password to your account first (see Security below).</p>
+        <p class="settings-help">To add a payout account, add a password to your account first (<a href="/home/settings/security">Security</a>).</p>
       <% } %>
     </section>
+    <% } %>
 
-    <%# ---- Notifications ---- %>
-    <section class="settings-card" id="notifications" aria-labelledby="notifications-title">
-      <h2 class="settings-card__title" id="notifications-title">Notifications</h2>
+    <% if (section === 'close-account') { %>
+    <section class="settings-card" id="close-account" aria-labelledby="page-title">
+      <p class="settings-help">To close your SplitRush account, contact support. If you have active subscriptions, pending earnings, a wallet balance, pending withdrawals or open disputes, these must be settled before your account can be closed. Some records are kept after closure for legal and accounting reasons.</p>
+      <div class="settings-actions"><a class="button button--secondary share-btn-sm" href="/contact?category=account_security">Contact support to close account</a></div>
+    </section>
+    <% } %>
+
+    <% if (section === 'notifications') { %>
+    <section class="settings-card" id="notifications" aria-labelledby="page-title">
       <label class="share-toggle settings-toggle" for="email-reminders">
         <span class="share-toggle__text">
           <strong>Email reminders and updates</strong>
@@ -136,10 +202,10 @@
       </label>
       <p class="settings-help">Notifications in SplitRush (the bell) are always on.</p>
     </section>
+    <% } %>
 
-    <%# ---- Security ---- %>
-    <section class="settings-card" id="security" aria-labelledby="security-title">
-      <h2 class="settings-card__title" id="security-title">Security</h2>
+    <% if (section === 'security') { %>
+    <section class="settings-card" id="security" aria-labelledby="page-title">
       <dl class="settings-rows">
         <div class="settings-row"><dt>Sign-in method</dt><dd><%= signInLabel %></dd></div>
         <div class="settings-row settings-row--stack">
@@ -162,10 +228,10 @@
         </div>
       </dl>
     </section>
+    <% } %>
 
-    <%# ---- Privacy & support ---- %>
-    <section class="settings-card" id="privacy" aria-labelledby="privacy-title">
-      <h2 class="settings-card__title" id="privacy-title">Privacy &amp; support</h2>
+    <% if (section === 'privacy') { %>
+    <section class="settings-card" id="privacy" aria-labelledby="page-title">
       <ul class="settings-list">
         <li>Your email address is never shown publicly.</li>
         <li>Your phone number is never shown to other users.</li>
@@ -178,20 +244,14 @@
         </ul>
       <% } %>
     </section>
-
-    <%# ---- Account actions ---- %>
-    <section class="settings-card" id="account" aria-labelledby="account-title">
-      <h2 class="settings-card__title" id="account-title">Account</h2>
-      <div class="settings-actions"><button class="button button--secondary share-btn-sm" type="button" data-sign-out>Sign out</button></div>
-      <h3 class="settings-subtitle">Close account</h3>
-      <p class="settings-help">To close your SplitRush account, contact support. If you have active subscriptions, pending earnings, a wallet balance, pending withdrawals or open disputes, these must be settled before your account can be closed. Some records are kept after closure for legal and accounting reasons.</p>
-      <div class="settings-actions"><a class="button button--secondary share-btn-sm" href="/contact?category=account_security">Contact support to close account</a></div>
-    </section>
+    <% } %>
+  <% } %>
 
     <p class="settings-toast" data-toast role="status" aria-live="polite" hidden></p>
   </main>
 
   <%# ---- Dialogs ---- %>
+  <% if (section === 'profile') { %>
   <dialog class="dashboard-dialog settings-dialog" data-dialog="profile" aria-labelledby="dlg-profile-title">
     <form class="dashboard-dialog__panel share-form" data-form="profile" novalidate>
       <button class="dashboard-dialog__close" type="button" data-close aria-label="Close">&times;</button>
@@ -209,8 +269,9 @@
       </div>
     </form>
   </dialog>
+  <% } %>
 
-  <% if (s.hasPassword) { %>
+  <% if (section === 'contact' && s.hasPassword) { %>
   <dialog class="dashboard-dialog settings-dialog" data-dialog="email" aria-labelledby="dlg-email-title">
     <form class="dashboard-dialog__panel share-form" data-form="email" novalidate>
       <button class="dashboard-dialog__close" type="button" data-close aria-label="Close">&times;</button>
@@ -233,7 +294,9 @@
       </div>
     </form>
   </dialog>
+  <% } %>
 
+  <% if (section === 'payout' && s.hasPassword) { %>
   <dialog class="dashboard-dialog settings-dialog" data-dialog="payout" aria-labelledby="dlg-payout-title">
     <div class="dashboard-dialog__panel">
       <button class="dashboard-dialog__close" type="button" data-close aria-label="Close">&times;</button>
@@ -292,7 +355,9 @@
       </form>
     </div>
   </dialog>
+  <% } %>
 
+  <% if (section === 'security' && s.hasPassword) { %>
   <dialog class="dashboard-dialog settings-dialog" data-dialog="password" aria-labelledby="dlg-password-title">
     <form class="dashboard-dialog__panel share-form" data-form="password" novalidate>
       <button class="dashboard-dialog__close" type="button" data-close aria-label="Close">&times;</button>
@@ -323,6 +388,7 @@
   </dialog>
   <% } %>
 
+  <% if (section === 'security') { %>
   <dialog class="dashboard-dialog settings-dialog" data-dialog="sessions" aria-labelledby="dlg-sessions-title">
     <form class="dashboard-dialog__panel share-form" data-form="sessions" novalidate>
       <button class="dashboard-dialog__close" type="button" data-close aria-label="Close">&times;</button>
@@ -335,5 +401,6 @@
       </div>
     </form>
   </dialog>
+  <% } %>
 </div>
 <%- include('../partials/scripts', { pageJs: ['dashboard-shared', 'settings'] }) %>

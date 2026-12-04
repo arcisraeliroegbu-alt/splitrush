@@ -6,11 +6,26 @@ const payoutAccounts = require('../services/payoutAccountService');
 const { setSessionCookie } = require('./authController');
 const footerLinks = require('../config/footerLinks');
 
-exports.page = asyncHandler(async (req, res) => {
+// /home/settings is the menu; each row opens one section page.
+const SECTIONS = {
+  profile: 'Profile',
+  contact: 'Contact details',
+  payout: 'Payout account',
+  'close-account': 'Close account',
+  notifications: 'Notifications',
+  security: 'Security',
+  privacy: 'Privacy & support',
+};
+
+exports.page = asyncHandler(async (req, res, next) => {
+  const section = req.params.section || null;
+  if (section && !Object.prototype.hasOwnProperty.call(SECTIONS, section)) return next();   // unknown -> 404
   const data = await settings.overview(req.user.id);
   res.set('Cache-Control', 'private, no-store');
-  res.render('pages/settings', {
-    title: 'SplitRush | Settings',
+  return res.render('pages/settings', {
+    title: section ? `SplitRush | ${SECTIONS[section]}` : 'SplitRush | Settings',
+    section,
+    sectionTitle: section ? SECTIONS[section] : null,
     user: req.user,
     pageCss: ['dashboard', 'share', 'settings'],
     settings: data,

@@ -1,14 +1,41 @@
-/* Settings (/home/settings, design/SETTINGS.md §10). Built from DESIGN.md tokens and the existing
-   dashboard dialog, share form and share toggle components. */
+/* Settings (/home/settings menu, /home/settings/<section> pages; design/SETTINGS.md §10). Built from
+   DESIGN.md tokens and the existing dashboard dialog, share form and share toggle components. */
 .settings { display: grid; gap: 20px; }
-.dashboard-page .settings.container { width: 100%; max-width: 752px; }   /* ~720px content + 16px gutters */
+.dashboard-page .settings--section.container { width: 100%; max-width: 752px; }   /* ~720px content + 16px gutters */
+.dashboard-page .settings--hub.container { width: 100%; max-width: 1112px; padding-top: clamp(32px, 6vw, 72px); }
 .settings .dashboard-page-head { margin-bottom: 0; }
 
-/* "On this page" (desktop only) */
-.settings-toc { display: flex; flex-wrap: wrap; gap: 8px; }
-.settings-toc a { padding: 6px 12px; border-radius: var(--r-pill); background: var(--gray-50); color: var(--gray-900); font-size: .875rem; font-weight: 500; text-decoration: none; }
-.settings-toc a:hover { color: var(--brand-700); }
-.settings-toc a:focus-visible { outline: 3px solid var(--brand-200); outline-offset: 2px; }
+/* ---- Menu page: profile card on the left, two groups of links on the right ---- */
+.settings-hub { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: clamp(32px, 6vw, 64px); align-items: start; }
+.settings-hub__side { display: grid; justify-items: center; gap: 20px; }
+.settings-id { display: grid; justify-items: center; gap: 8px; width: 100%; padding: clamp(32px, 5vw, 48px) 24px; border-radius: var(--r-card); background: var(--gray-50); text-align: center; }
+.settings-id__avatar { display: grid; place-items: center; width: 88px; height: 88px; margin-bottom: 8px; border-radius: 50%; background: var(--white); color: var(--gray-900); font-size: 1.875rem; font-weight: 800; letter-spacing: -.03em; }
+.settings-id__name { color: var(--black); font-size: clamp(1.75rem, 3.4vw, 2.25rem); font-weight: 800; line-height: 1.1; letter-spacing: -.03em; overflow-wrap: anywhere; text-wrap: balance; }
+.settings-id__meta { color: var(--gray-900); font-size: .9375rem; }
+.settings-id__tag { margin-top: 8px; padding: 8px 14px; border-radius: var(--r-pill); background: var(--white); color: var(--gray-900); font-size: .9375rem; font-weight: 600; overflow-wrap: anywhere; }
+.settings-logout { min-height: 44px; padding: 0 20px; border: 0; border-radius: var(--r-pill); background: var(--gray-50); color: var(--gray-900); font: 600 .9375rem/1 var(--font); cursor: pointer; transition: background-color var(--ease); }
+.settings-logout:hover { background: var(--gray-100); }
+.settings-logout:focus-visible { outline: 3px solid var(--brand-200); outline-offset: 2px; }
+
+.settings-hub__menus { display: grid; gap: clamp(32px, 5vw, 48px); }
+.settings-menu__title { margin-bottom: 12px; color: var(--black); font-size: clamp(1.625rem, 3vw, 2.25rem); font-weight: 700; letter-spacing: -.03em; }
+.settings-menu ul { display: grid; gap: 4px; }
+.settings-menu__item { display: flex; align-items: center; gap: 16px; min-height: 72px; padding: 10px 12px 10px 0; border-radius: var(--r-card); color: var(--gray-900); text-decoration: none; transition: background-color var(--ease); }
+.settings-menu__item:hover { background: var(--gray-50); }
+.settings-menu__item:focus-visible { outline: 3px solid var(--brand-200); outline-offset: 2px; }
+.settings-menu__icon { position: relative; display: grid; place-items: center; flex: none; width: 52px; height: 52px; border: 1px solid var(--gray-100); border-radius: 50%; background: var(--white); }
+.settings-menu__svg, .settings-menu__chevron { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.settings-menu__svg { width: 22px; height: 22px; }
+.settings-menu__dot { position: absolute; top: -2px; right: -2px; width: 14px; height: 14px; border: 2px solid var(--white); border-radius: 50%; background: var(--danger-700); }
+.settings-menu__text { display: grid; flex: 1; min-width: 0; gap: 2px; }
+.settings-menu__text strong { font-size: 1.0625rem; font-weight: 700; }
+.settings-menu__text span { color: var(--gray-500); font-size: .9375rem; line-height: 1.4; overflow-wrap: anywhere; }
+.settings-menu__text .settings-menu__alert { color: var(--danger-700); font-size: .8125rem; font-weight: 600; }
+.settings-menu__chevron { flex: none; width: 20px; height: 20px; color: var(--gray-500); }
+@media (max-width: 900px) {
+  .settings-hub { grid-template-columns: minmax(0, 1fr); }
+  .settings-hub__side { max-width: 520px; width: 100%; margin-inline: auto; }
+}
 
 .settings-card { display: grid; gap: 16px; padding: clamp(20px, 4vw, 28px); border: 1px solid var(--gray-100); border-radius: var(--r-card); background: var(--white); scroll-margin-top: 96px; }
 .settings-card__title { font-size: clamp(1.25rem, 2.4vw, 1.5rem); letter-spacing: -.02em; text-wrap: balance; }
@@ -66,7 +93,6 @@
 .settings-toast.is-error { background: var(--danger-700); }
 
 @media (max-width: 760px) {
-  .settings-toc { display: none; }
   .settings-row { grid-template-columns: minmax(0, 1fr); }
   .settings-actions .button { width: 100%; min-height: 48px; }
   .settings-profile { flex-wrap: wrap; }
