@@ -502,6 +502,32 @@ async function handleTransferEvent(data, source = 'webhook') {
   return adopt(w.id, v.data, source);
 }
 
+// ---- Transfer approval URL (W4, design/WITHDRAWALS.md Part 6) --------------------------------------------
+// Paystack sends the payload it was asked to send. Approve only a withdrawal we created that is still in
+// flight, with the same amount (kobo), currency and recipient. One indexed lookup plus a small update;
+// no outside calls, no emails (Paystack marks slow answers 'blocked'). Exact body fields are to be
+// confirmed in test mode (design/PAYSTACK_REFERENCE.md §7), so the recipient is compared when present.
+async function approvalCheck(body) {
+  const reference = typeof body.reference === 'string' ? body.reference : '';
+  if (!/^wd_[a-z0-9_-]{13,47}$/.test(reference)) return { approved: false, reason: 'unknown reference' };
+  const { rows: [w] } = await db.query(
+    `SELECT id, provider, status, net_amount, recipient_code FROM wallet_withdrawals WHERE reference=$1`, [reference]);
+  let reason = null;
+  const recipient = typeof body.recipient === 'string' ? body.recipient
+    : body.recipient && (body.recipient.recipient_code || body.recipient.code);
+  if (!w || w.provider !== 'paystack') reason = 'unknown reference';
+  else if (!['pending', 'processing'].includes(w.status)) reason = `withdrawal is ${w.status}`;
+  else if (!Number.isInteger(Number(body.amount)) || Number(body.amount) !== Number(w.net_amount)) reason = 'amount mismatch';
+  else if (body.currency && body.currency !== 'NGN') reason = 'currency mismatch';
+  else if (recipient && recipient !== w.recipient_code) reason = 'recipient mismatch';
+  const approved = !reason;
+  if (w) {
+    await db.query('UPDATE wallet_withdrawals SET approval_checked_at=now(), approval_result=$2 WHERE id=$1',
+      [w.id, approved ? 'approved' : 'rejected']).catch(() => {});
+  }
+  return { approved, reason: reason || 'matches the withdrawal' };
+}
+
 // ---- Admin review of large withdrawals (§5.7) ----------------------------------------------------------
 async function review(adminId, withdrawalId, action, reason) {
   const result = await db.withTransaction(async (c) => {
@@ -533,6 +559,6 @@ async function list(userId, limit = 50) {
 }
 
 module.exports = {
-  transferFee, amountsFor, limits, status, quote, request, send, transition, adopt, handleTransferEvent, review, list,
+  transferFee, amountsFor, limits, status, quote, request, send, transition, adopt, handleTransferEvent, approvalCheck, review, list,
   publicView, displayStatus, NEXT, FROM_PAYSTACK, alertOnce,
 };
