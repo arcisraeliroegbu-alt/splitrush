@@ -10,7 +10,7 @@ const path = require('path');
 const crypto = require('crypto');
 require('dotenv').config({ path: path.join(__dirname, '..', '.env') });
 process.env.PAYMENT_PROVIDER = 'flutterwave';
-delete process.env.PAYSTACK_SECRET_KEY;
+process.env.PAYSTACK_SECRET_KEY = 'sk_test_fake_for_tests';   // the fake Paystack below answers every call
 delete process.env.PAYSTACK_DVA_PREFERRED_BANK;
 const { Client } = require('pg');
 
@@ -19,25 +19,10 @@ const TEST_DB = `splitrush_settings_${crypto.randomBytes(4).toString('hex')}`;
 let available = Boolean(ADMIN_URL);
 let db; let pool; let server; let base; let jwt; let bcrypt; let wallet; let emailService; let notifications;
 
-// ---- Fakes: Flutterwave (banks, name lookup, transfers) and email ---------------------------------
-const BANK_NAMES = { '0123456789': 'ADA OKAFOR', '1234509876': 'OKAFOR ADA N', '5555566666': 'TUNDE BAKARE' };
-const flwCalls = [];
+// ---- Fakes: Paystack (banks, name lookup, recipients) and email ---------------------------------
+const fakePaystack = require('./helpers/fakePaystack');
+Object.assign(fakePaystack.state.names, { '0123456789': 'ADA OKAFOR', '1234509876': 'OKAFOR ADA N', '5555566666': 'TUNDE BAKARE' });
 let realFetch;
-async function fakeFlutterwave(url, options = {}) {
-  const u = new URL(url);
-  const body = options.body ? JSON.parse(options.body) : {};
-  flwCalls.push({ path: u.pathname, body });
-  const json = (status, data) => new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json' } });
-  if (u.pathname.endsWith('/banks/NG')) return json(200, { status: 'success', data: [{ id: 1, code: '044', name: 'Access Bank' }, { id: 2, code: '058', name: 'GTBank' }] });
-  if (u.pathname.endsWith('/accounts/resolve')) {
-    const name = BANK_NAMES[body.account_number];
-    return name
-      ? json(200, { status: 'success', data: { account_number: body.account_number, account_name: name } })
-      : json(400, { status: 'error', message: 'PROVIDER SECRET DETAIL: account lookup failed' });
-  }
-  if (u.pathname.endsWith('/transfers')) return json(200, { status: 'success', data: { id: 9911, status: 'NEW' } });
-  return json(404, { status: 'error', message: 'not faked' });
-}
 const sentEmails = [];
 
 async function api(user, method, url, body, { csrf = true, token } = {}) {
@@ -98,7 +83,7 @@ test.before(async () => {
     PAYOUT_FINGERPRINT_KEY: crypto.randomBytes(32).toString('hex'),
   });
   realFetch = global.fetch;
-  global.fetch = (u, o) => (String(u).startsWith('http://127.0.0.1') ? realFetch(u, o) : fakeFlutterwave(u, o));
+  fakePaystack.install(realFetch);
   jwt = require('jsonwebtoken');
   bcrypt = require('bcryptjs');
   db = require('../src/config/database');
@@ -436,15 +421,16 @@ it('phone numbers never appear on public pages or in listing responses', async (
   assert.ok((await api(null, 'GET', `/api/subscriptions/${listing.id}`)).text.includes('Phone check plan'), 'the listing itself was returned');
 });
 
-it('the bank list comes from the server, cached (Flutterwave is not asked again)', async () => {
+it('the bank list comes from the server, cached (Paystack is not asked again)', async () => {
   const u = await makeUser();
   const first = await api(u, 'GET', '/api/wallet/banks');
-  flwCalls.length = 0;
+  fakePaystack.state.calls.length = 0;
   const second = await api(u, 'GET', '/api/wallet/banks');
   assert.equal(first.status, 200);
   assert.deepEqual(first.body, second.body);
   assert.ok(first.body.some((b) => b.name === 'Access Bank'));
-  assert.equal(flwCalls.filter((c) => c.path.endsWith('/banks/NG')).length, 0, 'the second request is served from the server cache');
+  assert.equal(fakePaystack.state.calls.filter((c) => c.path === '/bank').length, 0, 'the second request is served from the server cache');
+  assert.ok(!first.body.some((b) => b.name === 'Closed Bank'), 'inactive banks are left out');
 });
 
 it('starting an email change is limited to 3 an hour per user', async () => {

@@ -5,6 +5,15 @@ const validate = require('../middleware/validate');
 const idempotency = require('../middleware/idempotency');
 const c = require('../controllers/walletController');
 const idParam = validate(z.object({ id: z.string().uuid() }), 'params');
+const rateLimit = require('express-rate-limit');
+// Withdrawals (design/WITHDRAWALS.md Part 12): per-user limits.
+const perUser = (windowMs, limit) => rateLimit({
+  windowMs, limit, standardHeaders: true, legacyHeaders: false, keyGenerator: (req) => req.user.id,
+  handler: (_req, res) => res.status(429).json({ error: 'Too many attempts. Please wait a few minutes and try again.', code: 'RATE_LIMITED' }),
+});
+const HOUR = 60 * 60 * 1000;
+const withdrawLimits = { status: perUser(HOUR, 60), quote: perUser(HOUR, 30), confirm: perUser(HOUR, 5), history: perUser(HOUR, 60) };
+const withdrawBody = { amount: z.number().int().positive().max(100000000), source: z.enum(['spending', 'earnings']) };
 
 router.use(authenticate);
 
@@ -41,13 +50,16 @@ router.post('/bank-transfer', idempotency, validate(z.object({
 })), c.startBankTransfer);
 router.post('/bank-transfer/:id/cancel', idParam, c.cancelBankTransfer);
 router.get('/banks', c.banks);
-// The active payout account (masked). Adding or changing it happens only in Settings
-// (POST /api/settings/payout-account: bank name check, password, 72h hold).
+// The active payout account (masked). Added or changed through the Settings backend
+// (POST /api/settings/payout-account), also used by the Withdraw window.
 router.get('/withdrawal-accounts', c.withdrawalAccounts);
-router.post('/withdrawals', idempotency, validate(z.object({
-  accountId: z.string().uuid(),
-  amount: z.number().int().positive(),
-  source: z.enum(['spending', 'earnings']).default('spending'),
-})), c.withdraw);
+router.get('/withdraw/status', withdrawLimits.status, c.withdrawStatus);
+router.post('/withdraw/quote', withdrawLimits.quote, validate(z.object(withdrawBody).strict()), c.withdrawQuote);
+// Idempotency is handled by withdrawalService itself (a stored wrong-PIN answer must never be replayed).
+router.post('/withdrawals', withdrawLimits.confirm, validate(z.object({
+  ...withdrawBody,
+  pin: z.string().regex(/^\d{4}$/, 'Enter your 4-digit PIN'),
+}).strict()), c.withdraw);
+router.get('/withdrawals', withdrawLimits.history, c.withdrawals);
 
 module.exports = router;

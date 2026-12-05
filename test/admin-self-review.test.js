@@ -193,20 +193,24 @@ test('an admin cannot act on a case, seat, earning or refund where they are the 
   assert.ok(!isSelfBlock(await api(adminB, 'POST', `/api/admin/refunds/${r.id}/reject`, { reason: 'Rejected by another admin' })));
 });
 
-test('an admin cannot review or resolve their own withdrawal', async (t) => {
+test('an admin cannot review their own withdrawal', async (t) => {
   if (!available) return t.skip('PostgreSQL not available');
   const adminA = await makeUser('admin', 'admin');
   const adminB = await makeUser('admin', 'admin');
   const { rows: [account] } = await db.query(
     `INSERT INTO withdrawal_accounts(user_id,bank_name,bank_code,account_number,account_name,verified,created_at,updated_at,
-                                     account_last4,status,is_active,withdrawals_enabled_at)
+                                     account_last4,status,is_active,withdrawals_enabled_at,bank_provider,recipient_code)
      VALUES ($1,'Test Bank','044','0123456789','Admin Tester',true, now()-interval '100 hours', now()-interval '100 hours',
-             '6789','verified',true, now()-interval '28 hours') RETURNING id`, [adminA.id]);
-  const wd = await wallet.withdraw(adminA.id, account.id, 500000, `k-${uid()}`, 'spending');
-  const id = wd.id || (await db.query('SELECT id FROM wallet_withdrawals WHERE user_id=$1', [adminA.id])).rows[0].id;
+             '6789','verified',true, now()-interval '28 hours','paystack','RCP_test') RETURNING id`, [adminA.id]);
+  // Admin accounts can't request withdrawals (owner decision H); a large one made before the account
+  // became an admin still can't be reviewed by its owner.
+  const { rows: [{ wallet_id: walletId }] } = await db.query('SELECT id AS wallet_id FROM wallets WHERE user_id=$1', [adminA.id]);
+  const { rows: [{ id }] } = await db.query(
+    `INSERT INTO wallet_withdrawals(user_id,wallet_id,withdrawal_account_id,amount,fee,net_amount,status,reference,idempotency_key,source,provider,recipient_code,requires_review)
+     VALUES ($1,$2,$3,30000000,10000,29990000,'pending',$4,$5,'spending','paystack','RCP_test',true) RETURNING id`,
+    [adminA.id, walletId, account.id, `wd_${crypto.randomUUID()}`, crypto.randomUUID()]);
   assert.ok(isSelfBlock(await api(adminA, 'POST', `/api/admin/withdrawals/${id}/review`, { action: 'approve' })));
-  assert.ok(isSelfBlock(await api(adminA, 'POST', `/api/admin/withdrawals/${id}/resolve`, { outcome: 'successful', note: 'Marking my own transfer done' })));
-  assert.equal((await db.query('SELECT status FROM wallet_withdrawals WHERE id=$1', [id])).rows[0].status, 'pending_review', 'nothing changed');
+  assert.equal((await db.query('SELECT status, review_decision FROM wallet_withdrawals WHERE id=$1', [id])).rows[0].review_decision, null, 'nothing changed');
   const byB = await api(adminB, 'POST', `/api/admin/withdrawals/${id}/review`, { action: 'reject', note: 'Rejected by another admin' });
   assert.equal(byB.status, 200, byB.text);
 });

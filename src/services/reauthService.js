@@ -35,7 +35,10 @@ async function methodFor(userId, q = db) {
 // Sends a code to the account's email (Google-only accounts). 3 per hour per user, across purposes.
 async function sendCode(userId, purpose, emailService = require('./emailService')) {
   assertPurpose(purpose);
-  if (await methodFor(userId) !== 'email_code') throw new AppError(409, 'Enter your password to confirm it\'s you.', 'USE_PASSWORD');
+  // Password accounts get codes only for a PIN reset, which needs the password AND a code (§4A.4).
+  if (await methodFor(userId) !== 'email_code' && purpose !== 'pin_reset') {
+    throw new AppError(409, 'Enter your password to confirm it\'s you.', 'USE_PASSWORD');
+  }
   if (!emailService.isConfigured()) throw new AppError(503, 'We can\'t send codes right now. Please try again later.', 'EMAIL_UNAVAILABLE');
   const code = String(crypto.randomInt(0, 1000000)).padStart(6, '0');
   const user = await db.withTransaction(async (c) => {
@@ -87,6 +90,9 @@ async function confirm(userId, purpose, { password, code }) {
   if (u.password_hash) {
     const ok = typeof password === 'string' && password.length > 0 && await bcrypt.compare(password, u.password_hash);
     if (!ok) throw new AppError(403, WRONG_PASSWORD, 'WRONG_PASSWORD');
+    if (purpose === 'pin_reset' && !(await checkCode(userId, purpose, code))) {
+      throw new AppError(403, 'That code isn\'t right. Check it and try again.', 'WRONG_CODE');
+    }
   } else {
     if (!(await checkCode(userId, purpose, code))) throw new AppError(403, 'That code isn\'t right. Check it and try again.', 'WRONG_CODE');
   }
@@ -120,6 +126,20 @@ async function consume(c, userId, purpose, token) {
   throw fail();
 }
 
+// Checks a grant WITHOUT using it (e.g. before asking Paystack for a recipient); consume() later uses it.
+async function peek(userId, purpose, token) {
+  assertPurpose(purpose);
+  const fail = () => new AppError(403, 'Please confirm it\'s you first.', 'CONFIRM_REQUIRED');
+  if (typeof token !== 'string' || !/^[a-f0-9]{64}$/.test(token)) throw fail();
+  const { rows: [g] } = await db.query(
+    `SELECT g.*, g.expires_at > now() AS live, u.token_version AS current_version
+       FROM reauth_grants g JOIN users u ON u.id = g.user_id WHERE g.token_hash=$1`, [sha256(token)]);
+  if (!g || g.user_id !== userId || !g.live || g.token_version !== g.current_version) throw fail();
+  const usable = (g.purpose === purpose && !g.used_at)
+    || (purpose === 'pin_set' && g.purpose === 'payout_account' && !g.pin_set_used_at);
+  if (!usable) throw fail();
+}
+
 // Grant cookie. SameSite=Strict works: every use is a same-site fetch from our own pages.
 function setCookie(res, token) {
   res.cookie(COOKIE, token, { httpOnly: true, secure: true, sameSite: 'strict', path: '/api', maxAge: C.REAUTH_GRANT_MS });
@@ -134,4 +154,4 @@ async function revokeFromCookie(token) {
   }
 }
 
-module.exports = { PURPOSES, COOKIE, methodFor, sendCode, confirm, consume, setCookie, clearCookie, revokeFromCookie };
+module.exports = { PURPOSES, COOKIE, methodFor, sendCode, confirm, consume, peek, setCookie, clearCookie, revokeFromCookie };

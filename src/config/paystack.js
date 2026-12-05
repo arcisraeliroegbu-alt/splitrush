@@ -8,7 +8,7 @@
 //   GET  /dedicated_account/requery      asks Paystack to re-check an account for missed transfers
 //   GET  /transaction?customer=&status=success&from=   a customer's payments (missed-webhook fallback;
 //        checked against the live test API on 2026-12-04, as were the verify fields used for deposits)
-// Webhooks are signed: x-paystack-signature = HMAC-SHA512 of the raw body with the secret key.
+// Transfers (withdrawals) are listed further down. Webhooks: see verifyWebhook (W10).
 const crypto = require('crypto');
 const { AppError } = require('../utils/errors');
 
@@ -114,9 +114,125 @@ function readDedicatedAccount(raw) {
   };
 }
 
+// ---- Transfers (design/WITHDRAWALS.md, design/PAYSTACK_REFERENCE.md) ----------------------------------
+//   GET  /bank?currency=NGN&perPage=&page=   bank list (bank `code` is used everywhere else)
+//   GET  /bank/resolve?account_number=&bank_code=   the account name the bank holds
+//   POST /transferrecipient                  type nuban -> recipient_code
+//   POST /transfer                           source balance; amount in kobo; our reference (never changed)
+//   GET  /transfer/verify/:reference         the authoritative state of a transfer
+//   GET  /balance                            the Paystack balance (before retrying low-balance sends)
+// 401/403 mean OUR configuration is wrong: always "uncertain", never "refused"/"not found".
+const notFoundOrRefused = ({ res }) => [400, 404, 422].includes(res.status);
+
+async function listBanks() {
+  const banks = [];
+  for (let page = 1; page <= 10; page += 1) {
+    const result = await call(`/bank?${new URLSearchParams({ currency: 'NGN', perPage: '100', page: String(page) })}`);
+    if (!succeeded(result) || !Array.isArray(result.body.data)) throw new AppError(502, 'Could not load the bank list', 'BANK_LIST_FAILED');
+    banks.push(...result.body.data);
+    if (result.body.data.length < 100) break;
+  }
+  return banks;
+}
+
+// The bank's account name, or an AppError. Paystack's message never reaches the browser.
+async function resolveAccount({ accountNumber, bankCode }) {
+  const result = await call(`/bank/resolve?${new URLSearchParams({ account_number: accountNumber, bank_code: bankCode })}`);
+  if (succeeded(result) && result.body.data && result.body.data.account_name) return result.body.data;
+  if (notFoundOrRefused(result)) throw new AppError(422, 'Bank account could not be resolved', 'BANK_RESOLUTION_FAILED');
+  throw new AppError(502, 'Paystack is temporarily unavailable', 'PAYSTACK_UNCERTAIN');
+}
+
+async function createRecipient({ name, accountNumber, bankCode }) {
+  const result = await call('/transferrecipient', {
+    method: 'POST',
+    body: JSON.stringify({ type: 'nuban', name, account_number: accountNumber, bank_code: bankCode, currency: 'NGN' }),
+  });
+  const data = succeeded(result) && result.body.data;
+  if (data && data.recipient_code && data.active !== false) return { recipientCode: String(data.recipient_code) };
+  if (notFoundOrRefused(result)) throw new AppError(422, 'Transfer recipient was refused', 'RECIPIENT_REFUSED');
+  throw new AppError(502, 'Paystack is temporarily unavailable', 'PAYSTACK_UNCERTAIN');
+}
+
+// Never throws for the transfer outcome: { outcome: 'ok', data } | { outcome: 'refused', message } |
+// { outcome: 'uncertain' } (timeout, 5xx, our own 401/403, odd body). The caller decides.
+async function initiateTransfer({ amount, recipient, reference, reason }) {
+  let result;
+  try {
+    result = await call('/transfer', {
+      method: 'POST',
+      body: JSON.stringify({ source: 'balance', amount, currency: 'NGN', recipient, reference, reason }),
+    });
+  } catch {
+    return { outcome: 'uncertain' };
+  }
+  if (result.res.status === 200 && result.body && result.body.status === true && result.body.data && result.body.data.status) {
+    return { outcome: 'ok', data: result.body.data };
+  }
+  if (notFoundOrRefused(result)) return { outcome: 'refused', message: String((result.body && result.body.message) || '') };
+  return { outcome: 'uncertain' };
+}
+
+// { found: true, data } | { found: false } (Paystack has no transfer with this reference). Anything
+// else throws PAYSTACK_UNCERTAIN so the caller retries later instead of guessing.
+async function verifyTransfer(reference) {
+  const result = await call(`/transfer/verify/${encodeURIComponent(reference)}`);
+  if (result.res.status === 200 && succeeded(result) && result.body.data) return { found: true, data: result.body.data };
+  if (notFoundOrRefused(result)) return { found: false };
+  throw new AppError(502, 'Could not verify the transfer with Paystack', 'PAYSTACK_UNCERTAIN');
+}
+
+// NGN balance in kobo, or null if it can't be read.
+async function fetchBalance() {
+  try {
+    const result = await call('/balance');
+    if (!succeeded(result) || !Array.isArray(result.body.data)) return null;
+    const ngn = result.body.data.find((b) => b.currency === 'NGN');
+    return ngn && Number.isFinite(Number(ngn.balance)) ? Number(ngn.balance) : null;
+  } catch { return null; }
+}
+
+// ---- Webhook signature (W10) -------------------------------------------------------------------------
+// Current method: `Paystack-Signature: t=<unix>,v1=<whk_key_id>:<hex>` (one or two v1 entries during a
+// secret rotation) = HMAC-SHA512(signing secret, `${t}.${rawBody}`), rejected if t is > 300s off.
+// Fallback (deprecated x-paystack-signature, HMAC-SHA512 of the raw body with the secret key) is used
+// ONLY when the new header is absent, and the caller logs it. Returns { ok, method, reason }.
+const SIGNATURE_WINDOW_S = 300;
+const hexEqual = (a, b) => {
+  const x = Buffer.from(String(a).toLowerCase());
+  const y = Buffer.from(String(b).toLowerCase());
+  return x.length === y.length && crypto.timingSafeEqual(x, y);
+};
+function verifyWebhook(rawBody, { signature, legacy }, nowSeconds = Math.floor(Date.now() / 1000)) {
+  if (!Buffer.isBuffer(rawBody)) return { ok: false, reason: 'no raw body' };
+  if (typeof signature === 'string' && signature.trim()) {
+    const secret = process.env.PAYSTACK_WEBHOOK_SIGNING_SECRET || '';
+    if (!secret) return { ok: false, reason: 'signing secret not configured' };
+    const parts = signature.split(',').map((p) => p.trim());
+    const t = (parts.find((p) => p.startsWith('t=')) || '').slice(2);
+    if (!/^\d+$/.test(t)) return { ok: false, reason: 'no timestamp' };
+    if (Math.abs(nowSeconds - Number(t)) > SIGNATURE_WINDOW_S) return { ok: false, reason: 'stale timestamp' };
+    const expected = crypto.createHmac('sha512', secret).update(Buffer.concat([Buffer.from(`${t}.`), rawBody])).digest('hex');
+    const sigs = parts.filter((p) => p.startsWith('v1=')).map((p) => { const v = p.slice(3); const i = v.lastIndexOf(':'); return i >= 0 ? v.slice(i + 1) : v; });
+    return sigs.some((s) => /^[0-9a-f]{128}$/i.test(s) && hexEqual(s, expected))
+      ? { ok: true, method: 'signing_secret' } : { ok: false, reason: 'signature mismatch' };
+  }
+  if (typeof legacy === 'string' && legacy.trim()) {
+    return verifySignature(rawBody, legacy) ? { ok: true, method: 'legacy' } : { ok: false, reason: 'legacy signature mismatch' };
+  }
+  return { ok: false, reason: 'no signature' };
+}
+
 module.exports = {
   configured,
   verifySignature,
+  verifyWebhook,
+  listBanks,
+  resolveAccount,
+  createRecipient,
+  initiateTransfer,
+  verifyTransfer,
+  fetchBalance,
   assignDedicatedAccount,
   fetchCustomer,
   verifyTransaction,

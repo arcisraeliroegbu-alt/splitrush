@@ -17,7 +17,7 @@ const { Client } = require('pg');
 const ADMIN_URL = process.env.TEST_DATABASE_ADMIN_URL || process.env.DATABASE_URL;
 const TEST_DB = `splitrush_access_${crypto.randomBytes(4).toString('hex')}`;
 let available = Boolean(ADMIN_URL);
-let db; let pool; let wallet; let memberships; let payouts; let refunds; let disputes; let accessAdmin; let notifications; let payments;
+let db; let pool; let wallet; let withdrawals; let memberships; let payouts; let refunds; let disputes; let accessAdmin; let notifications; let payments;
 
 // ---- Simulated Flutterwave (transfers only) -------------------------------------------------------
 const flw = { counter: 0, transfers: new Map(), sent: [], failNextTransfer: null };
@@ -91,14 +91,17 @@ async function deliver(listing, m) {
   await memberships.markInvitationSent(listing.owner, m.id);
   return membership(m.id);
 }
-// The user's active, verified payout account (as Settings saves it), added agedHours ago (72h hold).
+// The user's active, verified Paystack payout account (as Settings saves it), past its hold, plus a PIN.
+const PIN = '2580';
 async function bankAccount(userId, { agedHours = 100 } = {}) {
   await db.query('UPDATE withdrawal_accounts SET is_active=false WHERE user_id=$1 AND is_active', [userId]);
+  await db.query('INSERT INTO withdrawal_pins(user_id, pin_hash) VALUES ($1,$2) ON CONFLICT (user_id) DO NOTHING',
+    [userId, await require('bcryptjs').hash(PIN, 4)]);
   const { rows: [a] } = await db.query(
     `INSERT INTO withdrawal_accounts(user_id,bank_name,bank_code,account_number,account_name,verified,created_at,updated_at,
-                                     account_last4,status,is_active,withdrawals_enabled_at)
+                                     account_last4,status,is_active,withdrawals_enabled_at,bank_provider,recipient_code)
      VALUES ($1,'Test Bank','044',$2,'Account Holder',true, now()-$3::interval, now()-$3::interval,
-             right($2,4),'verified',true, now()-$3::interval + interval '72 hours') RETURNING id`,
+             right($2,4),'verified',true, now()-$3::interval + interval '48 hours','paystack','RCP_test') RETURNING id`,
     [userId, String(1000000000 + Math.floor(Math.random() * 8999999999)).slice(0, 10), `${agedHours} hours`]);
   return a.id;
 }
@@ -130,6 +133,7 @@ test.before(async () => {
   db = require('../src/config/database');
   pool = db.pool;
   wallet = require('../src/services/walletService');
+  withdrawals = require('../src/services/withdrawalService');
   memberships = require('../src/services/membershipService');
   payouts = require('../src/services/payoutService');
   refunds = require('../src/services/refundService');
@@ -364,7 +368,8 @@ test('a refund after release becomes a sharer debt: recovered from the next earn
   assert.equal(debt.status, 'open');
   assert.equal(debt.amount, 500000);
   const account = await bankAccount(listing.owner);
-  await assert.rejects(() => wallet.withdraw(listing.owner, account, 500000, `k-${uid()}`), /owe/);
+  assert.ok(account);
+  await assert.rejects(() => withdrawals.request({ id: listing.owner, role: 'user' }, { amount: 5000, source: 'earnings', pin: PIN }, crypto.randomUUID()), /owe/);
   const second = await join(listing);
   await deliver(listing, second.m);
   await ageSeat(second.m.id, 30 * 24 + 49);
@@ -392,65 +397,8 @@ test('a sharer can choose to clear a debt from their balance', async (t) => {
   await assert.rejects(() => payouts.payDebtsFromBalance(listing.owner), /do not owe/);
 });
 
-// ---- Withdrawals ------------------------------------------------------------------------------------------
-test('withdrawals: minimum, 72h new-account wait, reserved on request, admin review, queued while transfers are off', async (t) => {
-  if (!available) return t.skip('PostgreSQL not available');
-  const user = await makeUser('saver');
-  await giveBalance(user.id, 2000000);
-  const fresh = await bankAccount(user.id, { agedHours: 1 });
-  await assert.rejects(() => wallet.withdraw(user.id, fresh, 600000, `k-${uid()}`), (e) => e.code === 'ACCOUNT_COOLING_OFF');
-  const account = await bankAccount(user.id);
-  await assert.rejects(() => wallet.withdraw(user.id, account, 400000, `k-${uid()}`), /minimum/i);
-  const key = `k-${uid()}`;
-  const w1 = await wallet.withdraw(user.id, account, 600000, key);
-  const w2 = await wallet.withdraw(user.id, account, 600000, key);        // same request sent twice
-  assert.equal(w1.id, w2.id);
-  assert.equal(w1.status, 'pending_review');
-  let w = await walletOf(user.id);
-  assert.equal(w.available_balance, 1400000);
-  assert.equal(w.reserved_balance, 600000);
-  const adminUser = await makeUser('admin', 'admin');
-  const approved = await wallet.reviewWithdrawal(adminUser.id, w1.id, 'approve');
-  assert.equal(approved.status, 'approved');
-  assert.equal(flw.sent.length, 0, 'nothing is sent while PAYOUTS_ENABLED is off');
-  assert.equal(await wallet.processApprovedWithdrawals(), 0);
-
-  process.env.PAYOUTS_ENABLED = 'true';
-  try {
-    await wallet.processApprovedWithdrawals();
-    const sent = (await db.query('SELECT * FROM wallet_withdrawals WHERE id=$1', [w1.id])).rows[0];
-    assert.equal(sent.status, 'processing');
-    assert.equal(flw.sent.filter((b) => b.reference === sent.reference).length, 1);
-    await wallet.processApprovedWithdrawals();                              // never sent twice
-    assert.equal(flw.sent.filter((b) => b.reference === sent.reference).length, 1);
-    // Verified webhook completes it; a duplicate delivery changes nothing.
-    flw.transfers.get(String(sent.flutterwave_transfer_id)).status = 'SUCCESSFUL';
-    const event = { event: 'transfer.completed', data: { id: Number(sent.flutterwave_transfer_id), reference: sent.reference, status: 'SUCCESSFUL' } };
-    await payments.processWebhook(event);
-    const dup = await payments.processWebhook(event);
-    assert.equal(dup.duplicate, true);
-    w = await walletOf(user.id);
-    assert.equal(w.reserved_balance, 0);
-    assert.equal(w.available_balance, 1400000);
-    assert.equal((await db.query('SELECT status FROM wallet_withdrawals WHERE id=$1', [w1.id])).rows[0].status, 'successful');
-
-    // A refused transfer returns the money; an uncertain one waits for an admin outcome.
-    const r1 = await wallet.withdraw(user.id, account, 500000, `k-${uid()}`);
-    flw.failNextTransfer = 400;
-    assert.equal((await wallet.reviewWithdrawal(adminUser.id, r1.id, 'approve')).status, 'failed');
-    assert.equal((await walletOf(user.id)).available_balance, 1400000);
-    const r2 = await wallet.withdraw(user.id, account, 500000, `k-${uid()}`);
-    flw.failNextTransfer = 502;
-    assert.equal((await wallet.reviewWithdrawal(adminUser.id, r2.id, 'approve')).status, 'uncertain');
-    assert.equal((await walletOf(user.id)).available_balance, 900000, 'uncertain money stays reserved');
-    await wallet.resolveUncertainWithdrawal(adminUser.id, r2.id, 'failed', 'Not in the Flutterwave dashboard');
-    assert.equal((await walletOf(user.id)).available_balance, 1400000);
-  } finally { process.env.PAYOUTS_ENABLED = 'false'; }
-
-  const r3 = await wallet.withdraw(user.id, account, 500000, `k-${uid()}`);
-  await wallet.reviewWithdrawal(adminUser.id, r3.id, 'reject', 'Account name does not match the member');
-  assert.equal((await walletOf(user.id)).available_balance, 1400000, 'rejected: money returned');
-});
+// Withdrawals themselves (Paystack transfers, PIN, limits, review, webhooks) are tested in
+// test/withdrawals.test.js; the old Flutterwave payout path was retired (design/WITHDRAWALS.md).
 
 // ---- Renewal, disputes, notifications ----------------------------------------------------------------------
 test('renewal costs the same as joining and starts right after the current month', async (t) => {
@@ -528,7 +476,11 @@ test('permissions: people only reach their own seats, cases, earnings and withdr
   assert.equal(asSharer.suggestedRefund, undefined, 'admin-only money details are hidden from participants');
   const strangerAccount = await bankAccount(stranger.id);
   await giveBalance(stranger.id, 1000000);
-  await assert.rejects(() => wallet.withdraw(joiner.id, strangerAccount, 500000, `k-${uid()}`), (e) => e.code === 'NO_PAYOUT_ACCOUNT', 'cannot withdraw to someone else\'s account');
+  assert.ok(strangerAccount);
+  await db.query('INSERT INTO withdrawal_pins(user_id, pin_hash) VALUES ($1,$2) ON CONFLICT (user_id) DO NOTHING', [joiner.id, await require('bcryptjs').hash(PIN, 4)]);
+  await giveBalance(joiner.id, 1000000);
+  await assert.rejects(() => withdrawals.request({ id: joiner.id, role: 'user' }, { amount: 5000, source: 'spending', pin: PIN }, crypto.randomUUID()),
+    (e) => e.code === 'NO_PAYOUT_ACCOUNT', "withdrawals only go to your own account; another member's is never used");
   const earnings = await payouts.getEarnings(stranger.id);
   assert.equal(earnings.items.length, 0);
   const list = await memberships.listForUser(listing.owner);

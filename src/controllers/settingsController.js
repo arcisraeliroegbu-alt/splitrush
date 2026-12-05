@@ -80,6 +80,19 @@ exports.setLegalName = asyncHandler(async (req, res) => {
   res.json(result);
 });
 
+// Withdrawal PIN (design/WITHDRAWALS.md Part 4A).
+const pins = require('../services/pinService');
+exports.setPin = asyncHandler(async (req, res) => {
+  const result = await pins.setPin(req.user.id, req.body, req.cookies[reauth.COOKIE]);
+  res.status(201).json(result);
+});
+exports.changePin = asyncHandler(async (req, res) => res.json(await pins.changePin(req.user.id, req.body)));
+exports.resetPin = asyncHandler(async (req, res) => {
+  const result = await pins.resetPin(req.user.id, req.body, req.cookies[reauth.COOKIE]);
+  reauth.clearCookie(res);                         // the pin_reset grant was used
+  res.json(result);
+});
+
 exports.setNotifications = asyncHandler(async (req, res) => res.json(await settings.setEmailReminders(req.user.id, req.body.emailReminders)));
 
 exports.changePassword = asyncHandler(async (req, res) => {

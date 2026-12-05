@@ -1,6 +1,8 @@
 const { asyncHandler } = require('../utils/errors');
 const wallet = require('../services/walletService');
 const paystackFunding = require('../services/paystackFundingService');
+const withdrawals = require('../services/withdrawalService');
+const payoutAccounts = require('../services/payoutAccountService');
 
 exports.get = asyncHandler(async (req, res) => res.json(await wallet.getWallet(req.user.id)));
 exports.provisionVirtualAccount = asyncHandler(async (req, res) =>
@@ -31,7 +33,14 @@ exports.cancelFunding = asyncHandler(async (req, res) =>
   res.json(await wallet.cancelWalletFunding(req.user.id, req.params.id)));
 exports.cancelBankTransfer = asyncHandler(async (req, res) =>
   res.json(await wallet.cancelBankTransfer(req.user.id, req.params.id)));
-exports.withdraw = asyncHandler(async (req, res) =>
-  res.status(201).json(await wallet.withdraw(req.user.id, req.body.accountId, req.body.amount, req.get('idempotency-key'), req.body.source)));
-exports.banks = asyncHandler(async (req, res) => res.json(await wallet.listBanks()));
+// Withdrawals (design/WITHDRAWALS.md): the browser sends amount (whole naira), source, PIN and an
+// Idempotency-Key; the server decides everything else.
+exports.withdrawStatus = asyncHandler(async (req, res) => res.json(await withdrawals.status(req.user.id)));
+exports.withdrawQuote = asyncHandler(async (req, res) => res.json(await withdrawals.quote(req.user.id, req.body)));
+exports.withdraw = asyncHandler(async (req, res) => {
+  const result = await withdrawals.request(req.user, req.body, req.get('idempotency-key'));
+  res.status(result.repeated ? 200 : 201).json(result);
+});
+exports.withdrawals = asyncHandler(async (req, res) => res.json(await withdrawals.list(req.user.id)));
+exports.banks = asyncHandler(async (req, res) => res.json(await payoutAccounts.listBanks()));
 exports.withdrawalAccounts = asyncHandler(async (req, res) => res.json(await wallet.listWithdrawalAccounts(req.user.id)));

@@ -15,7 +15,6 @@ const jobs = [
   ['reconcileRefunds', '*/5 * * * *', require('./reconcileRefunds')],
   ['escalateUnresolved', '*/15 * * * *', require('./escalateUnresolved')],
   ['sendNotificationEmails', '* * * * *', require('./sendNotificationEmails')],
-  ['processWithdrawals', '*/5 * * * *', require('./processWithdrawals')],
   ['evaluateFundsRelease', '0 * * * *', require('./evaluateFundsRelease')],
   ['recalculateTiers', '0 3 * * *', { run: () => trust.recalculateAll(db) }],
 ];

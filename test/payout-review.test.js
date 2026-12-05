@@ -10,20 +10,22 @@ const path = require('path');
 const crypto = require('crypto');
 require('dotenv').config({ path: path.join(__dirname, '..', '.env') });
 process.env.PAYMENT_PROVIDER = 'flutterwave';
-delete process.env.PAYSTACK_SECRET_KEY;
+process.env.PAYSTACK_SECRET_KEY = 'sk_test_fake_for_tests';   // the fake Paystack below answers every call
 delete process.env.PAYSTACK_DVA_PREFERRED_BANK;
 const { Client } = require('pg');
 
 const ADMIN_URL = process.env.TEST_DATABASE_ADMIN_URL || process.env.DATABASE_URL;
 const TEST_DB = `splitrush_payoutrev_${crypto.randomBytes(4).toString('hex')}`;
 let available = Boolean(ADMIN_URL);
-let db; let pool; let server; let base; let jwt; let bcrypt; let wallet; let payout; let reauth;
+let db; let pool; let server; let base; let jwt; let bcrypt; let payout; let reauth; let withdrawals;
 
 // ---- Fakes ----------------------------------------------------------------------------------------
-const BANK_NAMES = {
+const fakePaystack = require('./helpers/fakePaystack');
+const BANK_NAMES = fakePaystack.state.names;
+Object.assign(BANK_NAMES, {
   '0123456789': 'ADA OKAFOR', '1234509876': 'OKAFOR ADA N', '5555566666': 'TUNDE BAKARE', '1111111111': 'DOE JOHN CHUKWUEMEKA',
   '2222222222': 'JOHN DOE', '3333333333': 'MR MUSA BELLO ALHAJI', '4444444444': 'ADA OKAFOR VENTURES NIG', '7777777777': 'ADA OKAFOR',
-};
+});
 // acct(name): a fresh account number the fake bank resolves to `name`, so tests never share accounts
 // by accident (sharing one is itself a review flag).
 const issued = new Set(Object.keys(BANK_NAMES));
@@ -34,22 +36,7 @@ function acct(name) {
   BANK_NAMES[n] = name;
   return n;
 }
-const flwCalls = [];
 let realFetch;
-async function fakeFlutterwave(url, options = {}) {
-  const u = new URL(url);
-  const body = options.body ? JSON.parse(options.body) : {};
-  flwCalls.push({ path: u.pathname, body });
-  const json = (status, data) => new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json' } });
-  if (u.pathname.endsWith('/banks/NG')) return json(200, { status: 'success', data: [{ id: 1, code: '044', name: 'Access Bank' }, { id: 2, code: '058', name: 'GTBank' }] });
-  if (u.pathname.endsWith('/accounts/resolve')) {
-    const name = BANK_NAMES[body.account_number];
-    return name ? json(200, { status: 'success', data: { account_number: body.account_number, account_name: name } })
-      : json(400, { status: 'error', message: 'PROVIDER SECRET DETAIL' });
-  }
-  if (u.pathname.endsWith('/transfers')) return json(200, { status: 'success', data: { id: 9911, status: 'NEW' } });
-  return json(404, { status: 'error', message: 'not faked' });
-}
 const codes = [];       // emailed "Confirm it's you" codes (captured from the fake email service)
 
 async function api(user, method, url, body, { csrf = true, token, grant } = {}) {
@@ -102,7 +89,13 @@ async function savePayout(u, accountNumber, bankCode = '044') {
 const rowsOf = async (userId) => (await db.query('SELECT * FROM withdrawal_accounts WHERE user_id=$1 ORDER BY created_at', [userId])).rows;
 const activeRow = async (userId) => (await db.query('SELECT * FROM withdrawal_accounts WHERE user_id=$1 AND is_active', [userId])).rows[0];
 const notes = async (userId, type) => (await db.query('SELECT message FROM notifications WHERE user_id=$1 AND type=$2 ORDER BY created_at', [userId, type])).rows.map((r) => r.message);
-const withdraw = (u, accountId) => wallet.withdraw(u.id, accountId, 600000, `k-${uid()}`, 'spending');
+// A ₦6,000 withdrawal from Spending with a PIN (withdrawals always go to the active payout account).
+const PIN = '2580';
+async function withdraw(u) {
+  await db.query('INSERT INTO withdrawal_pins(user_id, pin_hash) VALUES ($1,$2) ON CONFLICT (user_id) DO NOTHING', [u.id, await bcrypt.hash(PIN, 4)]);
+  return withdrawals.request({ id: u.id, role: u.role || 'user' }, { amount: 6000, source: 'spending', pin: PIN }, crypto.randomUUID());
+}
+const accountOf = async (w) => (await db.query('SELECT withdrawal_account_id FROM wallet_withdrawals WHERE id=$1', [w.id])).rows[0].withdrawal_account_id;
 
 test.before(async () => {
   if (!available) return;
@@ -123,12 +116,12 @@ test.before(async () => {
     PAYOUT_FINGERPRINT_KEY: crypto.randomBytes(32).toString('hex'),
   });
   realFetch = global.fetch;
-  global.fetch = (u, o) => (String(u).startsWith('http://127.0.0.1') ? realFetch(u, o) : fakeFlutterwave(u, o));
+  fakePaystack.install(realFetch);
   jwt = require('jsonwebtoken');
   bcrypt = require('bcryptjs');
   db = require('../src/config/database');
   pool = db.pool;
-  wallet = require('../src/services/walletService');
+  withdrawals = require('../src/services/withdrawalService');
   payout = require('../src/services/payoutAccountService');
   reauth = require('../src/services/reauthService');
   const emailService = require('../src/services/emailService');
@@ -287,7 +280,7 @@ it('admin approve: first account verified and withdrawable immediately; user tol
   await savePayout(u, acct('TUNDE BAKARE'));                                                // mismatch -> review
   const row = await activeRow(u.id);
   assert.ok((await db.query(`SELECT 1 FROM notifications WHERE user_id=$1 AND type='payout_account_review'`, [adminA.id])).rowCount >= 1, 'owner/admin alert');
-  await assert.rejects(() => withdraw(u, row.id), (e) => e.code === 'PAYOUT_ACCOUNT_NOT_VERIFIED', 'pending review: no withdrawals');
+  await assert.rejects(() => withdraw(u), (e) => e.code === 'PAYOUT_ACCOUNT_NOT_VERIFIED', 'pending review: no withdrawals');
   const res = await api(adminA, 'POST', `/api/admin/payout-accounts/${row.id}/review`, { decision: 'approve', note: 'Checked the bank app screenshot.' });
   assert.equal(res.status, 200);
   const after = await activeRow(u.id);
@@ -295,7 +288,7 @@ it('admin approve: first account verified and withdrawable immediately; user tol
   assert.equal(after.reviewed_by, adminA.id);
   assert.ok(after.reviewed_at);
   assert.equal(after.review_note, 'Checked the bank app screenshot.');
-  assert.equal((await withdraw(u, row.id)).status, 'pending_review', 'first account: no hold, withdrawal accepted straight away');
+  assert.equal((await withdraw(u)).status, 'pending', 'first account: no hold, withdrawal accepted straight away');
   assert.match((await notes(u.id, 'payout_account_reviewed'))[0], /^Your payout account has been approved/);
   assert.equal((await db.query(`SELECT 1 FROM audit_logs WHERE user_id=$1 AND action='payout_account.review_approve' AND entity_id=$2`, [adminA.id, row.id])).rowCount, 1);
 });
@@ -315,8 +308,10 @@ it('a change waits for review while the old account stays active; approval swaps
   assert.equal(waiting.is_active, false);
   assert.equal(waiting.replaces_account_id, old.id);
   assert.equal((await api(u, 'GET', '/api/settings')).body.payoutChange.maskedNumber, `******${newNumber.slice(-4)}`);
-  await assert.rejects(() => withdraw(u, waiting.id), (e) => e.code === 'NO_PAYOUT_ACCOUNT', 'the waiting account can\'t receive withdrawals');
-  assert.equal((await withdraw(u, old.id)).status, 'pending_review', 'the old account still works');
+  const meanwhile = await withdraw(u);
+  assert.equal(meanwhile.status, 'pending', 'the old account still works');
+  assert.equal(await accountOf(meanwhile), old.id, 'withdrawals go to the old account, never the waiting one');
+  await db.query(`UPDATE wallet_withdrawals SET status='successful' WHERE id=$1`, [meanwhile.id]);   // finished (W6 allows one at a time)
   await db.query(`UPDATE withdrawal_accounts SET created_at = now() - interval '10 hours', withdrawals_enabled_at = now() - interval '10 hours' + interval '48 hours' WHERE id=$1`, [waiting.id]);
   const before = (await db.query('SELECT withdrawals_enabled_at FROM withdrawal_accounts WHERE id=$1', [waiting.id])).rows[0].withdrawals_enabled_at;
   assert.equal((await api(adminA, 'POST', `/api/admin/payout-accounts/${waiting.id}/review`, { decision: 'approve' })).status, 200);
@@ -328,7 +323,7 @@ it('a change waits for review while the old account stays active; approval swaps
   assert.equal(+new Date(swapped.withdrawals_enabled_at), +new Date(before), 'approval does not restart the hold');
   const holdLeft = (new Date(swapped.withdrawals_enabled_at) - Date.now()) / 3600000;
   assert.ok(holdLeft > 37.9 && holdLeft < 38.1, `48h from when it was added (${holdLeft}h left)`);
-  await assert.rejects(() => withdraw(u, swapped.id), (e) => e.code === 'ACCOUNT_COOLING_OFF');
+  await assert.rejects(() => withdraw(u), (e) => e.code === 'ACCOUNT_COOLING_OFF');
 });
 
 it('admin reject: rejected and inactive, the previous verified account stays active, user told the reason', async () => {
@@ -351,7 +346,8 @@ it('admin reject: rejected and inactive, the previous verified account stays act
   assert.equal((await activeRow(u.id)).id, old.id, 'previous verified account remains active');
   const told = (await notes(u.id, 'payout_account_reviewed')).pop();
   assert.match(told, /was not approved: Account belongs to someone else\. Please add a bank account in your own name\./);
-  await assert.rejects(() => withdraw(u, r.id), (e) => e.code === 'NO_PAYOUT_ACCOUNT', 'a rejected account can\'t receive withdrawals');
+  const after = await withdraw(u);
+  assert.equal(await accountOf(after), old.id, 'a rejected account never receives withdrawals; the old one does');
   assert.equal((await db.query(`SELECT 1 FROM audit_logs WHERE user_id=$1 AND action='payout_account.review_reject'`, [adminA.id])).rowCount, 1);
 
   // A first account that is rejected leaves no active account.
@@ -505,10 +501,10 @@ it('password change, password reset and completed email change pause withdrawals
   assert.equal((await savePayout(u, acct('ADA OKAFOR'))).body.account.status, 'verified');
   const row = await activeRow(u.id);
   await api(u, 'POST', '/api/settings/password', { currentPassword: PASSWORD, newPassword: 'another long password', confirmPassword: 'another long password' });
-  await assert.rejects(() => withdraw(u, row.id), (e) => e.code === 'SECURITY_COOLDOWN' && /paused until/.test(e.message));
+  await assert.rejects(() => withdraw(u), (e) => e.code === 'SECURITY_COOLDOWN' && /paused until/.test(e.message));
   assert.match((await notes(u.id, 'security_alert')).pop(), /For your protection, withdrawals are paused until/);
   await db.query('UPDATE users SET withdrawals_blocked_until = now() - interval \'1 minute\' WHERE id=$1', [u.id]);
-  assert.equal((await withdraw(u, row.id)).status, 'pending_review', 'allowed once the cooldown is over');
+  assert.equal((await withdraw(u)).status, 'pending', 'allowed once the cooldown is over');
 
   // Email change completed -> cooldown.
   const e = await makeUser();
@@ -533,9 +529,12 @@ it('password change, password reset and completed email change pause withdrawals
   await savePayout(h, acct('ADA OKAFOR'), '058');
   const changed = await activeRow(h.id);
   await db.query('UPDATE users SET withdrawals_blocked_until = now() + interval \'1 hour\' WHERE id=$1', [h.id]);
-  await assert.rejects(() => withdraw(h, changed.id), (err) => err.code === 'ACCOUNT_COOLING_OFF');
+  // §5.2 order: the cooldown (step 6) is checked before the account hold (step 7); both must pass.
+  await assert.rejects(() => withdraw(h), (err) => err.code === 'SECURITY_COOLDOWN');
+  await db.query('UPDATE users SET withdrawals_blocked_until = now() - interval \'1 minute\' WHERE id=$1', [h.id]);
+  await assert.rejects(() => withdraw(h), (err) => err.code === 'ACCOUNT_COOLING_OFF');
   await db.query(`UPDATE withdrawal_accounts SET withdrawals_enabled_at = now() - interval '1 minute' WHERE id=$1`, [changed.id]);
-  await assert.rejects(() => withdraw(h, changed.id), (err) => err.code === 'SECURITY_COOLDOWN');
+  assert.equal((await withdraw(h)).status, 'pending', 'allowed once both have passed');
 });
 
 // ---- Carried over from the Settings tests ----------------------------------------------------------------
@@ -545,7 +544,7 @@ it('the bank name comes from the bank; failures are blocked with our own message
   assert.deepEqual(ok.body, { bankName: 'Access Bank', maskedNumber: '******6789', accountName: 'ADA OKAFOR', nameMatched: true, message: null });
   const failed = await api(u, 'POST', '/api/settings/payout-account/resolve', { bankCode: '044', accountNumber: '9999999999' });
   assert.equal(failed.status, 422);
-  assert.ok(!failed.text.includes('PROVIDER SECRET'));
+  assert.ok(!failed.text.includes('Could not resolve account name'), "Paystack's own message never reaches the browser");
   const mine = acct('ADA OKAFOR');
   const saved = await savePayout(u, mine);
   assert.ok(!saved.text.includes(mine));
@@ -554,20 +553,21 @@ it('the bank name comes from the bank; failures are blocked with our own message
   assert.equal((await savePayout(u, mine)).body.code, 'SAME_PAYOUT_ACCOUNT');
 });
 
-it('approved withdrawals are sent to the decrypted account number', async () => {
+it("withdrawals are sent to the payout account's Paystack recipient, never with raw bank details", async () => {
   const u = await makeUser();
-  const adminA = await makeUser({ first: 'Admin', last: 'Seven', role: 'admin' });
-  const number = acct('ADA OKAFOR');
-  await savePayout(u, number);
+  await savePayout(u, acct('ADA OKAFOR'));
   const row = await activeRow(u.id);
-  const w = await withdraw(u, row.id);
+  assert.equal(row.bank_provider, 'paystack');
+  assert.match(row.recipient_code, /^RCP_/);
   process.env.PAYOUTS_ENABLED = 'true';
   try {
-    flwCalls.length = 0;
-    assert.equal((await wallet.reviewWithdrawal(adminA.id, w.id, 'approve')).status, 'processing');
-    const transfer = flwCalls.find((c) => c.path.endsWith('/transfers'));
-    assert.equal(transfer.body.account_number, number);
-    assert.equal(transfer.body.beneficiary_name, 'ADA OKAFOR');
+    fakePaystack.state.calls.length = 0;
+    const w = await withdraw(u);
+    assert.equal(w.status, 'processing');
+    const transfer = fakePaystack.state.calls.find((c) => c.path === '/transfer');
+    assert.equal(transfer.body.recipient, row.recipient_code);
+    assert.equal(transfer.body.source, 'balance');
+    assert.equal(transfer.body.account_number, undefined, 'no raw account number is sent');
   } finally { process.env.PAYOUTS_ENABLED = 'false'; }
 });
 

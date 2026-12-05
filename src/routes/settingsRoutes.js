@@ -33,6 +33,7 @@ const limits = {
   revoke: perUser(HOUR, 5),
   notifications: perUser(HOUR, 30),
   legalName: perUser(HOUR, 10),
+  pin: perUser(HOUR, 10),
 };
 // "Confirm it's you" (design/WITHDRAWALS.md Part 4C): wrong passwords (and wrong codes) count towards
 // their own 5 per 15 minutes per user; codes are also limited per code and per hour in reauthService.
@@ -40,7 +41,7 @@ const confirmWrong = perUser(15 * MINUTE, 5, {
   skipSuccessfulRequests: true,
   requestWasSuccessful: (_req, res) => res.statusCode !== 403,
 });
-const purpose = z.enum(['payout_account', 'legal_name']);
+const purpose = z.enum(['payout_account', 'legal_name', 'pin_set', 'pin_reset']);
 
 const password = z.string({ required_error: 'Enter your current password' }).min(1, 'Enter your current password').max(128);
 const accountFields = {
@@ -72,6 +73,12 @@ router.post('/confirm', confirmWrong, validate(z.object({
   password: z.string().min(1).max(128).optional(),
   code: z.string().trim().regex(/^\d{6}$/, 'Enter the 6-digit code').optional(),
 }).strict()), c.confirm);
+
+// Withdrawal PIN (design/WITHDRAWALS.md Part 4A). Set and reset need a grant; change needs the current PIN.
+const pinField = z.string().regex(/^\d{4}$/, 'Your PIN must be 4 digits');
+router.post('/pin', limits.pin, validate(z.object({ pin: pinField, confirmPin: z.string() }).strict()), c.setPin);
+router.post('/pin/change', limits.pin, validate(z.object({ currentPin: pinField, pin: pinField, confirmPin: z.string() }).strict()), c.changePin);
+router.post('/pin/reset', limits.pin, validate(z.object({ pin: pinField, confirmPin: z.string() }).strict()), c.resetPin);
 // Legal name: first set needs nothing; a later change needs a legal_name grant.
 router.put('/legal-name', limits.legalName, validate(z.object({
   legalName: z.string({ required_error: 'Enter your full name' }).max(200),

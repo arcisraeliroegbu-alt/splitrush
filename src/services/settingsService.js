@@ -73,6 +73,7 @@ async function overview(userId) {
     legalNameLocked: Boolean(verified),
     confirmMethod: u.has_password ? 'password' : 'email_code',
     withdrawalsPausedUntil: u.cooling ? u.withdrawals_blocked_until : null,
+    withdrawalPin: await require('./pinService').state(userId),
     withdrawalsPausedText: u.cooling ? require('../utils/dates').lagosDateTime(u.withdrawals_blocked_until) : null,
   };
 }

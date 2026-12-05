@@ -12,9 +12,7 @@ const ledger = require('./ledgerService');
 const { serviceAllows, isSecretMethod } = require('../utils/accessMethods');
 const { audit } = require('../utils/audit');
 const { notify, notifyAdmins } = require('./notificationService');
-const { getSetting } = require('../config/settings');
 const payoutAccounts = require('./payoutAccountService');
-const { lagosDateTime } = require('../utils/dates');
 const MIN_DEPOSIT = 100000;
 const MAX_DEPOSIT = 2000000;
 const MAX_WALLET_BALANCE = 5000000;
@@ -1002,26 +1000,7 @@ async function reconcileWalletFunding() {
   }
 }
 
-// ---- Bank accounts and withdrawals --------------------------------------------------------------
-// Agreed rules: any wallet balance (joiner or sharer) can be withdrawn; every withdrawal is reviewed
-// by an admin; nothing is sent while PAYOUTS_ENABLED is off (approved withdrawals wait in a queue);
-// SplitRush absorbs the Flutterwave transfer fee; minimum is the admin-editable `min_payout` setting;
-// no withdrawal for 72h after a bank account is added or changed; none while the user owes a debt.
-const payoutsEnabled = () => process.env.PAYOUTS_ENABLED === 'true';
-let bankCache = { at: 0, banks: [] };
-
-async function listBanks() {
-  if (Date.now() - bankCache.at < 6 * C.HOUR && bankCache.banks.length) return bankCache.banks;
-  const raw = await flw.getBanks('NG');
-  const banks = (Array.isArray(raw) ? raw : [])
-    .filter((b) => b && b.code && b.name)
-    .map((b) => ({ code: String(b.code), name: String(b.name) }))
-    .sort((a, b) => a.name.localeCompare(b.name));
-  if (!banks.length) throw new AppError(502, 'Flutterwave did not return a bank list', 'BANK_LIST_FAILED');
-  bankCache = { at: Date.now(), banks };
-  return banks;
-}
-
+// ---- Payout account (withdrawals themselves are in withdrawalService, sent with Paystack) -----------
 // The withdraw dialog's account: the user's one active payout account (added and changed only in
 // Settings), masked, with its review status and the time withdrawals to it open. [] if none.
 async function listWithdrawalAccounts(userId) {
@@ -1031,206 +1010,6 @@ async function listWithdrawalAccounts(userId) {
 
 // source: 'spending' (top-ups and refunds) or 'earnings' (released sharer earnings). Agreed: the two
 // balances are separate; each withdrawal comes out of exactly one of them.
-async function withdraw(userId, accountId, amount, idempotencyKey, source = 'spending') {
-  if (!['spending', 'earnings'].includes(source)) throw new AppError(422, 'Choose which balance to withdraw from');
-  const column = source === 'earnings' ? 'earnings_balance' : 'available_balance';
-  if (!idempotencyKey) throw new AppError(400, 'Idempotency-Key header is required');
-  return db.withTransaction(async (c) => {
-    await ensureWallet(c, userId);
-    const { rows: [wallet] } = await c.query('SELECT * FROM wallets WHERE user_id=$1 FOR UPDATE', [userId]);
-    const { rows: [dup] } = await c.query('SELECT * FROM wallet_withdrawals WHERE user_id=$1 AND idempotency_key=$2', [userId, idempotencyKey]);
-    if (dup) return dup;                                                        // the same request sent twice
-    // Approved guard (design/SETTINGS.md §5.4.5): only the user's ACTIVE payout account, verified
-    // (name matched or approved by an admin) and past its hold.
-    const { rows: [account] } = await c.query(
-      `SELECT *, withdrawals_enabled_at > now() AS on_hold
-         FROM withdrawal_accounts WHERE id=$1 AND user_id=$2 AND is_active`, [accountId, userId]);
-    if (!account) throw new AppError(404, 'Add a payout account in Settings first', 'NO_PAYOUT_ACCOUNT');
-    if (account.status !== 'verified') throw new AppError(403, 'Your payout account is waiting for review. You can withdraw once it is approved.', 'PAYOUT_ACCOUNT_NOT_VERIFIED');
-    if (account.on_hold) {
-      throw new AppError(403, `For your security, withdrawals to a changed payout account start ${Math.round(C.PAYOUT_CHANGE_HOLD_MS / C.HOUR)} hours after it was added (from ${lagosDateTime(account.withdrawals_enabled_at)}).`, 'ACCOUNT_COOLING_OFF');
-    }
-    // Security cooldown after a password, email or legal-name change (design/WITHDRAWALS.md Part 4B).
-    const { rows: [pause] } = await c.query(
-      'SELECT withdrawals_blocked_until, withdrawals_blocked_until > now() AS active FROM users WHERE id=$1', [userId]);
-    if (pause.active) {
-      throw new AppError(403, `For your protection, withdrawals are paused until ${lagosDateTime(pause.withdrawals_blocked_until)} after a recent security change.`, 'SECURITY_COOLDOWN');
-    }
-    if (!Number.isInteger(amount) || amount <= 0) throw new AppError(422, 'Invalid withdrawal amount');
-    const min = await getSetting('min_payout');
-    if (amount < min) throw new AppError(422, `The minimum withdrawal is ₦${(min / 100).toLocaleString('en-NG')}`, 'BELOW_MINIMUM');
-    const { rows: [owed] } = await c.query(
-      `SELECT COALESCE(sum(amount - recovered_amount),0)::bigint AS n FROM sharer_debts WHERE owner_id=$1 AND status IN ('open','pending')`, [userId]);
-    if (owed.n > 0) throw new AppError(403, 'Withdrawals are paused until the amount you owe SplitRush is cleared.', 'DEBT_OUTSTANDING');
-    if (wallet.status !== 'active') throw new AppError(403, 'Wallet is frozen');
-    if (Number(wallet[column]) < amount) throw new AppError(422, `Insufficient ${source === 'earnings' ? 'Earnings' : 'wallet'} balance`, 'INSUFFICIENT_FUNDS');
-    const reference = `WD-${crypto.randomUUID()}`;
-    const { rows: [withdrawal] } = await c.query(
-      `INSERT INTO wallet_withdrawals(user_id,wallet_id,withdrawal_account_id,amount,currency,status,reference,idempotency_key,source)
-       VALUES ($1,$2,$3,$4,'NGN','pending_review',$5,$6,$7) RETURNING *`,
-      [userId, wallet.id, account.id, amount, reference, idempotencyKey, source]);
-    await c.query(`UPDATE wallets SET ${column}=${column}-$2,reserved_balance=reserved_balance+$2,updated_at=now() WHERE id=$1`, [wallet.id, amount]);
-    await c.query(
-      `INSERT INTO wallet_transactions(wallet_id,user_id,type,amount,currency,status,reference,reference_type,reference_id,description,balance_type)
-       VALUES ($1,$2,'withdrawal',$3,'NGN','pending',$4,'withdrawal',$5,'Withdrawal requested (awaiting review)',$6)`,
-      [wallet.id, userId, amount, reference, withdrawal.id, source]);
-    await notifyAdmins(c, 'withdrawal_review', `A withdrawal of ₦${(amount / 100).toLocaleString('en-NG')} is waiting for review.`, { withdrawalId: withdrawal.id });
-    await audit(c, { userId, action: 'wallet.withdrawal.request', entityType: 'wallet_withdrawal', entityId: withdrawal.id, details: { amount, accountId: account.id } });
-    return withdrawal;
-  });
-}
-
-// Returns reserved withdrawal money to the user's available balance (rejected or failed).
-async function returnWithdrawalFunds(c, w, { status, reason, ledgerReversal }) {
-  const column = w.source === 'earnings' ? 'earnings_balance' : 'available_balance';   // back to the balance it came from
-  await c.query(
-    `UPDATE wallets SET ${column}=${column}+$2,reserved_balance=GREATEST(reserved_balance-$2,0),updated_at=now() WHERE id=$1`,
-    [w.wallet_id, w.amount]);
-  await c.query(`UPDATE wallet_withdrawals SET status=$2,failure_reason=$3,processed_at=now() WHERE id=$1`, [w.id, status, reason]);
-  await c.query(
-    `INSERT INTO wallet_transactions(wallet_id,user_id,type,amount,currency,status,reference,reference_type,reference_id,description,balance_type)
-     VALUES ($1,$2,'withdrawal_reversal',$3,'NGN','reversed',$4,'withdrawal',$5,$6,$7) ON CONFLICT(reference) DO NOTHING`,
-    [w.wallet_id, w.user_id, w.amount, `${w.reference}:reversal`, w.id, status === 'rejected' ? 'Withdrawal not approved; funds returned' : 'Withdrawal failed; funds returned', w.source || 'spending']);
-  if (ledgerReversal) {
-    await ledger.record(c, { type: 'withdrawal_reversal', refType: 'wallet_withdrawal', refId: w.id, from: C.ACCOUNTS.PAYOUTS_CLEARING, to: C.ACCOUNTS.HELD, amount: w.amount, currency: w.currency });
-  }
-  await notify(c, w.user_id, 'withdrawal_returned', `Your withdrawal of ₦${(w.amount / 100).toLocaleString('en-NG')} was ${status === 'rejected' ? 'not approved' : 'not completed'}; the money is back in your wallet.`, { withdrawalId: w.id });
-}
-
-// Marks a withdrawal as handed to Flutterwave (the money leaves held customer funds).
-async function markWithdrawalSent(c, w, transferId) {
-  await c.query(`UPDATE wallet_withdrawals SET status='processing',flutterwave_transfer_id=COALESCE($2,flutterwave_transfer_id),processed_at=now() WHERE id=$1`,
-    [w.id, transferId ? String(transferId) : null]);
-  await ledger.record(c, { type: 'withdrawal_sent', refType: 'wallet_withdrawal', refId: w.id, from: C.ACCOUNTS.HELD, to: C.ACCOUNTS.PAYOUTS_CLEARING, amount: w.amount, currency: w.currency });
-}
-
-async function reviewWithdrawal(adminId, withdrawalId, action, note) {
-  const result = await db.withTransaction(async (c) => {
-    const { rows: [w] } = await c.query('SELECT * FROM wallet_withdrawals WHERE id=$1 FOR UPDATE', [withdrawalId]);
-    if (!w) throw new AppError(404, 'Withdrawal not found');
-    if (action === 'approve') {
-      if (w.status !== 'pending_review') throw new AppError(409, 'This withdrawal is not awaiting review');
-      await c.query(`UPDATE wallet_withdrawals SET status='approved',reviewed_by=$2,reviewed_at=now(),review_note=$3 WHERE id=$1`, [w.id, adminId, note || null]);
-      await notify(c, w.user_id, 'withdrawal_approved', payoutsEnabled()
-        ? 'Your withdrawal was approved and is being sent to your bank.'
-        : 'Your withdrawal was approved. It will be sent as soon as SplitRush bank transfers are switched on.', { withdrawalId: w.id });
-    } else {
-      if (!['pending_review', 'approved'].includes(w.status)) throw new AppError(409, 'This withdrawal can no longer be rejected');
-      await c.query('UPDATE wallet_withdrawals SET reviewed_by=$2,reviewed_at=now(),review_note=$3 WHERE id=$1', [w.id, adminId, note]);
-      await returnWithdrawalFunds(c, w, { status: 'rejected', reason: note, ledgerReversal: false });
-    }
-    await audit(c, { userId: adminId, action: `withdrawal.${action}`, entityType: 'wallet_withdrawal', entityId: w.id, details: { amount: w.amount, note } });
-    return { id: w.id, status: action === 'approve' ? 'approved' : 'rejected' };
-  });
-  if (result.status === 'approved' && payoutsEnabled()) return sendWithdrawal(withdrawalId);
-  return result;
-}
-
-// Sends one approved withdrawal. Claimed first (approved -> processing) so it can never be sent twice.
-// A clear refusal from Flutterwave (4xx) returns the money; anything uncertain is NEVER retried
-// automatically: it waits for the transfer webhook or an admin who checked the Flutterwave dashboard.
-async function sendWithdrawal(withdrawalId) {
-  if (!payoutsEnabled()) return { id: withdrawalId, status: 'approved', queued: true };
-  const claimed = await db.withTransaction(async (c) => {
-    const { rows: [w] } = await c.query(
-      `SELECT w.*, a.bank_code, a.account_number, a.account_name,
-              a.account_number_enc, a.account_number_nonce, a.account_number_tag, a.account_number_key_version
-         FROM wallet_withdrawals w
-         JOIN withdrawal_accounts a ON a.id=w.withdrawal_account_id WHERE w.id=$1 FOR UPDATE OF w`, [withdrawalId]);
-    if (!w || w.status !== 'approved') return null;
-    // Approved change: the number is stored encrypted. If it can't be decrypted this throws, the
-    // transaction rolls back and the withdrawal stays approved (nothing is sent).
-    w.account_number = payoutAccounts.accountNumberFor(w);
-    await c.query(`UPDATE wallet_withdrawals SET status='processing',processed_at=now() WHERE id=$1`, [w.id]);
-    return w;
-  });
-  if (!claimed) return { id: withdrawalId, status: 'not_approved' };
-  try {
-    const transfer = await flw.createTransfer({
-      reference: claimed.reference, amount: toNaira(claimed.amount), currency: 'NGN',
-      accountBank: claimed.bank_code, accountNumber: claimed.account_number, beneficiaryName: claimed.account_name,
-      narration: 'SplitRush wallet withdrawal',
-    });
-    await db.withTransaction((c) => markWithdrawalSent(c, claimed, transfer && transfer.id));
-    return { id: withdrawalId, status: 'processing' };
-  } catch (e) {
-    if (e.code === 'TRANSFER_REJECTED') {
-      await db.withTransaction((c) => returnWithdrawalFunds(c, claimed, { status: 'failed', reason: e.message, ledgerReversal: false }));
-      return { id: withdrawalId, status: 'failed' };
-    }
-    await db.withTransaction(async (c) => {
-      await c.query(`UPDATE wallet_withdrawals SET status='uncertain',failure_reason=$2 WHERE id=$1 AND status='processing'`, [claimed.id, e.message]);
-      await notifyAdmins(c, 'withdrawal_uncertain', 'A withdrawal transfer has an unknown outcome. Check it in the Flutterwave dashboard.', { withdrawalId: claimed.id });
-    });
-    return { id: withdrawalId, status: 'uncertain' };
-  }
-}
-
-// Job: sends approved withdrawals once PAYOUTS_ENABLED is on.
-async function processApprovedWithdrawals() {
-  if (!payoutsEnabled()) return 0;
-  const { rows } = await db.query(`SELECT id FROM wallet_withdrawals WHERE status='approved' ORDER BY reviewed_at NULLS FIRST, created_at LIMIT 20`);
-  for (const r of rows) {
-    try { await sendWithdrawal(r.id); } catch (e) { console.error('[withdrawal] send failed', r.id, e.message); }
-  }
-  return rows.length;
-}
-
-// Admin outcome for an 'uncertain' transfer after checking the Flutterwave dashboard.
-async function resolveUncertainWithdrawal(adminId, withdrawalId, outcome, note) {
-  return db.withTransaction(async (c) => {
-    const { rows: [w] } = await c.query('SELECT * FROM wallet_withdrawals WHERE id=$1 FOR UPDATE', [withdrawalId]);
-    if (!w || w.status !== 'uncertain') throw new AppError(409, 'This withdrawal is not waiting for a manual outcome');
-    if (outcome === 'successful') {
-      await markWithdrawalSent(c, w, null);
-      await completeWithdrawal(c, { ...w, status: 'processing' }, null);
-    } else {
-      await returnWithdrawalFunds(c, w, { status: 'failed', reason: note, ledgerReversal: false });
-    }
-    await audit(c, { userId: adminId, action: `withdrawal.resolve_${outcome}`, entityType: 'wallet_withdrawal', entityId: w.id, details: { note } });
-    return { id: w.id, status: outcome === 'successful' ? 'successful' : 'failed' };
-  });
-}
-
-async function completeWithdrawal(c, w, transferId) {
-  await c.query(`UPDATE wallets SET reserved_balance=GREATEST(reserved_balance-$2,0),updated_at=now() WHERE id=$1`, [w.wallet_id, w.amount]);
-  await c.query(`UPDATE wallet_withdrawals SET status='successful',flutterwave_transfer_id=COALESCE($2,flutterwave_transfer_id),processed_at=now() WHERE id=$1`,
-    [w.id, transferId ? String(transferId) : null]);
-  await c.query(
-    `INSERT INTO wallet_transactions(wallet_id,user_id,type,amount,currency,status,reference,reference_type,reference_id,description,balance_type)
-     VALUES ($1,$2,'withdrawal',$3,'NGN','successful',$4,'withdrawal',$5,'Withdrawal completed',$6) ON CONFLICT(reference) DO NOTHING`,
-    [w.wallet_id, w.user_id, w.amount, `${w.reference}:completed`, w.id, w.source || 'spending']);
-  await notify(c, w.user_id, 'withdrawal_paid', `₦${(w.amount / 100).toLocaleString('en-NG')} was sent to your bank account.`, { withdrawalId: w.id });
-  await audit(c, { userId: w.user_id, action: 'wallet.withdrawal.success', entityType: 'wallet_withdrawal', entityId: w.id, details: { amount: w.amount } });
-}
-
-// Verified transfer webhook (the caller re-verifies with GET /transfers/:id before acting).
-async function handleWithdrawalWebhook(data) {
-  if (!data.reference || !data.id) return;
-  const { rows: [known] } = await db.query('SELECT reference FROM wallet_withdrawals WHERE reference=$1', [data.reference]);
-  if (!known) return;
-  // The webhook body is only a hint: re-verify with Flutterwave. An API error throws, so the webhook
-  // is retried later instead of being treated as a failed transfer.
-  const verified = await flw.getTransfer(data.id);
-  if (!verified || String(verified.reference) !== known.reference) return;
-  await db.withTransaction(async (c) => {
-    const { rows: [w] } = await c.query('SELECT * FROM wallet_withdrawals WHERE reference=$1 FOR UPDATE', [known.reference]);
-    if (!w) return;
-    const successful = /^successful$/i.test(verified.status || '');
-    const failed = /^(failed|reversed)$/i.test(verified.status || '');
-    if (successful) {
-      if (!['processing', 'uncertain'].includes(w.status)) return;           // duplicate or unexpected: change nothing
-      if (w.status === 'uncertain') await markWithdrawalSent(c, w, verified.id);
-      await completeWithdrawal(c, w, verified.id);
-      return;
-    }
-    if (failed) {
-      if (!['processing', 'uncertain'].includes(w.status)) return;
-      await returnWithdrawalFunds(c, w, { status: /^reversed$/i.test(verified.status || '') ? 'reversed' : 'failed',
-        reason: verified.complete_message || 'Transfer failed', ledgerReversal: w.status === 'processing' });
-    }
-  });
-}
 
 // ---- Renewals: same price and payment methods as joining (agreed) ---------------------------------
 // Seat price + 10% fee on top, sharer keeps the full seat price; paid from the wallet or by bank
@@ -1336,14 +1115,7 @@ module.exports = {
   completeSubaccountSweep,
   reconcileWalletFunding,
   paidAmountMatches,
-  listBanks,
   listWithdrawalAccounts,
-  withdraw,
-  reviewWithdrawal,
-  sendWithdrawal,
-  processApprovedWithdrawals,
-  resolveUncertainWithdrawal,
-  handleWithdrawalWebhook,
   renewalQuote,
   renewWithWallet,
 };

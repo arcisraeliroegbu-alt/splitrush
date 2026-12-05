@@ -259,7 +259,7 @@ async function processWebhook(event) {
     }
     if (event.event === 'transfer.completed' && data.reference) {
       await wallet.handleSubaccountTransferEvent(data);  // dedicated-account deposits and their sweeps
-      await wallet.handleWithdrawalWebhook(data);
+      // Withdrawals are Paystack transfers now (withdrawalService); Flutterwave sends none.
     }
     await db.query(`UPDATE webhook_events SET processing_status = 'processed', processed_at = now(), last_error = NULL WHERE id = $1`, [ins.rows[0].id]);
   } catch (e) {

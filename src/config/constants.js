@@ -31,6 +31,23 @@ module.exports = {
   // Part 4C "Confirm it's you": email codes and confirmation grants both last 10 minutes.
   REAUTH_CODE_MS: 10 * MIN,
   REAUTH_GRANT_MS: 10 * MIN,
+  // Paystack NGN transfer fee (kobo), charged to the Paystack balance ON TOP of the amount sent
+  // (design/PAYSTACK_REFERENCE.md §2, §9). W2: the member pays it, so it is deducted from what they
+  // withdraw. Pricing can change: confirm in the Paystack dashboard before changing these.
+  PAYSTACK_TRANSFER_FEES: {
+    bands: [{ upTo: 500000, fee: 1000 }, { upTo: 5000000, fee: 2500 }, { upTo: Infinity, fee: 5000 }],
+    stampDutyFrom: 1000000,     // ₦10,000 and above
+    stampDuty: 5000,            // ₦50
+    minTransfer: 5000,          // Paystack's own minimum (₦50)
+  },
+  WITHDRAWAL_PIN_LENGTH: 4,                // W11
+  WITHDRAWAL_PIN_MAX_ATTEMPTS: 5,          // W13
+  WITHDRAWAL_RETRY_LOW_BALANCE_MS: 30 * MIN,   // W5-A: retry a send refused for low Paystack balance
+  WITHDRAWAL_RETRY_UNCERTAIN_MS: 5 * MIN,
+  WITHDRAWAL_RECONCILE_AFTER_MS: 5 * MIN,  // W9: check pending/processing withdrawals older than this
+  WITHDRAWAL_ALERT_AFTER_MS: 2 * HOUR,     // still processing -> tell admins
+  WITHDRAWAL_STUCK_MS: 24 * HOUR,
+  WITHDRAWAL_ALERT_EVERY_MS: 6 * HOUR,
   // Version of the Terms/Privacy text accepted at signup. Bump it whenever that text changes in a way
   // users must accept again. 2026-12-04 added the Paystack wallet account (consent is in the Terms):
   // a Paystack account is only requested for users who accepted this version or later.
@@ -48,5 +65,7 @@ module.exports = {
     PLATFORM_REVENUE: 'platform_revenue',
     REFUNDS_PAYABLE: 'refunds_payable',
     PAYOUTS_CLEARING: 'payouts_clearing',
+    PAYOUTS_RESERVED: 'payouts_reserved',   // withdrawal requested, not yet sent
+    PAYOUT_FEES: 'payout_fees',             // Paystack transfer fee paid out of the member's withdrawal
   },
 };

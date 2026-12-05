@@ -5,6 +5,9 @@ const DEFAULTS = {
   min_listing_price: 150000,     // kobo (₦1,500)
   max_listing_price: 10000000,   // kobo (₦100,000)
   min_payout: 500000,            // kobo (₦5,000)
+  max_withdrawal: 50000000,      // kobo (₦500,000) per request (W3)
+  daily_withdrawal_limit: 50000000, // kobo (₦500,000) per member per Lagos day (W3)
+  withdrawal_review_threshold: 20000000, // kobo (₦200,000): above this an admin approves first (W7)
   dispute_threshold: 1000000,    // kobo (₦10,000) - above this, disputes need full admin review
   new_tier_holdback_days: 7,
   new_tier_listing_cap: 5,       // new/restricted sharers: open listings at a time (any plan size); established: no limit
@@ -43,6 +46,9 @@ const RULES = {
   max_listing_price:       { integer: true, min: 10000, max: 100000000 },
   min_listing_price:       { integer: true, min: 100, max: 100000000 },
   min_payout:              { integer: true, min: 10000, max: 10000000 },
+  max_withdrawal:          { integer: true, min: 100000, max: 1000000000 },
+  daily_withdrawal_limit:  { integer: true, min: 100000, max: 1000000000 },
+  withdrawal_review_threshold: { integer: true, min: 0, max: 1000000000 },
   new_tier_holdback_days:  { integer: true, min: 0, max: 60 },
   dispute_threshold:       { integer: true, min: 0, max: 100000000 },
   audit_sample_rate:       { integer: false, min: 0, max: 1 },

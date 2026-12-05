@@ -483,18 +483,22 @@ test('released earnings go to the Earnings balance and are withdrawn only from i
   assert.deepEqual(tx.map((r) => r.balance_type), ['earnings']);
   const { rows: [acct] } = await db.query(
     `INSERT INTO withdrawal_accounts(user_id,bank_name,bank_code,account_number,account_name,verified,created_at,updated_at,
-                                     account_last4,status,is_active,withdrawals_enabled_at)
+                                     account_last4,status,is_active,withdrawals_enabled_at,bank_provider,recipient_code)
      VALUES ($1,'Test Bank','044','0123456789','Account Holder',true, now()-interval '100 hours', now()-interval '100 hours',
-             '6789','verified',true, now()-interval '28 hours') RETURNING id`, [sharer.id]);
-  await assert.rejects(() => wallet.withdraw(sharer.id, acct.id, 500000, `k-${uid()}`, 'spending'), /balance|insufficient|enough/i,
+             '6789','verified',true, now()-interval '28 hours','paystack','RCP_test') RETURNING id`, [sharer.id]);
+  assert.ok(acct);
+  await db.query('INSERT INTO withdrawal_pins(user_id, pin_hash) VALUES ($1,$2)', [sharer.id, await require('bcryptjs').hash('2580', 4)]);
+  const withdrawals = require('../src/services/withdrawalService');
+  const ask = (source) => withdrawals.request({ id: sharer.id, role: 'user' }, { amount: 5000, source, pin: '2580' }, crypto.randomUUID());
+  await assert.rejects(() => ask('spending'), /withdraw up to|balance|insufficient|enough/i,
     'Spending has nothing, so earnings cannot be withdrawn as Spending');
-  const wd = await wallet.withdraw(sharer.id, acct.id, 500000, `k-${uid()}`, 'earnings');
+  const wd = await ask('earnings');
   assert.ok(wd);
   const after = await walletOf(sharer.id);
   assert.equal(after.earnings_balance, earning - 500000, 'taken from Earnings');
   assert.equal(after.available_balance, 0);
   const row = (await db.query('SELECT source, status FROM wallet_withdrawals WHERE user_id=$1', [sharer.id])).rows[0];
-  assert.deepEqual(row, { source: 'earnings', status: 'pending_review' });
+  assert.deepEqual(row, { source: 'earnings', status: 'pending' });
   // Earnings cannot pay for a seat: the joiner checkout only uses Spending.
   const otherPlan = await makePlan(await makeService());
   const other = await makeSharer();
