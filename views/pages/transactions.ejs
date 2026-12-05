@@ -26,6 +26,6 @@
     </section>
 
   </main>
-  <%- include('../partials/withdraw-dialog', { minWithdrawal: locals.minWithdrawal, payoutsEnabled: locals.payoutsEnabled }) %>
+  <%- include('../partials/withdraw-window', { defaultSource: 'spending', pinLength }) %>
 </div>
-<%- include('../partials/scripts', { pageJs: ['dashboard-shared', 'withdraw', 'transactions'] }) %>
+<%- include('../partials/scripts', { pageJs: ['dashboard-shared', 'payout-flow', 'withdraw-window', 'transactions'] }) %>

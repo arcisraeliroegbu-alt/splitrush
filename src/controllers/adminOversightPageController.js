@@ -86,9 +86,9 @@ exports.money = asyncHandler(async (req, res) => {
          (SELECT COALESCE(sum(f.owner_amount),0) FROM protected_funds f JOIN memberships m ON m.id=f.membership_id
             WHERE f.status IN ('protected','partially_refunded') AND m.delivered_at IS NOT NULL AND f.release_eligible_at <= now() + interval '7 days') AS releasing_7d,
          (SELECT COALESCE(sum(owner_amount),0) FROM protected_funds WHERE status IN ('disputed','on_hold')) AS frozen,
-         (SELECT COALESCE(sum(amount),0) FROM wallet_withdrawals WHERE status='pending_review') AS w_review,
-         (SELECT COALESCE(sum(amount),0) FROM wallet_withdrawals WHERE status='approved') AS w_queued,
-         (SELECT count(*)::int FROM wallet_withdrawals WHERE status='uncertain') AS w_uncertain,
+         (SELECT COALESCE(sum(amount),0) FROM wallet_withdrawals WHERE status='pending' AND requires_review AND review_decision IS NULL) AS w_review,
+         (SELECT COALESCE(sum(amount),0) FROM wallet_withdrawals WHERE status IN ('pending','processing') AND NOT (requires_review AND review_decision IS NULL)) AS w_inflight,
+         (SELECT count(*)::int FROM wallet_withdrawals WHERE status IN ('pending','processing') AND created_at < now() - interval '2 hours') AS w_slow,
          (SELECT count(*)::int FROM refunds WHERE status='pending_admin') AS r_pending,
          (SELECT COALESCE(sum(amount - recovered_amount),0) FROM sharer_debts WHERE status IN ('open','pending')) AS debts`),
     q(`SELECT f.id, f.owner_amount, f.release_eligible_at, f.period_end, f.status, sv.name AS service_name, ${NAME('o')} AS sharer, ${NAME('j')} AS joiner
@@ -99,12 +99,18 @@ exports.money = asyncHandler(async (req, res) => {
          FROM protected_funds f JOIN memberships m ON m.id=f.membership_id JOIN subscriptions s ON s.id=m.subscription_id
          JOIN services sv ON sv.id=s.service_id JOIN users o ON o.id=f.owner_id
         WHERE f.status IN ('on_hold','disputed') ORDER BY f.held_at NULLS LAST, f.release_eligible_at LIMIT 100`),
-    q(`SELECT w.id, w.amount, w.status, w.created_at, w.reviewed_at, w.review_note, w.failure_reason, w.reference,
-              a.bank_name, a.account_last4 AS last4, a.account_name, ${NAME('u')} AS member, u.full_name,
+    // Withdrawals (design/WITHDRAWALS.md §5.7): large ones waiting for a decision first, then anything
+    // still in progress, then the last 14 days. Paystack is never called from this page.
+    q(`SELECT w.id, w.user_id, w.amount, w.fee, w.net_amount, w.status, w.source, w.provider, w.paystack_status, w.requires_review,
+              w.review_decision, w.initiation_uncertain, w.attempt_count, w.next_attempt_at, w.created_at, w.reviewed_at, w.review_note,
+              w.failure_reason, w.reference, w.completed_at,
+              (w.status = 'pending' AND w.requires_review AND w.review_decision IS NULL) AS awaiting_review,
+              a.bank_name, a.account_last4 AS last4, a.account_name, ${NAME('u')} AS member, u.full_name, u.legal_name,
               (SELECT count(*)::int FROM wallet_withdrawals x WHERE x.user_id=w.user_id AND x.status='successful') AS past_paid
          FROM wallet_withdrawals w JOIN withdrawal_accounts a ON a.id=w.withdrawal_account_id JOIN users u ON u.id=w.user_id
-        WHERE w.status IN ('pending_review','approved','processing','uncertain') OR w.created_at > now() - interval '14 days'
-        ORDER BY CASE w.status WHEN 'uncertain' THEN 0 WHEN 'pending_review' THEN 1 WHEN 'approved' THEN 2 ELSE 3 END, w.created_at DESC LIMIT 150`),
+        WHERE w.status IN ('pending','processing') OR w.created_at > now() - interval '14 days'
+        ORDER BY CASE WHEN w.status = 'pending' AND w.requires_review AND w.review_decision IS NULL THEN 0
+                      WHEN w.status IN ('pending','processing') THEN 1 ELSE 2 END, w.created_at DESC LIMIT 150`),
     q(`SELECT r.id, r.amount, r.status, r.reason, r.created_at, r.credited_at, r.dispute_id, ${NAME('u')} AS member, sv.name AS service_name
          FROM refunds r JOIN payments p ON p.id=r.payment_id JOIN users u ON u.id=p.user_id
          JOIN subscriptions s ON s.id=p.subscription_id JOIN services sv ON sv.id=s.service_id

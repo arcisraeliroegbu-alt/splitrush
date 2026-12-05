@@ -4,6 +4,7 @@
 const crypto = require('crypto');
 const bcrypt = require('bcryptjs');
 const db = require('../config/database');
+const C = require('../config/constants');
 const { AppError } = require('../utils/errors');
 const { audit } = require('../utils/audit');
 const { notify } = require('./notificationService');
@@ -73,7 +74,7 @@ async function overview(userId) {
     legalNameLocked: Boolean(verified),
     confirmMethod: u.has_password ? 'password' : 'email_code',
     withdrawalsPausedUntil: u.cooling ? u.withdrawals_blocked_until : null,
-    withdrawalPin: await require('./pinService').state(userId),
+    withdrawalPin: { ...(await require('./pinService').state(userId)), length: C.WITHDRAWAL_PIN_LENGTH, resetPauseHours: Math.round(C.SECURITY_COOLDOWN_MS / C.HOUR) },
     withdrawalsPausedText: u.cooling ? require('../utils/dates').lagosDateTime(u.withdrawals_blocked_until) : null,
   };
 }

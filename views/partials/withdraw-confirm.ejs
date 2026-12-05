@@ -1,0 +1,25 @@
+<%#
+  "Confirm it's you" (design/WITHDRAWALS.md Part 4C) for forms whose method is only known in the
+  browser (the Withdraw window gets it from GET /api/wallet/withdraw/status). Both parts are rendered;
+  public/js/withdraw-window.js shows the password part for password accounts and the emailed-code part
+  for Google-only accounts (both for a PIN reset on a password account, §4A.4). Hidden parts are ignored.
+  Locals: prefix (unique id prefix), purpose.
+%>
+<fieldset class="settings-confirm" data-confirm-block data-purpose="<%= purpose %>">
+  <legend class="share-label">Confirm it's you</legend>
+  <div class="share-field" data-confirm-part="password" hidden>
+    <label class="share-label" for="<%= prefix %>-password">Your SplitRush password</label>
+    <input class="share-input" id="<%= prefix %>-password" name="password" type="password" autocomplete="current-password" aria-describedby="<%= prefix %>-password-err">
+    <p class="share-error" id="<%= prefix %>-password-err" data-field-error="password"></p>
+  </div>
+  <div class="withdraw-window__code" data-confirm-part="code" hidden>
+    <p class="share-hint">We'll email a 6-digit code to your account's email address. It expires in 10 minutes.</p>
+    <div class="settings-actions"><button class="button button--secondary share-btn-sm" type="button" data-send-code>Send code</button></div>
+    <div class="share-field">
+      <label class="share-label" for="<%= prefix %>-code">Code from the email</label>
+      <input class="share-input" id="<%= prefix %>-code" name="code" inputmode="numeric" maxlength="6" autocomplete="one-time-code" aria-describedby="<%= prefix %>-code-hint <%= prefix %>-code-err">
+      <p class="share-hint" id="<%= prefix %>-code-hint" data-code-status aria-live="polite"></p>
+      <p class="share-error" id="<%= prefix %>-code-err" data-field-error="code"></p>
+    </div>
+  </div>
+</fieldset>

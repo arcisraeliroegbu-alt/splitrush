@@ -53,9 +53,14 @@ const pct = (bps) => `${Number(bps) / 100}%`;
 
 // Live rules quoted by the pages.
 async function facts() {
-  const [minPayout, holdbackDays, listingCap, profit] = await Promise.all([
+  const [minPayout, holdbackDays, listingCap, profit, maxWithdrawal, dailyWithdrawal, reviewAbove] = await Promise.all([
     getSetting('min_payout'), getSetting('new_tier_holdback_days'), getSetting('new_tier_listing_cap'), pricing.profitLimits(),
+    getSetting('max_withdrawal'), getSetting('daily_withdrawal_limit'), getSetting('withdrawal_review_threshold'),
   ]);
+  // Paystack's transfer fee bands (W2: deducted from the withdrawal), e.g. "₦10 up to ₦5,000, ₦25 up to ₦50,000 and ₦50 above".
+  const F = C.PAYSTACK_TRANSFER_FEES;
+  const bands = F.bands.map((b, i) => (Number.isFinite(b.upTo) ? `${naira(b.fee)} up to ${naira(b.upTo)}` : `${naira(b.fee)} above ${naira(F.bands[i - 1].upTo)}`));
+  const transferFee = `${bands.slice(0, -1).join(', ')} and ${bands[bands.length - 1]}, plus ${naira(F.stampDuty)} stamp duty on transfers of ${naira(F.stampDutyFrom)} or more`;
   return {
     serviceFee: pct(C.COMMISSION_BPS),                    // joiners pay this on top of the seat price
     profitFee: pct(pricing.PROFIT_FEE_BPS),               // SplitRush's share of a sharer's profit
@@ -75,8 +80,14 @@ async function facts() {
     newSharerHoldDays: Number(holdbackDays),
     newSharerListingCap: Number(listingCap),
     payoutChangeHoldHours: HOURS(C.PAYOUT_CHANGE_HOLD_MS),  // a changed payout account opens this long after it was added
-    securityCooldownHours: HOURS(C.SECURITY_COOLDOWN_MS),   // withdrawals pause after a password, email or legal-name change
+    securityCooldownHours: HOURS(C.SECURITY_COOLDOWN_MS),   // withdrawals pause after a password, email, legal-name change or PIN reset
     minWithdrawal: naira(minPayout),
+    maxWithdrawal: naira(maxWithdrawal),
+    dailyWithdrawalLimit: naira(dailyWithdrawal),
+    withdrawalReviewAbove: naira(reviewAbove),           // larger withdrawals are checked by an admin first (W7)
+    withdrawalFee: transferFee,
+    pinLength: C.WITHDRAWAL_PIN_LENGTH,
+    pinMaxAttempts: C.WITHDRAWAL_PIN_MAX_ATTEMPTS,
     walletCap: naira(wallet.MAX_WALLET_BALANCE),
     flwMinDeposit: naira(wallet.MIN_DEPOSIT),
     flwMaxDeposit: naira(wallet.MAX_DEPOSIT),

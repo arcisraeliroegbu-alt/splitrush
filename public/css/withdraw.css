@@ -1,0 +1,24 @@
+/* The Withdraw window (design/WITHDRAWALS.md §10.2) and withdrawal history rows (§10.3). The window is
+   a Settings dialog (settings.css: full-screen sheet under 560px, step label, notes, confirm block);
+   these are the few pieces it adds. DESIGN.md tokens only. */
+.withdraw-window__name { padding: 16px; border-radius: 12px; background: var(--brand-100); color: var(--gray-900); font-size: clamp(1.25rem, 3vw, 1.5rem); font-weight: 800; letter-spacing: -.01em; overflow-wrap: anywhere; text-align: center; }
+.withdraw-window__to { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; padding: 12px 16px; border-radius: 12px; background: var(--gray-50); }
+.withdraw-window__to strong { color: var(--gray-900); overflow-wrap: anywhere; }
+.withdraw-window__sources { display: grid; gap: 8px; min-width: 0; margin: 0; padding: 0; border: 0; }
+.withdraw-window__sources legend { margin-bottom: 8px; padding: 0; }
+.withdraw-window__source { display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 10px 14px; border: 1px solid var(--gray-100); border-radius: 12px; cursor: pointer; }
+.withdraw-window__source:has(input:checked) { border-color: var(--brand-600); background: var(--brand-100); }
+.withdraw-window__source input { flex: none; width: 20px; height: 20px; accent-color: var(--brand-600); }
+.withdraw-window__source > span { display: grid; gap: 2px; min-width: 0; }
+.withdraw-window__source > span span { color: var(--gray-500); font-size: .875rem; font-variant-numeric: tabular-nums; }
+.withdraw-window__amount { display: flex; gap: 8px; }
+.withdraw-window__amount .share-input { flex: 1; min-width: 0; font-variant-numeric: tabular-nums; }
+.withdraw-window__pin { max-width: 200px; letter-spacing: .4em; font-variant-numeric: tabular-nums; }
+.withdraw-window__code { display: grid; gap: 12px; }
+.withdraw-window .settings-empty { color: var(--gray-900); font-weight: 600; }
+
+/* Earnings: pending earnings line under the balance, withdrawal history extras */
+.earn-pending { margin: 8px 0 0; font-size: .875rem; }
+.earn-row__note { font-weight: 600; }
+.earn-row__ref { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
+.earn-row__ref code { font-size: .75rem; color: var(--gray-500); overflow-wrap: anywhere; }

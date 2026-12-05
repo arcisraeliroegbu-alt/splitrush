@@ -109,7 +109,7 @@ async function owed(q, userId) {
 
 // ---- What the Withdraw window shows (§4.4) -------------------------------------------------------------
 async function status(userId) {
-  const [{ rows: [w] }, account, pin, user, debt, lim, used, { rows: [inflight] }, { rows: [change] }] = await Promise.all([
+  const [{ rows: [w] }, account, pin, user, debt, lim, used, { rows: [inflight] }, { rows: [change] }, { rows: [me] }, { rows: [rejected] }] = await Promise.all([
     db.query('SELECT available_balance, earnings_balance, pending_balance FROM wallets WHERE user_id=$1', [userId]),
     payoutAccount(db, userId),
     pins.state(userId),
@@ -119,6 +119,11 @@ async function status(userId) {
     usedToday(db, userId),
     db.query(`SELECT id FROM wallet_withdrawals WHERE user_id=$1 AND provider='paystack' AND status IN ('pending','processing') LIMIT 1`, [userId]),
     db.query(`SELECT bank_name, account_last4 FROM withdrawal_accounts WHERE user_id=$1 AND status='pending_review' AND NOT is_active AND replaces_account_id IS NOT NULL`, [userId]),
+    // What the window needs to pick its steps: legal name set? which "Confirm it's you" method?
+    db.query('SELECT legal_name IS NOT NULL AS legal_name_set, password_hash IS NOT NULL AS has_password FROM users WHERE id=$1', [userId]),
+    // The latest account an admin turned down (shown when there is no active account, §4.5).
+    db.query(`SELECT bank_name, account_last4, review_reason FROM withdrawal_accounts
+               WHERE user_id=$1 AND status='rejected' AND reviewed_by IS NOT NULL ORDER BY reviewed_at DESC LIMIT 1`, [userId]),
   ]);
   const problem = accountProblem(account);
   // Block reason, most important first; blockedUntil = the later of the account hold and the cooldown.
@@ -142,6 +147,12 @@ async function status(userId) {
       accountName: account.account_name, status: account.status, ready: !problem,
     } : null,
     payoutChange: change ? { bankName: change.bank_name, maskedNumber: masked(change.account_last4) } : null,
+    rejectedAccount: !account && rejected
+      ? { bankName: rejected.bank_name, maskedNumber: masked(rejected.account_last4), reason: rejected.review_reason } : null,
+    legalNameSet: Boolean(me && me.legal_name_set),
+    confirmMethod: me && me.has_password ? 'password' : 'email_code',
+    changeHoldHours: Math.round(C.PAYOUT_CHANGE_HOLD_MS / C.HOUR),
+    cooldownHours: Math.round(C.SECURITY_COOLDOWN_MS / C.HOUR),
     hasPin: pin.hasPin,
     pinLocked: pin.locked,
     blockedUntil,

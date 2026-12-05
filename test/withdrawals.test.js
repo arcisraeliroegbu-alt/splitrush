@@ -606,3 +606,49 @@ it('reconcile alerts admins about transfers still processing after 2 hours and s
   assert.equal((await notesOf(admin.id, 'transfer_stuck')).length, 1, 'alerted once, not every run');
   assert.equal((await row(w.id)).status, 'processing', 'never finalised without a result');
 });
+
+test('Withdraw window: status tells it which steps to show; pages carry the window and the Settings PIN section', async (t) => {
+  if (!available) return t.skip('no PostgreSQL server');
+  // A brand-new member: no legal name, no account, no PIN; Google-only accounts confirm with a code.
+  const fresh = await makeUser({ password: null });
+  await db.query('UPDATE users SET legal_name=NULL WHERE id=$1', [fresh.id]);
+  let s = (await api(fresh, 'GET', '/api/wallet/withdraw/status')).body;
+  assert.equal(s.legalNameSet, false);
+  assert.equal(s.confirmMethod, 'email_code');
+  assert.equal(s.payoutAccount, null);
+  assert.equal(s.rejectedAccount, null);
+  assert.equal(s.hasPin, false);
+  assert.equal(typeof s.changeHoldHours, 'number');
+
+  // An account an admin turned down is reported (with its reason) while there is no active account.
+  const turned = await makeUser();
+  await db.query(
+    `INSERT INTO withdrawal_accounts(user_id,bank_name,bank_code,account_number,account_name,verified,account_last4,status,is_active,
+            withdrawals_enabled_at,review_reason,reviewed_by,reviewed_at)
+     VALUES ($1,'Zenith Bank','057','1000000009','SOMEONE ELSE',true,'0009','rejected',false,now(),'Account belongs to someone else',$1,now())`, [turned.id]);
+  s = (await api(turned, 'GET', '/api/wallet/withdraw/status')).body;
+  assert.equal(s.confirmMethod, 'password');
+  assert.equal(s.legalNameSet, true);
+  assert.deepEqual(s.rejectedAccount, { bankName: 'Zenith Bank', maskedNumber: '******0009', reason: 'Account belongs to someone else' });
+
+  // Pages: the window (no old dialog), its script after the shared flow helpers, no secrets in markup.
+  const { u } = await ready();
+  for (const url of ['/home/earnings', '/home/transactions']) {
+    const html = (await api(u, 'GET', url, undefined, { csrf: false })).text;
+    assert.match(html, /data-withdraw-window/, url);
+    assert.doesNotMatch(html, /data-withdraw-dialog/, url);
+    assert.match(html, /payout-flow\.js[\s\S]*withdraw-window\.js/, url);
+    assert.match(html, /maxlength="4"/, url);
+    assert.doesNotMatch(html, /RCP_|recipient_code/, url);
+  }
+  const security = (await api(u, 'GET', '/home/settings/security', undefined, { csrf: false })).text;
+  assert.match(security, /Withdrawal PIN/);
+  assert.match(security, /data-form="pin-change"/);
+  assert.match(security, /data-form="pin-reset"/);
+  assert.doesNotMatch(security, /data-form="pin-set"/);
+  // A PIN reset on a password account asks for the password AND an emailed code (§4A.4).
+  const reset = security.slice(security.indexOf('data-form="pin-reset"'));
+  assert.match(reset.slice(0, reset.indexOf('</form>')), /name="password"[\s\S]*name="code"/);
+  const none = (await api(fresh, 'GET', '/home/settings/security', undefined, { csrf: false })).text;
+  assert.match(none, /data-form="pin-set"/);
+});

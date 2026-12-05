@@ -75,7 +75,8 @@ router.post('/confirm', confirmWrong, validate(z.object({
 }).strict()), c.confirm);
 
 // Withdrawal PIN (design/WITHDRAWALS.md Part 4A). Set and reset need a grant; change needs the current PIN.
-const pinField = z.string().regex(/^\d{4}$/, 'Your PIN must be 4 digits');
+const PIN_LEN = require('../config/constants').WITHDRAWAL_PIN_LENGTH;
+const pinField = z.string().regex(new RegExp(`^\\d{${PIN_LEN}}$`), `Your PIN must be ${PIN_LEN} digits`);
 router.post('/pin', limits.pin, validate(z.object({ pin: pinField, confirmPin: z.string() }).strict()), c.setPin);
 router.post('/pin/change', limits.pin, validate(z.object({ currentPin: pinField, pin: pinField, confirmPin: z.string() }).strict()), c.changePin);
 router.post('/pin/reset', limits.pin, validate(z.object({ pin: pinField, confirmPin: z.string() }).strict()), c.resetPin);

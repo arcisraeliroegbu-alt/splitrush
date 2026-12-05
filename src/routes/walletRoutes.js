@@ -4,6 +4,7 @@ const authenticate = require('../middleware/authenticate');
 const validate = require('../middleware/validate');
 const idempotency = require('../middleware/idempotency');
 const c = require('../controllers/walletController');
+const C = require('../config/constants');
 const idParam = validate(z.object({ id: z.string().uuid() }), 'params');
 const rateLimit = require('express-rate-limit');
 // Withdrawals (design/WITHDRAWALS.md Part 12): per-user limits.
@@ -58,7 +59,7 @@ router.post('/withdraw/quote', withdrawLimits.quote, validate(z.object(withdrawB
 // Idempotency is handled by withdrawalService itself (a stored wrong-PIN answer must never be replayed).
 router.post('/withdrawals', withdrawLimits.confirm, validate(z.object({
   ...withdrawBody,
-  pin: z.string().regex(/^\d{4}$/, 'Enter your 4-digit PIN'),
+  pin: z.string().regex(new RegExp(`^\\d{${C.WITHDRAWAL_PIN_LENGTH}}$`), `Enter your ${C.WITHDRAWAL_PIN_LENGTH}-digit PIN`),
 }).strict()), c.withdraw);
 router.get('/withdrawals', withdrawLimits.history, c.withdrawals);
 

@@ -123,6 +123,7 @@ async function getEarnings(ownerId) {
   return {
     summary: {
       available: wallet ? Number(wallet.earnings_balance) : 0,   // the Earnings balance (withdraw only)
+      pending: wallet ? Number(wallet.pending_balance) : 0,      // pending earnings (shown, never withdrawable)
       onHold: sum(items, (r) => ['protected', 'partially_refunded', 'refund_pending'].includes(r.status)),
       frozen: sum(items, (r) => ['disputed', 'on_hold'].includes(r.status)),
       releasingSoon: sum(items, (r) => ['protected', 'partially_refunded'].includes(r.status) && r.delivered_at && +new Date(r.release_eligible_at) <= soon),

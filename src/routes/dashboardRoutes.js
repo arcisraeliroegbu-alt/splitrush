@@ -7,16 +7,17 @@ const db = require('../config/database');
 const C = require('../config/constants');
 const { asyncHandler, AppError } = require('../utils/errors');
 const listingPages = require('../controllers/memberListingPageController');
-const { getSetting } = require('../config/settings');
 const { isSafeReturnPath } = require('../utils/returnPath');
 const paystackFunding = require('../services/paystackFundingService');
 
 const ACCESS_CSS = ['dashboard', 'share', 'access'];
-// Withdrawal settings shown in the withdraw dialog (the server enforces them).
-const withdrawSettings = asyncHandler(async (req, res, next) => {
-  res.locals.pageData = { ...(res.locals.pageData || {}), minWithdrawal: await getSetting('min_payout'), payoutsEnabled: process.env.PAYOUTS_ENABLED === 'true' };
+const WITHDRAW_CSS = [...ACCESS_CSS, 'settings', 'withdraw'];     // + the Withdraw window (settings dialogs)
+// The Withdraw window's markup needs the PIN length; everything else it shows comes from
+// GET /api/wallet/withdraw/status when it opens (the server enforces every rule).
+const withdrawSettings = (req, res, next) => {
+  res.locals.pageData = { ...(res.locals.pageData || {}), pinLength: C.WITHDRAWAL_PIN_LENGTH };
   next();
-});
+};
 
 const idParam = validate(z.object({ id: z.string().uuid() }), 'params');
 const page = (view, title, extra = {}) => (req, res) => {
@@ -101,7 +102,7 @@ router.get('/settings', authenticate, require('../controllers/settingsController
 router.get('/settings/:section', authenticate, require('../controllers/settingsController').page);
 
 // Full wallet history; the records load client-side from the existing GET /api/wallet.
-router.get('/transactions', authenticate, withdrawSettings, page('transactions', 'SplitRush | Transactions', { pageCss: ACCESS_CSS }));
+router.get('/transactions', authenticate, withdrawSettings, page('transactions', 'SplitRush | Transactions', { pageCss: WITHDRAW_CSS }));
 
 router.get('/explore', authenticate, listingPages.catalog);
 router.get('/subs', authenticate, listingPages.mySubs);
@@ -123,7 +124,7 @@ router.get('/cases/:id', authenticate, idParam, asyncHandler(async (req, res, ne
   next();
 }), page('case', 'SplitRush | Case', { pageCss: ACCESS_CSS }));
 // Sharer earnings: on hold, frozen, available, paid out, deductions, debts and withdrawals.
-router.get('/earnings', authenticate, withdrawSettings, page('earnings', 'SplitRush | Earnings', { pageCss: ACCESS_CSS }));
+router.get('/earnings', authenticate, withdrawSettings, page('earnings', 'SplitRush | Earnings', { pageCss: WITHDRAW_CSS }));
 // Admin accounts sell through the Official Store, not the member share flow.
 router.get('/share', authenticate, (req, res, next) => (req.user.role === 'admin' ? res.redirect('/admin/listings') : next()), listingPages.share);
 router.get('/listings', authenticate, listingPages.mine);

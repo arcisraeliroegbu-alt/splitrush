@@ -39,7 +39,7 @@
 <p>Before paying, check the subscription details, access conditions, period, price and any conditions in the listing.</p>
 
 <h2 id="unspent-balance"><%= h['unspent-balance'] %></h2>
-<p>You can withdraw your Spending balance to a bank account in your name. We confirm the account name with your bank when you add it. Withdrawals to a changed account start <%= facts.payoutChangeHoldHours %> hours after it is added, and withdrawals pause for <%= facts.securityCooldownHours %> hours after a password, email or legal-name change. The minimum withdrawal is <%= facts.minWithdrawal %>, each request is reviewed before it is sent, and withdrawals are paused while you owe SplitRush money.</p>
+<p>You can withdraw your Spending balance to a bank account in your name. We confirm the account name with your bank when you add it. Withdrawals to a changed account start <%= facts.payoutChangeHoldHours %> hours after it is added, and withdrawals pause for <%= facts.securityCooldownHours %> hours after a password, email or legal-name change or a withdrawal PIN reset. The minimum withdrawal is <%= facts.minWithdrawal %>. The bank transfer fee (<%= facts.withdrawalFee %>) is taken from the amount, withdrawals above <%= facts.withdrawalReviewAbove %> are reviewed before they are sent, and withdrawals are paused while you owe SplitRush money.</p>
 
 <h2 id="sharer-failure"><%= h['sharer-failure'] %></h2>
 <p>Sharers must provide access for each member's full <%= facts.periodDays %>-day period, which starts when access is delivered. Where they don't:</p>

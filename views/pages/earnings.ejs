@@ -16,6 +16,7 @@
         <div class="dashboard-wallet__main">
           <p class="dashboard-wallet__label" id="available-label">Earnings balance (withdraw only)</p>
           <p class="dashboard-wallet__balance" data-earn-available>—</p>
+          <p class="dashboard-wallet__label earn-pending" data-earn-pending hidden></p>
         </div>
         <button class="dashboard-wallet__fund" type="button" data-withdraw-open>Withdraw</button>
       </section>
@@ -43,7 +44,7 @@
 
       <section class="dashboard-section" aria-labelledby="withdrawals-title">
         <div class="dashboard-section__head"><h2 id="withdrawals-title">Withdrawals</h2></div>
-        <ul class="earn-list" data-earn-withdrawals></ul>
+        <ul class="earn-list" data-earn-withdrawals aria-live="polite"><li class="dashboard-empty">Loading…</li></ul>
       </section>
 
       <section class="dashboard-section" aria-labelledby="debts-title" data-earn-debts-section hidden>
@@ -53,6 +54,6 @@
     </div>
 
   </main>
-  <%- include('../partials/withdraw-dialog', { minWithdrawal, payoutsEnabled, defaultSource: 'earnings' }) %>
+  <%- include('../partials/withdraw-window', { defaultSource: 'earnings', pinLength }) %>
 </div>
-<%- include('../partials/scripts', { pageJs: ['dashboard-shared', 'withdraw', 'earnings'] }) %>
+<%- include('../partials/scripts', { pageJs: ['dashboard-shared', 'payout-flow', 'withdraw-window', 'earnings'] }) %>

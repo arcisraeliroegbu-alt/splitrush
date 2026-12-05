@@ -90,6 +90,6 @@
     }
   }
 
-  document.addEventListener('splitrush:withdrawal-requested', () => { status.textContent = 'Withdrawal requested. SplitRush will review it.'; load(); });
+  document.addEventListener('splitrush:withdrawal-requested', (event) => { status.textContent = (event.detail && event.detail.message) || ''; load(); });
   load();
 })();

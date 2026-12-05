@@ -224,7 +224,7 @@ it('every in-page link on the Help Centre and FAQs points at a section that exis
 const HELP = [
   ['getting-started', 'Getting started', 'New to SplitRush? Start here.', 13],
   ['subscriptions', 'Subscriptions', 'Access, problems and the end of your month.', 13],
-  ['payments-wallet', 'Payments &amp; wallet', 'Funding, balances, earnings and withdrawals.', 19],
+  ['payments-wallet', 'Payments &amp; wallet', 'Funding, balances, earnings and withdrawals.', 20],
   ['refunds-disputes', 'Refunds &amp; disputes', 'When something goes wrong.', 13],
   ['account-security', 'Account &amp; security', 'Keep your account safe.', 12],
 ];

@@ -1,18 +1,21 @@
 <%#
   "Confirm it's you" (design/WITHDRAWALS.md Part 4C) inside a Settings dialog form. The method comes
   from the server (settings.confirmMethod): the SplitRush password, or a 6-digit code emailed to the
-  account (Google-only accounts). public/js/settings.js turns the answer into a short-lived grant.
+  account (Google-only accounts). A PIN reset on an account with a password needs both (§4A.4).
+  public/js/payout-flow.js (confirmIt) turns the answer into a short-lived grant.
   Locals: prefix (unique id prefix), method ('password' | 'email_code'), purpose.
 %>
+<% const askPassword = method === 'password'; const askCode = method !== 'password' || purpose === 'pin_reset'; %>
 <fieldset class="settings-confirm" data-confirm-block data-purpose="<%= purpose %>">
   <legend class="share-label">Confirm it's you</legend>
-  <% if (method === 'password') { %>
+  <% if (askPassword) { %>
     <div class="share-field">
       <label class="share-label" for="<%= prefix %>-password">Your SplitRush password</label>
       <input class="share-input" id="<%= prefix %>-password" name="password" type="password" autocomplete="current-password" aria-describedby="<%= prefix %>-password-err" required>
       <p class="share-error" id="<%= prefix %>-password-err" data-field-error="password"></p>
     </div>
-  <% } else { %>
+  <% } %>
+  <% if (askCode) { %>
     <p class="share-hint">We'll email a 6-digit code to your account's email address. It expires in 10 minutes.</p>
     <div class="settings-actions"><button class="button button--secondary share-btn-sm" type="button" data-send-code>Send code</button></div>
     <div class="share-field">

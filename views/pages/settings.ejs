@@ -238,6 +238,28 @@
             <% } %>
           </dd>
         </div>
+        <% const pin = s.withdrawalPin; %>
+        <div class="settings-row settings-row--stack" id="withdrawal-pin">
+          <dt>Withdrawal PIN</dt>
+          <dd>
+            <% if (s.role === 'admin') { %>
+              <p class="settings-help">Admin accounts can't make withdrawals, so they don't need a PIN.</p>
+            <% } else if (!pin.hasPin) { %>
+              <p class="settings-help">A <%= pin.length %>-digit PIN you enter every time you withdraw. It's separate from your password.</p>
+              <div class="settings-actions"><button class="button button--secondary share-btn-sm" type="button" data-open="pin-set">Set withdrawal PIN</button></div>
+            <% } else if (pin.locked) { %>
+              <p class="settings-note settings-note--bad">Your withdrawal PIN is locked after too many wrong attempts. Reset it to continue.</p>
+              <div class="settings-actions"><button class="button button--secondary share-btn-sm" type="button" data-open="pin-reset">Reset PIN</button></div>
+            <% } else { %>
+              <span class="settings-value"><span class="settings-badge settings-badge--ok">Set</span></span>
+              <p class="settings-help">You enter it every time you withdraw.</p>
+              <div class="settings-actions">
+                <button class="button button--secondary share-btn-sm" type="button" data-open="pin-change">Change PIN</button>
+                <button class="button button--secondary share-btn-sm" type="button" data-open="pin-reset">Forgot PIN?</button>
+              </div>
+            <% } %>
+          </dd>
+        </div>
         <div class="settings-row settings-row--stack">
           <dt>Other devices</dt>
           <dd>
@@ -428,6 +450,65 @@
   </dialog>
   <% } %>
 
+  <% if (section === 'security' && s.role !== 'admin') { const pinLen = s.withdrawalPin.length; %>
+    <% const pinField = (id, name, label) => `
+      <div class="share-field">
+        <label class="share-label" for="${id}">${label}</label>
+        <input class="share-input settings-pin" id="${id}" name="${name}" type="password" inputmode="numeric" maxlength="${pinLen}" autocomplete="off" aria-describedby="${id}-err" required>
+        <p class="share-error" id="${id}-err" data-field-error="${name}"></p>
+      </div>`; %>
+    <% if (!s.withdrawalPin.hasPin) { %>
+    <dialog class="dashboard-dialog settings-dialog" data-dialog="pin-set" aria-labelledby="dlg-pin-set-title">
+      <form class="dashboard-dialog__panel share-form" data-form="pin-set" novalidate>
+        <button class="dashboard-dialog__close" type="button" data-close aria-label="Close">&times;</button>
+        <h2 id="dlg-pin-set-title">Set your withdrawal PIN</h2>
+        <p class="share-small">Choose <%= pinLen %> digits. Avoid simple patterns like 1234 or 0000, and the end of your phone number.</p>
+        <%- pinField('f-pin-set', 'pin', 'New PIN') %>
+        <%- pinField('f-pin-set-again', 'confirmPin', 'Enter it again') %>
+        <%- include('../partials/settings-confirm', { prefix: 'f-pin-set', method: s.confirmMethod, purpose: 'pin_set' }) %>
+        <p class="share-error" data-form-error role="alert"></p>
+        <div class="share-actions share-actions--dialog">
+          <button class="button button--secondary" type="button" data-close>Cancel</button>
+          <button class="button" type="submit">Set PIN</button>
+        </div>
+      </form>
+    </dialog>
+    <% } else { %>
+      <% if (!s.withdrawalPin.locked) { %>
+      <dialog class="dashboard-dialog settings-dialog" data-dialog="pin-change" aria-labelledby="dlg-pin-change-title">
+        <form class="dashboard-dialog__panel share-form" data-form="pin-change" novalidate>
+          <button class="dashboard-dialog__close" type="button" data-close aria-label="Close">&times;</button>
+          <h2 id="dlg-pin-change-title">Change your withdrawal PIN</h2>
+          <%- pinField('f-pin-current', 'currentPin', 'Current PIN') %>
+          <%- pinField('f-pin-new', 'pin', 'New PIN') %>
+          <%- pinField('f-pin-new-again', 'confirmPin', 'Enter the new PIN again') %>
+          <p class="share-hint">A wrong current PIN counts towards locking your PIN.</p>
+          <p class="share-error" data-form-error role="alert"></p>
+          <div class="share-actions share-actions--dialog">
+            <button class="button button--secondary" type="button" data-close>Cancel</button>
+            <button class="button" type="submit">Change PIN</button>
+          </div>
+        </form>
+      </dialog>
+      <% } %>
+      <dialog class="dashboard-dialog settings-dialog" data-dialog="pin-reset" aria-labelledby="dlg-pin-reset-title">
+        <form class="dashboard-dialog__panel share-form" data-form="pin-reset" novalidate>
+          <button class="dashboard-dialog__close" type="button" data-close aria-label="Close">&times;</button>
+          <h2 id="dlg-pin-reset-title">Reset your withdrawal PIN</h2>
+          <p class="share-small">For your security, withdrawals are paused for <%= s.withdrawalPin.resetPauseHours %> hours after a PIN reset, and we'll email you about it.</p>
+          <%- include('../partials/settings-confirm', { prefix: 'f-pin-reset', method: s.confirmMethod, purpose: 'pin_reset' }) %>
+          <%- pinField('f-pin-reset-new', 'pin', 'New PIN') %>
+          <%- pinField('f-pin-reset-again', 'confirmPin', 'Enter it again') %>
+          <p class="share-error" data-form-error role="alert"></p>
+          <div class="share-actions share-actions--dialog">
+            <button class="button button--secondary" type="button" data-close>Cancel</button>
+            <button class="button" type="submit">Reset PIN</button>
+          </div>
+        </form>
+      </dialog>
+    <% } %>
+  <% } %>
+
   <% if (section === 'security') { %>
   <dialog class="dashboard-dialog settings-dialog" data-dialog="sessions" aria-labelledby="dlg-sessions-title">
     <form class="dashboard-dialog__panel share-form" data-form="sessions" novalidate>
@@ -443,4 +524,4 @@
   </dialog>
   <% } %>
 </div>
-<%- include('../partials/scripts', { pageJs: ['dashboard-shared', 'settings'] }) %>
+<%- include('../partials/scripts', { pageJs: ['dashboard-shared', 'payout-flow', 'settings']}) %>

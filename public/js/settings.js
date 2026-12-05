@@ -3,43 +3,10 @@
 // number and passwords live only in the open dialog and are cleared when it closes.
 (() => {
   const root = document.querySelector('[data-settings]');
-  if (!root) return;
-  const csrfToken = () => document.cookie.split('; ').find((row) => row.startsWith('csrf_token='))?.split('=')[1] || '';
+  if (!root || !window.SplitRushFlow) return;
+  // Requests, form errors and "Confirm it's you" are shared with the Withdraw window (payout-flow.js).
+  const { api, clearErrors, showError, fieldError, busy, wireConfirmBlocks, bankPicker } = window.SplitRushFlow;
   const FLASH_KEY = 'splitrush:settings-flash';
-  const GENERIC = 'Something went wrong. Please try again.';
-
-  // ---- Requests --------------------------------------------------------------------------------
-  async function api(url, method = 'GET', body) {
-    let response;
-    try {
-      response = await fetch(url, {
-        method,
-        credentials: 'same-origin',
-        cache: 'no-store',
-        headers: {
-          Accept: 'application/json',
-          ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
-          ...(method !== 'GET' ? { 'X-CSRF-Token': csrfToken() } : {}),
-        },
-        body: body !== undefined ? JSON.stringify(body) : undefined,
-      });
-    } catch {
-      throw Object.assign(new Error(GENERIC), { code: 'NETWORK' });
-    }
-    const data = await response.json().catch(() => null);
-    if (response.status === 401) {
-      window.location.assign(`/?auth=login&next=${encodeURIComponent(window.location.pathname)}`);
-      throw Object.assign(new Error('Please sign in again.'), { code: 'SIGNED_OUT' });
-    }
-    if (!response.ok) {
-      const fieldErrors = (data && data.details && data.details.fieldErrors) || {};
-      const message = response.status >= 500 ? GENERIC : ((data && data.error) || GENERIC);
-      throw Object.assign(new Error(message === 'Validation failed' ? 'Please check the highlighted fields.' : message), {
-        code: data && data.code, status: response.status, fieldErrors,
-      });
-    }
-    return data;
-  }
 
   // ---- Toast and flash (a message shown after the page reloads) ---------------------------------
   const toastEl = root.querySelector('[data-toast]');
@@ -67,45 +34,10 @@
     dialogs[dialog.dataset.dialog] = dialog;
     dialog.querySelectorAll('[data-close]').forEach((button) => button.addEventListener('click', () => dialog.close()));
     dialog.addEventListener('close', () => {
-      dialog.querySelectorAll('input[type="password"], [name="accountNumber"], [name="code"]').forEach((input) => { input.value = ''; });
+      dialog.querySelectorAll('input[type="password"], [name="accountNumber"], [name="code"], [inputmode="numeric"]').forEach((input) => { input.value = ''; });
       if (lastTrigger && document.contains(lastTrigger)) lastTrigger.focus();
     });
   });
-  function clearErrors(scope) {
-    scope.querySelectorAll('[data-field-error], [data-form-error]').forEach((el) => { el.textContent = ''; });
-    scope.querySelectorAll('[aria-invalid]').forEach((el) => el.removeAttribute('aria-invalid'));
-  }
-  function showError(form, error) {
-    const fields = error.fieldErrors || {};
-    let first = null;
-    Object.entries(fields).forEach(([name, messages]) => {
-      const slot = form.querySelector(`[data-field-error="${name}"]`);
-      const input = form.querySelector(`[name="${name}"]`);
-      if (slot) slot.textContent = [].concat(messages)[0] || '';
-      if (input) { input.setAttribute('aria-invalid', 'true'); first = first || input; }
-    });
-    const slot = form.querySelector('[data-form-error]');
-    if (slot && !(Object.keys(fields).length && error.message === 'Please check the highlighted fields.')) slot.textContent = error.message;
-    if (error.code === 'WRONG_PASSWORD') {
-      const pwd = form.querySelector('input[type="password"]');
-      if (pwd) { pwd.setAttribute('aria-invalid', 'true'); pwd.value = ''; first = pwd; }
-    }
-    if (first) first.focus();
-  }
-  function fieldError(form, name, message) {
-    const slot = form.querySelector(`[data-field-error="${name}"]`);
-    const input = form.querySelector(`[name="${name}"]`);
-    if (slot) slot.textContent = message;
-    if (input) { input.setAttribute('aria-invalid', 'true'); input.focus(); }
-    return false;
-  }
-  // Disables the submit button while a request runs (no double submits).
-  async function busy(button, work) {
-    if (button.disabled) return;
-    button.disabled = true;
-    button.setAttribute('aria-busy', 'true');
-    try { await work(); } finally { button.disabled = false; button.removeAttribute('aria-busy'); }
-  }
   function openDialog(name, trigger) {
     const dialog = dialogs[name];
     if (!dialog) return;
@@ -248,39 +180,9 @@
   // The server decides the method (data-confirm-method). A correct password or emailed code gives a
   // short-lived grant (HttpOnly cookie) that the next request uses; nothing here is trusted by the server.
   const confirmMethod = root.dataset.confirmMethod;
-  document.querySelectorAll('[data-confirm-block] [data-send-code]').forEach((button) => {
-    const block = button.closest('[data-confirm-block]');
-    button.addEventListener('click', () => busy(button, async () => {
-      const status = block.querySelector('[data-code-status]');
-      try {
-        const result = await api('/api/settings/confirm/code', 'POST', { purpose: block.dataset.purpose });
-        status.textContent = result.message;
-        button.textContent = 'Send a new code';
-        block.querySelector('[name="code"]').focus();
-      } catch (error) { status.textContent = ''; fieldError(block.closest('form'), 'code', error.message); }
-    }));
-  });
-  document.querySelectorAll('[data-confirm-block] [name="code"]').forEach((input) => {
-    input.addEventListener('input', () => { input.value = input.value.replace(/\D/g, '').slice(0, 6); });
-  });
+  wireConfirmBlocks(document);
   // Returns true when confirmed; shows the error on the form otherwise.
-  async function confirmIt(form, purpose) {
-    const body = { purpose };
-    if (confirmMethod === 'password') {
-      if (!form.password.value) { fieldError(form, 'password', 'Enter your password.'); return false; }
-      body.password = form.password.value;
-    } else {
-      if (!/^\d{6}$/.test(form.code.value)) { fieldError(form, 'code', 'Enter the 6-digit code from the email.'); return false; }
-      body.code = form.code.value;
-    }
-    try {
-      await api('/api/settings/confirm', 'POST', body);
-      return true;
-    } catch (error) {
-      if (error.code === 'WRONG_PASSWORD') { form.password.value = ''; fieldError(form, 'password', error.message); } else if (['WRONG_CODE', 'CODE_EXPIRED'].includes(error.code)) { form.code.value = ''; fieldError(form, 'code', error.message); } else showError(form, error);
-      return false;
-    }
-  }
+  const confirmIt = (form, purpose) => window.SplitRushFlow.confirmIt(form, purpose, confirmMethod);
 
   // ---- Legal name (Part 4D): first set needs no confirmation; a change needs "Confirm it's you" ----
   const legalForm = document.querySelector('[data-form="legal-name"]');
@@ -303,6 +205,44 @@
     });
   }
 
+  // ---- Withdrawal PIN (Part 4A.6): set (confirm it's you), change (current PIN), reset (confirm it's
+  // you: password + emailed code, or the code for Google-only accounts; pauses withdrawals) ----------
+  document.querySelectorAll('.settings-pin').forEach((input) => {
+    input.addEventListener('input', () => { input.value = input.value.replace(/\D/g, '').slice(0, input.maxLength > 0 ? input.maxLength : 4); });
+  });
+  const PIN_FIELD_CODES = { PIN_INVALID: 'pin', PIN_WEAK: 'pin', PIN_MISMATCH: 'confirmPin', PIN_WRONG: 'currentPin' };
+  function pinForm(name, { purpose, url }) {
+    const form = document.querySelector(`[data-form="${name}"]`);
+    if (!form) return;
+    form.addEventListener('submit', (event) => {
+      event.preventDefault();
+      clearErrors(form);
+      const len = form.pin.maxLength > 0 ? form.pin.maxLength : 4;
+      const digits = new RegExp(`^\\d{${len}}$`);
+      if (form.currentPin && !digits.test(form.currentPin.value)) return fieldError(form, 'currentPin', `Enter your current ${len}-digit PIN.`);
+      if (!digits.test(form.pin.value)) return fieldError(form, 'pin', `Your PIN must be ${len} digits.`);
+      if (form.pin.value !== form.confirmPin.value) return fieldError(form, 'confirmPin', "The PINs don't match.");
+      const body = { pin: form.pin.value, confirmPin: form.confirmPin.value };
+      if (form.currentPin) body.currentPin = form.currentPin.value;
+      return busy(form.querySelector('[type="submit"]'), async () => {
+        if (purpose && !(await confirmIt(form, purpose))) return;
+        try {
+          reloadWith((await api(url, 'POST', body)).message);
+        } catch (error) {
+          const field = PIN_FIELD_CODES[error.code];
+          if (field) {
+            form.querySelectorAll('.settings-pin').forEach((i) => { i.value = ''; });
+            fieldError(form, field, error.message);
+          } else if (error.code === 'PIN_LOCKED') reloadWith(error.message);
+          else showError(form, error);
+        }
+      });
+    });
+  }
+  pinForm('pin-set', { purpose: 'pin_set', url: '/api/settings/pin' });
+  pinForm('pin-change', { url: '/api/settings/pin/change' });
+  pinForm('pin-reset', { purpose: 'pin_reset', url: '/api/settings/pin/reset' });
+
   // ---- Payout account: 1) bank + number, 2) the bank's account name, 3) confirm it's you ----------
   const payout = (() => {
     const dialog = dialogs.payout;
@@ -313,7 +253,7 @@
     const stepLabel = dialog.querySelector('[data-payout-step-label]');
     const select = dialog.querySelector('[data-bank-select]');
     const search = dialog.querySelector('[data-bank-search]');
-    let banks = null;
+    const banks = bankPicker(select, search, (message) => { detailsForm.querySelector('[data-form-error]').textContent = message; });
     let preview = null;
 
     function step(n) {
@@ -324,24 +264,6 @@
       const focusTarget = n === 1 ? detailsForm.accountNumber : (n === 2 ? check.querySelector('[data-payout-continue]') : (confirmForm.password || confirmForm.querySelector('[data-send-code]')));
       if (focusTarget) focusTarget.focus();
     }
-    function renderBanks() {
-      const query = search.value.trim().toLowerCase();
-      const current = select.value;
-      const shown = (banks || []).filter((b) => b.name.toLowerCase().includes(query));
-      select.replaceChildren(...shown.map((b) => new Option(b.name, b.code, false, b.code === current)));
-      if (!shown.length) select.append(new Option('No bank matches your search', ''));
-    }
-    async function loadBanks() {
-      if (banks) { renderBanks(); return; }
-      try {
-        banks = await api('/api/wallet/banks');
-        renderBanks();
-      } catch {
-        select.replaceChildren(new Option('Banks could not be loaded', ''));
-        detailsForm.querySelector('[data-form-error]').textContent = "We couldn't load the bank list. Close this and try again.";
-      }
-    }
-    search.addEventListener('input', renderBanks);
     detailsForm.accountNumber.addEventListener('input', () => {
       detailsForm.accountNumber.value = detailsForm.accountNumber.value.replace(/\D/g, '').slice(0, 10);
     });
@@ -393,9 +315,9 @@
     return {
       start() {
         preview = null;
-        search.value = '';
+        banks.reset();
         step(1);
-        loadBanks();
+        banks.load();
       },
     };
   })();

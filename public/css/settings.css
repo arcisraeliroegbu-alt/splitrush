@@ -86,6 +86,7 @@
 .settings-dialog select[size] option { padding: 8px 10px; border-radius: 8px; }
 .settings-dialog [hidden] { display: none !important; }
 .settings-dialog .share-input { font-size: 16px; }     /* no zoom on iOS */
+.settings-dialog .settings-pin { max-width: 200px; letter-spacing: .4em; font-variant-numeric: tabular-nums; }
 
 /* Toast (role=status) */
 .settings-toast { position: fixed; left: 50%; bottom: 24px; z-index: 60; max-width: min(560px, calc(100vw - 32px)); padding: 14px 20px; border-radius: 12px; background: var(--ink-900); color: var(--white); font-size: .9375rem; font-weight: 600; line-height: 1.4; box-shadow: 0 12px 32px rgba(17, 17, 18, .25); transform: translateX(-50%); }
