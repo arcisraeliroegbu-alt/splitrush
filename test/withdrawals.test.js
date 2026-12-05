@@ -672,3 +672,16 @@ test('a Paystack rate limit or outage while checking an account is not reported 
   assert.equal(bad.status, 422);
   assert.equal(bad.body.code, 'BANK_RESOLUTION_FAILED');
 });
+
+test("a transfer Paystack rejects (approval URL said no) is returned with a plain message; Paystack's wording stays internal", async (t) => {
+  if (!available) return t.skip('no PostgreSQL server');
+  const { u } = await ready();
+  const w = await withPayouts(() => ask(u, 6000));
+  const r = await row(w.id);
+  assert.equal(r.status, 'processing');
+  await svc.adopt(w.id, { status: 'rejected', amount: Number(r.net_amount), currency: 'NGN', reference: r.reference, recipient: { recipient_code: r.recipient_code } }, 'reconcile');
+  assert.equal((await row(w.id)).status, 'rejected');
+  assert.equal((await row(w.id)).failure_reason, 'Paystack status: rejected', 'kept for admins');
+  const [note] = await notesOf(u.id, 'withdrawal_returned');
+  assert.equal(note, "Your withdrawal of ₦6,000 wasn't processed. The money is back in your Earnings balance.");
+});

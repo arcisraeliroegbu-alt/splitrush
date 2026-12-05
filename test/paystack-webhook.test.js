@@ -192,19 +192,54 @@ it('dedicated-account deposits still arrive on the same route with the new signa
 });
 
 // ---- Approval URL (W4) --------------------------------------------------------------------------------------
-it('approval URL: 200 only for a matching in-flight withdrawal; 400 otherwise; no login or CSRF needed; recorded', async () => {
+// Signed like webhooks (real test-mode requests carry Paystack-Signature).
+const approve = (body, opts = {}) => {
+  const raw = JSON.stringify(body);
+  return post('/api/webhooks/paystack/transfer-approval', raw, opts.unsigned ? {} : { 'Paystack-Signature': newHeader(raw, opts) });
+};
+// The shape Paystack really sends (captured in test mode on 2026-12-05, details trimmed).
+const approvalEvent = ({ reference, amount, recipient }, override = {}) => ({
+  event: 'transferrequest.approval-required',
+  data: {
+    integration: 1552558, domain: 'test', user: null,
+    details: { body: { source: 'balance', amount, currency: 'NGN', recipient, reference, reason: 'SplitRush withdrawal' }, query: {}, endpoint: '/transfer' },
+    transfers: [{
+      amount, currency: 'NGN', domain: 'test', id: 1064562553, reference, source: 'balance', status: 'received', transfer_code: 'TRF_u2ppbsv0lqk4lrvb',
+      recipient: { id: 139725561, type: 'nuban', currency: 'NGN', name: 'ADA OKAFOR', recipientCode: recipient, active: true, details: { account_name: 'ADA OKAFOR', bank_code: '057', bank_name: 'Zenith Bank' } },
+      ...override,
+    }],
+  },
+});
+
+it('approval URL (real event shape): 200 only for a signed request matching an in-flight withdrawal; 400 otherwise; recorded', async () => {
   const { w } = await sentWithdrawal();
   const { rows: [r] } = await db.query('SELECT net_amount, recipient_code FROM wallet_withdrawals WHERE id=$1', [w.id]);
-  const good = { reference: w.reference, amount: Number(r.net_amount), currency: 'NGN', recipient: r.recipient_code, source: 'balance' };
-  assert.equal((await post('/api/webhooks/paystack/transfer-approval', good)).status, 200);
+  const mine = { reference: w.reference, amount: Number(r.net_amount), recipient: r.recipient_code };
+  assert.equal((await approve(approvalEvent(mine))).status, 200);
   assert.equal((await db.query('SELECT approval_result FROM wallet_withdrawals WHERE id=$1', [w.id])).rows[0].approval_result, 'approved');
-  assert.equal((await post('/api/webhooks/paystack/transfer-approval', { ...good, recipient: { recipient_code: r.recipient_code } })).status, 200, 'recipient as an object');
-  assert.equal((await post('/api/webhooks/paystack/transfer-approval', { ...good, amount: Number(r.net_amount) + 100 })).status, 400, 'amount mismatch');
-  assert.equal((await post('/api/webhooks/paystack/transfer-approval', { ...good, recipient: 'RCP_attacker' })).status, 400, 'recipient mismatch');
-  assert.equal((await post('/api/webhooks/paystack/transfer-approval', { ...good, currency: 'USD' })).status, 400);
-  assert.equal((await post('/api/webhooks/paystack/transfer-approval', { ...good, reference: 'wd_00000000-0000-4000-8000-000000000000' })).status, 400, 'not ours');
-  assert.equal((await post('/api/webhooks/paystack/transfer-approval', {})).status, 400);
+  // Signature: required, checked like the webhook (wrong secret, unsigned, stale all refused).
+  assert.equal((await approve(approvalEvent(mine), { unsigned: true })).status, 400, 'unsigned');
+  assert.equal((await approve(approvalEvent(mine), { secret: 'whsec_wrong' })).status, 400, 'wrong secret');
+  assert.equal((await approve(approvalEvent(mine), { t: now() - 3600 })).status, 400, 'stale');
+  // Content mismatches.
+  assert.equal((await approve(approvalEvent(mine, { amount: mine.amount + 100 }))).status, 400, 'amount mismatch');
+  assert.equal((await approve(approvalEvent(mine, { recipient: { recipientCode: 'RCP_attacker' } }))).status, 400, 'recipient mismatch');
+  assert.equal((await approve(approvalEvent(mine, { recipient: { id: 139725561 } }))).status, 400, 'no recipient code at all');
+  assert.equal((await approve(approvalEvent(mine, { currency: 'USD' }))).status, 400, 'currency');
+  const swapped = approvalEvent(mine);
+  swapped.data.details.body.recipient = 'RCP_attacker';
+  assert.equal((await approve(swapped)).status, 400, 'the original request says something else');
+  const two = approvalEvent(mine);
+  two.data.transfers.push({ ...two.data.transfers[0], reference: 'wd_00000000-0000-4000-8000-000000000000' });
+  assert.equal((await approve(two)).status, 400, 'every transfer in the request must be ours');
+  assert.equal((await approve({ event: 'transferrequest.approval-required', data: { transfers: [] } })).status, 400, 'empty');
+  assert.equal((await approve({})).status, 400);
   assert.equal((await db.query('SELECT approval_result FROM wallet_withdrawals WHERE id=$1', [w.id])).rows[0].approval_result, 'rejected');
+  // A flat transfer body (as design/PAYSTACK_REFERENCE.md describes) is understood too.
+  const flat = { reference: w.reference, amount: Number(r.net_amount), currency: 'NGN', recipient: r.recipient_code, source: 'balance' };
+  assert.equal((await approve(flat)).status, 200, 'flat body');
+  assert.equal((await approve({ ...flat, recipient: { recipient_code: r.recipient_code } })).status, 200, 'recipient as an object');
+  assert.equal((await approve({ ...flat, reference: 'wd_00000000-0000-4000-8000-000000000000' })).status, 400, 'not ours');
   await db.query(`UPDATE wallet_withdrawals SET status='successful' WHERE id=$1`, [w.id]);
-  assert.equal((await post('/api/webhooks/paystack/transfer-approval', good)).status, 400, 'a finished withdrawal is never approved again');
+  assert.equal((await approve(approvalEvent(mine))).status, 400, 'a finished withdrawal is never approved again');
 });

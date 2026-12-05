@@ -424,7 +424,8 @@ async function transition(c, w, to, { source, paystackStatus = null, reason = nu
     }
     await notify(c, w.user_id, 'withdrawal_paid', `${naira(w.net_amount)} has been sent to ${dest}. It may take a few minutes to reflect in your account.`, { withdrawalId: w.id });
   } else if (['failed', 'reversed', 'rejected'].includes(to)) {
-    await release(c, w, from, to, reason, userNote);
+    // Only an admin's reason is written for the member; Paystack's ("Paystack status: …") stays internal.
+    await release(c, w, from, to, source === 'admin' ? reason : null, userNote);
   }
   w.status = to;
   return true;
@@ -588,27 +589,47 @@ async function reconcile({ batch = 20 } = {}) {
 }
 
 // ---- Transfer approval URL (W4, design/WITHDRAWALS.md Part 6) --------------------------------------------
-// Paystack sends the payload it was asked to send. Approve only a withdrawal we created that is still in
-// flight, with the same amount (kobo), currency and recipient. One indexed lookup plus a small update;
-// no outside calls, no emails (Paystack marks slow answers 'blocked'). Exact body fields are to be
-// confirmed in test mode (design/PAYSTACK_REFERENCE.md §7), so the recipient is compared when present.
+// What Paystack really sends (seen in test mode, 2026-12-05; differs from design/PAYSTACK_REFERENCE.md §7):
+// a signed event { event: 'transferrequest.approval-required', data: { transfers: [ { reference, amount,
+// currency, status: 'received', transfer_code, recipient: { recipientCode, ... } } ], details: { body:
+// <our POST /transfer body> } } }. A flat transfer body (as the reference describes) is also understood.
+// Approve only if EVERY transfer is a withdrawal we created that is still in flight, with the same amount
+// (kobo), currency and recipient. Indexed lookups plus a small update; no outside calls, no emails
+// (Paystack marks slow answers 'blocked'). Anything unclear is refused: the money then comes back.
+const recipientOf = (r) => (typeof r === 'string' ? r : r && (r.recipient_code || r.recipientCode || r.code)) || null;
+function approvalItems(body) {
+  if (body && body.event === 'transferrequest.approval-required' && body.data && Array.isArray(body.data.transfers)) {
+    return { items: body.data.transfers, original: body.data.details && body.data.details.body };
+  }
+  if (body && typeof body.reference === 'string') return { items: [body], original: null };
+  return { items: [], original: null };
+}
 async function approvalCheck(body) {
-  const reference = typeof body.reference === 'string' ? body.reference : '';
-  if (!/^wd_[a-z0-9_-]{13,47}$/.test(reference)) return { approved: false, reason: 'unknown reference' };
-  const { rows: [w] } = await db.query(
-    `SELECT id, provider, status, net_amount, recipient_code FROM wallet_withdrawals WHERE reference=$1`, [reference]);
+  const { items, original } = approvalItems(body);
+  if (!items.length || items.length > 20) return { approved: false, reason: items.length ? 'too many transfers' : 'no transfer in the request' };
+  const seen = [];
   let reason = null;
-  const recipient = typeof body.recipient === 'string' ? body.recipient
-    : body.recipient && (body.recipient.recipient_code || body.recipient.code);
-  if (!w || w.provider !== 'paystack') reason = 'unknown reference';
-  else if (!['pending', 'processing'].includes(w.status)) reason = `withdrawal is ${w.status}`;
-  else if (!Number.isInteger(Number(body.amount)) || Number(body.amount) !== Number(w.net_amount)) reason = 'amount mismatch';
-  else if (body.currency && body.currency !== 'NGN') reason = 'currency mismatch';
-  else if (recipient && recipient !== w.recipient_code) reason = 'recipient mismatch';
+  for (const t of items) {
+    const reference = t && typeof t.reference === 'string' ? t.reference : '';
+    if (!/^wd_[a-z0-9_-]{13,47}$/.test(reference)) { reason = 'unknown reference'; break; }
+    const { rows: [w] } = await db.query(
+      `SELECT id, provider, status, net_amount, recipient_code FROM wallet_withdrawals WHERE reference=$1`, [reference]);
+    if (w) seen.push(w.id);
+    const recipient = recipientOf(t.recipient);
+    if (!w || w.provider !== 'paystack') reason = 'unknown reference';
+    else if (!['pending', 'processing'].includes(w.status)) reason = `withdrawal is ${w.status}`;
+    else if (!Number.isInteger(Number(t.amount)) || Number(t.amount) !== Number(w.net_amount)) reason = 'amount mismatch';
+    else if (t.currency && t.currency !== 'NGN') reason = 'currency mismatch';
+    else if (!recipient || recipient !== w.recipient_code) reason = 'recipient mismatch';
+    // The original request Paystack is about to carry out must say the same (single transfers only).
+    else if (original && items.length === 1 && (original.reference !== reference || Number(original.amount) !== Number(w.net_amount)
+      || recipientOf(original.recipient) !== w.recipient_code)) reason = 'request mismatch';
+    if (reason) break;
+  }
   const approved = !reason;
-  if (w) {
-    await db.query('UPDATE wallet_withdrawals SET approval_checked_at=now(), approval_result=$2 WHERE id=$1',
-      [w.id, approved ? 'approved' : 'rejected']).catch(() => {});
+  if (seen.length) {
+    await db.query('UPDATE wallet_withdrawals SET approval_checked_at=now(), approval_result=$2 WHERE id = ANY($1)',
+      [seen, approved ? 'approved' : 'rejected']).catch(() => {});
   }
   return { approved, reason: reason || 'matches the withdrawal' };
 }
