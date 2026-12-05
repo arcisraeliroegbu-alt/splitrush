@@ -517,3 +517,92 @@ it('above ₦200,000: reserved, not sent, under review; approve sends with the s
   assert.equal((await walletOf(v.u)).earnings_balance, 60000000, 'money returned');
   assert.match((await notesOf(v.u.id, 'withdrawal_returned'))[0], /wasn't processed: Unusual activity on this account\. The money is back in your Earnings balance\./);
 });
+
+// ---- Reconciliation job (Part 8) --------------------------------------------------------------------------
+const quiet = (id, minutes = 6) => db.query(`UPDATE wallet_withdrawals SET updated_at = now() - make_interval(mins => $2) WHERE id=$1`, [id, minutes]);
+const due = (id) => db.query(`UPDATE wallet_withdrawals SET next_attempt_at = now() - interval '1 minute' WHERE id=$1`, [id]);
+
+it('reconcile settles a processing withdrawal whose webhook never came', async () => {
+  const { u } = await ready();
+  const w = await withPayouts(() => ask(u, 10000));
+  fake.state.transfers[w.reference].status = 'success';
+  await quiet(w.id);
+  await svc.reconcile();
+  assert.equal((await row(w.id)).status, 'successful');
+  assert.equal((await walletOf(u)).reserved_balance, 0);
+  const hist = (await db.query(`SELECT source FROM withdrawal_status_history WHERE withdrawal_id=$1 AND to_status='successful'`, [w.id])).rows;
+  assert.deepEqual(hist, [{ source: 'reconcile' }]);
+});
+
+it('reconcile after an unclear send: adopts the transfer if Paystack has it, otherwise resends with the SAME reference', async () => {
+  const a = await ready();
+  fake.state.transferMode = 'uncertain';
+  const wa = await withPayouts(() => ask(a.u, 10000));
+  fake.state.transfers[wa.reference] = { reference: wa.reference, amount: 997500, currency: 'NGN', recipient: (await row(wa.id)).recipient_code, status: 'pending', transfer_code: 'TRF_a' };
+  fake.state.transferMode = 'pending';
+  await due(wa.id);
+  fake.state.calls.length = 0;
+  await withPayouts(() => svc.reconcile());
+  assert.equal((await row(wa.id)).status, 'processing', 'adopted, not sent again');
+  assert.equal(fake.state.calls.filter((c) => c.path === '/transfer' && c.body.reference === wa.reference).length, 0);
+
+  const b = await ready();
+  fake.state.transferMode = 'uncertain';
+  const wb = await withPayouts(() => ask(b.u, 10000));
+  fake.state.transferMode = 'pending';
+  await due(wb.id);
+  fake.state.calls.length = 0;
+  await withPayouts(() => svc.reconcile());
+  const resent = fake.state.calls.filter((c) => c.path === '/transfer' && c.body.reference === wb.reference);
+  assert.equal(resent.length, 1);
+  assert.equal(resent[0].body.reference, wb.reference, 'same reference');
+  assert.ok(fake.state.calls.findIndex((c) => c.path === `/transfer/verify/${wb.reference}`) < fake.state.calls.findIndex((c) => c.path === '/transfer' && c.body.reference === wb.reference), 'verified before resending');
+  assert.equal((await row(wb.id)).status, 'processing');
+});
+
+it('reconcile retries a low-balance withdrawal only when the balance allows; sends due ones only while payouts are on', async () => {
+  const admin = await makeUser({ role: 'admin' });
+  const { u } = await ready();
+  fake.state.transferMode = 'low_balance';
+  const w = await withPayouts(() => ask(u, 10000));
+  fake.state.transferMode = 'pending';
+  fake.state.balance = 500000;                                // still too low for ₦10,000
+  await due(w.id);
+  await db.query('UPDATE wallet_withdrawals SET last_alert_at = NULL WHERE id=$1', [w.id]);
+  fake.state.calls.length = 0;
+  await withPayouts(() => svc.reconcile());
+  assert.equal(fake.state.calls.filter((c) => c.path === '/transfer' && c.body.reference === w.reference).length, 0, 'not resent while the balance is short');
+  assert.ok((await notesOf(admin.id, 'paystack_balance_low')).length >= 1);
+  fake.state.balance = 100000000;
+  await due(w.id);
+  await withPayouts(() => svc.reconcile());
+  assert.equal((await row(w.id)).status, 'processing');
+
+  const v = await ready();
+  const waiting = await ask(v.u, 10000);                      // payouts off: reserved, not sent
+  await svc.reconcile();
+  assert.equal((await row(waiting.id)).status, 'pending');
+  await withPayouts(() => svc.reconcile());
+  assert.equal((await row(waiting.id)).status, 'processing', 'sent once payouts are switched on');
+});
+
+it('reconcile never sends a withdrawal waiting for review, and leaves finished ones alone', async () => {
+  const { u } = await ready({ earnings: 60000000 });
+  const big = await ask(u, 250000);
+  await withPayouts(() => svc.reconcile());
+  assert.equal((await row(big.id)).status, 'pending');
+  assert.equal(fake.state.calls.filter((c) => c.path === '/transfer' && c.body.reference === big.reference).length, 0);
+});
+
+it('reconcile alerts admins about transfers still processing after 2 hours and stuck after 24 hours (once per period)', async () => {
+  const admin = await makeUser({ role: 'admin' });
+  const { u } = await ready();
+  const w = await withPayouts(() => ask(u, 10000));
+  await db.query(`UPDATE wallet_withdrawals SET created_at = now() - interval '25 hours' WHERE id=$1`, [w.id]);
+  await quiet(w.id);
+  await svc.reconcile();
+  await quiet(w.id);
+  await svc.reconcile();
+  assert.equal((await notesOf(admin.id, 'transfer_stuck')).length, 1, 'alerted once, not every run');
+  assert.equal((await row(w.id)).status, 'processing', 'never finalised without a result');
+});

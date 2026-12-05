@@ -502,6 +502,78 @@ async function handleTransferEvent(data, source = 'webhook') {
   return adopt(w.id, v.data, source);
 }
 
+// ---- Reconciliation (Part 8, W9: every 10 minutes) -----------------------------------------------------
+// Settles withdrawals whose webhook was late or lost, and sends what is due. Runs under the job's
+// advisory lock (one instance at a time); each row is then locked by send()/adopt() themselves.
+//   pending, never tried            -> send (only while PAYOUTS_ENABLED)
+//   pending, tried before and due   -> Verify Transfer first: adopt Paystack's result, or (not found)
+//                                      send again with the SAME reference (low balance: check first)
+//   processing, quiet for 5 minutes -> Verify Transfer -> final result via transition(); still in
+//                                      progress after 2h -> alert; after 24h -> "stuck" alert
+async function reconcile({ batch = 20 } = {}) {
+  if (!paystack.configured()) return { checked: 0 };
+  const summary = { sent: 0, adopted: 0, alerts: 0, checked: 0 };
+  const { rows: due } = await db.query(
+    `SELECT id, attempt_count, initiation_uncertain FROM wallet_withdrawals
+      WHERE provider='paystack' AND status='pending' AND (NOT requires_review OR review_decision='approved')
+        AND (next_attempt_at IS NULL OR next_attempt_at <= now())
+      ORDER BY created_at LIMIT $1`, [batch]);
+  for (const w of due) {
+    summary.checked += 1;
+    try {
+      if (w.attempt_count === 0 && !w.initiation_uncertain) {
+        if (payoutsEnabled() && (await send(w.id, 'reconcile')).sent) summary.sent += 1;
+        continue;
+      }
+      const { rows: [row] } = await db.query('SELECT * FROM wallet_withdrawals WHERE id=$1', [w.id]);
+      const v = await paystack.verifyTransfer(row.reference);           // throws when unclear: try next run
+      if (v.found) { await adopt(row.id, v.data, 'reconcile'); summary.adopted += 1; continue; }
+      if (!payoutsEnabled()) continue;
+      const balance = await paystack.fetchBalance();
+      if (balance !== null && balance < Number(row.amount)) {              // amount = net + fee
+        await db.withTransaction(async (c) => {
+          await c.query(`UPDATE wallet_withdrawals SET next_attempt_at = now() + make_interval(secs => $2), updated_at = now() WHERE id=$1`,
+            [row.id, C.WITHDRAWAL_RETRY_LOW_BALANCE_MS / 1000]);
+          await alertOnce(c, row.id, 'paystack_balance_low', 'The Paystack balance is too low to send withdrawals. Top it up; waiting withdrawals are retried automatically.');
+        });
+        summary.alerts += 1;
+        continue;
+      }
+      if ((await send(row.id, 'reconcile')).sent) summary.sent += 1;
+    } catch (error) {
+      console.error('[withdrawals] reconcile pending', w.id, error.code || error.message);
+    }
+  }
+  const { rows: inFlight } = await db.query(
+    `SELECT id, reference, created_at FROM wallet_withdrawals
+      WHERE provider='paystack' AND status='processing' AND updated_at < now() - make_interval(secs => $1)
+      ORDER BY updated_at LIMIT $2`, [C.WITHDRAWAL_RECONCILE_AFTER_MS / 1000, batch]);
+  for (const w of inFlight) {
+    summary.checked += 1;
+    try {
+      const v = await paystack.verifyTransfer(w.reference);
+      if (v.found) {
+        const result = await adopt(w.id, v.data, 'reconcile');
+        if (result.changed) { summary.adopted += 1; continue; }
+      }
+      const age = Date.now() - new Date(w.created_at);
+      if (age > C.WITHDRAWAL_ALERT_AFTER_MS) {
+        await db.withTransaction(async (c) => {
+          await c.query('UPDATE wallet_withdrawals SET updated_at = now() WHERE id=$1', [w.id]);
+          await alertOnce(c, w.id, age > C.WITHDRAWAL_STUCK_MS ? 'transfer_stuck' : 'transfer_slow',
+            age > C.WITHDRAWAL_STUCK_MS
+              ? 'A withdrawal has been processing for over 24 hours. Check it in the Paystack dashboard.'
+              : `A withdrawal is still processing after ${Math.round(C.WITHDRAWAL_ALERT_AFTER_MS / C.HOUR)} hours${v.found ? '' : ' and Paystack has no record of it'}.`);
+        });
+        summary.alerts += 1;
+      }
+    } catch (error) {
+      console.error('[withdrawals] reconcile processing', w.id, error.code || error.message);
+    }
+  }
+  return summary;
+}
+
 // ---- Transfer approval URL (W4, design/WITHDRAWALS.md Part 6) --------------------------------------------
 // Paystack sends the payload it was asked to send. Approve only a withdrawal we created that is still in
 // flight, with the same amount (kobo), currency and recipient. One indexed lookup plus a small update;
@@ -559,6 +631,6 @@ async function list(userId, limit = 50) {
 }
 
 module.exports = {
-  transferFee, amountsFor, limits, status, quote, request, send, transition, adopt, handleTransferEvent, approvalCheck, review, list,
+  transferFee, amountsFor, limits, status, quote, request, send, transition, adopt, handleTransferEvent, approvalCheck, review, list, reconcile,
   publicView, displayStatus, NEXT, FROM_PAYSTACK, alertOnce,
 };
