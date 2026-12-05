@@ -1,0 +1,43 @@
+<%- include('../partials/info-page') %>
+<%# One Help Centre category (/help/<slug>): its questions as accordions (native details/summary,
+    keyboard accessible; info.js opens a question linked by #id), then related links. Answers are
+    trusted HTML from src/content/helpFaqs.js. %>
+<section class="info-hero help-hero">
+  <div class="container">
+    <a class="help-back" href="/help">
+      <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M19 12H5M11 18l-6-6 6-6"/></svg>
+      Help Centre
+    </a>
+    <span class="help-card__icon help-hero__icon"><%- include('../partials/help-icon', { name: category.icon, cls: 'help-icon' }) %></span>
+    <h1><%= category.title %></h1>
+    <p class="lead"><%= category.sub %></p>
+  </div>
+</section>
+
+<section class="info-band info-faq">
+  <div class="container">
+    <div class="info-prose">
+      <div class="faq">
+        <% category.items.forEach(function (item) { %>
+          <details id="<%= item.id %>"><summary><%= item.q %> <span class="faq__icon" aria-hidden="true"></span></summary><div><%- item.html %></div></details>
+        <% }) %>
+      </div>
+
+      <div class="help-more">
+        <h2>More help</h2>
+        <ul class="help-links">
+          <li><a href="/faqs">All questions</a></li>
+          <li><a href="/contact">Contact support</a></li>
+          <li><a href="/refund-policy">Refund &amp; Cancellation Policy</a></li>
+          <li><a href="/terms">Terms of Service</a></li>
+          <li><a href="/privacy">Privacy Policy</a></li>
+        </ul>
+        <h2>Other topics</h2>
+        <ul class="help-links">
+          <% otherCategories.forEach(function (c) { %><li><a href="/help/<%= c.slug %>"><%= c.title %></a></li><% }) %>
+        </ul>
+      </div>
+    </div>
+  </div>
+</section>
+<%- include('../partials/info-page-end') %>

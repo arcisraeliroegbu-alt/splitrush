@@ -7,6 +7,8 @@ const { getSetting } = require('../config/settings');
 const pricing = require('../services/pricingService');
 const wallet = require('../services/walletService');
 const contact = require('../services/contactService');
+const helpFaqs = require('../content/helpFaqs');
+const passwordPolicy = require('../utils/passwordPolicy');
 
 const PAGES = {
   'how-it-works': {
@@ -72,11 +74,17 @@ async function facts() {
     releaseAfterHours: HOURS(C.FINAL_WINDOW_MS),          // earnings release: period end + this
     newSharerHoldDays: Number(holdbackDays),
     newSharerListingCap: Number(listingCap),
-    payoutCoolingHours: HOURS(C.PAYOUT_COOLING_OFF_MS),
+    payoutChangeHoldHours: HOURS(C.PAYOUT_CHANGE_HOLD_MS),  // a changed payout account opens this long after it was added
+    securityCooldownHours: HOURS(C.SECURITY_COOLDOWN_MS),   // withdrawals pause after a password, email or legal-name change
     minWithdrawal: naira(minPayout),
     walletCap: naira(wallet.MAX_WALLET_BALANCE),
     flwMinDeposit: naira(wallet.MIN_DEPOSIT),
     flwMaxDeposit: naira(wallet.MAX_DEPOSIT),
+    approvalHours: HOURS(C.APPROVAL_HOLD_MS),             // sharer's time to approve a join request
+    payAfterApprovalMinutes: Math.round(C.PAYMENT_HOLD_MS / (60 * 1000)),
+    passwordMin: passwordPolicy.MIN,
+    passwordMax: passwordPolicy.MAX,
+    emailChangeHours: require('../services/settingsService').EMAIL_CHANGE_TTL_HOURS,
   };
 }
 
@@ -84,6 +92,9 @@ function page(route) {
   const meta = PAGES[route];
   return asyncHandler(async (req, res) => {
     const extra = route === 'contact' ? await contact.formLocals(req) : {};
+    const pageFacts = await facts();
+    // Help Centre and FAQs read the one content file (src/content/helpFaqs.js).
+    if (route === 'help' || route === 'faqs') extra.helpCategories = helpFaqs.categories(pageFacts, res.locals.site || {});
     res.render(`pages/${route}`, {
       title: meta.title,
       metaDescription: meta.description,
@@ -92,10 +103,30 @@ function page(route) {
       bodyClass: 'page-home page-info',
       pageCss: ['home', 'info'],
       pageJs: meta.pageJs || [],
-      facts: await facts(),
+      facts: pageFacts,
       ...extra,
     });
   });
 }
 
-module.exports = { page, facts, PAGES };
+// /help/<category>: one Help Centre category with its questions. Unknown categories fall through to 404.
+const helpCategory = asyncHandler(async (req, res, next) => {
+  if (!helpFaqs.bySlug(req.params.category)) return next();
+  const pageFacts = await facts();
+  const all = helpFaqs.categories(pageFacts, res.locals.site || {});
+  const category = all.find((c) => c.slug === req.params.category);
+  res.render('pages/help-category', {
+    title: `${category.title} | SplitRush Help Centre`,
+    metaDescription: category.description,
+    canonicalPath: `/help/${category.slug}`,
+    user: req.user || null,
+    bodyClass: 'page-home page-info',
+    pageCss: ['home', 'info'],
+    pageJs: ['info'],
+    facts: pageFacts,
+    category,
+    otherCategories: all.filter((c) => c.slug !== category.slug),
+  });
+});
+
+module.exports = { page, facts, PAGES, helpCategory };

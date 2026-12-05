@@ -1,0 +1,11 @@
+<%# Help Centre category icons. Line icons per DESIGN.md §5.14 (24 viewBox, 2px stroke, currentColor). %>
+<%
+  const HELP_ICONS = {
+    start: '<circle cx="12" cy="12" r="9"/><path d="m15.5 8.5-2.2 4.8-4.8 2.2 2.2-4.8z"/>',
+    subs: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18M7 15h4"/>',
+    wallet: '<path d="M19 7V5.5A1.5 1.5 0 0 0 17.5 4H6a2 2 0 0 0 0 4h13a1 1 0 0 1 1 1v9a2 2 0 0 1-2 2H6a3 3 0 0 1-3-3V6"/><path d="M16 14h.01"/>',
+    cases: '<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/>',
+    shield: '<path d="M12 3 5 6v6c0 4.4 3 7.6 7 9 4-1.4 7-4.6 7-9V6l-7-3z"/>',
+  };
+%>
+<svg class="<%= locals.cls || 'help-icon' %>" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><%- HELP_ICONS[name] || '' %></svg>

@@ -30,8 +30,8 @@
 .info-prose ul { list-style: disc; }
 .info-prose ol { list-style: decimal; }
 .info-prose li + li { margin-top: 6px; }
-.info-prose a:not(.btn), .info-callout a, .faq a, .info-card a, .info-cta p a { color: var(--link); text-decoration: underline; text-underline-offset: 2px; }
-.info-prose a:not(.btn):hover, .info-callout a:hover, .faq a:hover, .info-card a:hover, .info-cta p a:hover { color: var(--brand-700); }
+.info-prose a:not(.btn), .info-callout a, .faq a, .info-cta p a { color: var(--link); text-decoration: underline; text-underline-offset: 2px; }
+.info-prose a:not(.btn):hover, .info-callout a:hover, .faq a:hover, .info-cta p a:hover { color: var(--brand-700); }
 .info-prose strong { font-weight: 700; }
 
 /* Callout: a soft panel with normal (not grey) text */
@@ -51,14 +51,35 @@
 .info-steps .step h3 { margin-top: 20px; }
 .info-steps .step ul { margin-top: 10px; padding-left: 1.2em; list-style: disc; color: var(--gray-500); }
 
-/* Help Centre cards */
-.info-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 24px; }
-.info-card { padding: 28px; border: 1px solid var(--gray-100); border-radius: var(--r-card); background: var(--white); }
-.info-card h2 { font-size: 22px; letter-spacing: -0.02em; }
-.info-card p { margin-top: 8px; color: var(--gray-500); }
-.info-card ul { margin-top: 16px; }
-.info-card li + li { margin-top: 10px; }
-.info-card li a { display: inline-block; padding: 2px 0; }
+/* Help Centre (/help): five category cards, each a link to /help/<category>. Grey card, white
+   icon circle, centred title and summary; 3 per row with the last row centred (2 on tablets, 1 on phones). */
+.help-band { padding-top: 16px; }
+.help-cards { display: flex; flex-wrap: wrap; justify-content: center; gap: 24px; }
+.help-cards > li { display: flex; flex: 0 1 calc((100% - 48px) / 3); min-width: 0; }
+.help-card { display: flex; flex: 1; flex-direction: column; align-items: center; gap: 10px; min-height: 220px; padding: 28px 24px 32px; border: 1px solid transparent; border-radius: var(--r-card); background: var(--gray-50); color: var(--gray-900); text-align: center; text-decoration: none; transition: border-color .15s ease-out, background-color .15s ease-out; }
+.help-card:hover { border-color: var(--hover-border); }
+.help-card:focus-visible { outline: 3px solid var(--brand-200); outline-offset: 2px; }
+.help-card__icon { display: grid; place-items: center; flex: none; width: 52px; height: 52px; margin-bottom: 8px; border-radius: 50%; background: var(--white); color: var(--black); }
+.help-icon { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.help-card__title { color: var(--black); font-size: 20px; font-weight: 700; line-height: 1.25; letter-spacing: -0.02em; text-wrap: balance; }
+.help-card__sub { max-width: 240px; color: var(--gray-900); font-size: 16px; line-height: 1.55; }
+@media (max-width: 960px) { .help-cards > li { flex-basis: calc((100% - 24px) / 2); } }
+@media (max-width: 560px) { .help-cards { gap: 16px; } .help-cards > li { flex-basis: 100%; } .help-card { min-height: 0; } }
+
+/* Help Centre category page (/help/<category>) */
+.help-hero .container { display: flex; flex-direction: column; align-items: center; }
+.help-back { display: inline-flex; align-items: center; align-self: flex-start; gap: 8px; min-height: 44px; margin-bottom: 8px; color: var(--gray-900); font-weight: 600; text-decoration: none; }
+.help-back:hover { color: var(--brand-700); }
+.help-back:focus-visible { outline: 3px solid var(--brand-200); outline-offset: 2px; border-radius: 8px; }
+.help-back svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.help-hero__icon { margin-bottom: 16px; background: var(--gray-50); }
+.help-more { margin-top: 48px; }
+.help-more h2 { font-size: 20px; letter-spacing: -0.02em; }
+.help-more h2 + .help-links { margin-top: 12px; }
+.help-links + h2 { margin-top: 28px; }
+.info-prose .help-links { display: flex; flex-wrap: wrap; gap: 4px 24px; padding-left: 0; list-style: none; }
+.info-prose .help-links li + li { margin-top: 0; }
+.help-links a { display: inline-block; padding: 6px 0; }
 
 /* Call to action panel */
 .info-cta { margin-top: 56px; padding: 48px 24px; border-radius: var(--r-card); background: var(--gray-50); text-align: center; }
@@ -70,6 +91,7 @@
 .info-faq__group + .info-faq__group { margin-top: 56px; }
 .info-faq__group > h2 { margin-bottom: 16px; font-size: var(--fs-h3); scroll-margin-top: 96px; }
 .info-faq .faq summary { font-size: 19px; }
+.info-faq .faq summary:focus-visible { outline: 3px solid var(--brand-200); outline-offset: 2px; border-radius: 8px; }
 .info-faq .faq details > div { padding: 0 48px 24px 0; max-width: 720px; }
 .info-faq .faq details > div p + p, .info-faq .faq details > div p + ul, .info-faq .faq details > div ul + p { margin-top: 10px; }
 .info-faq .faq details ul { padding-left: 1.2em; list-style: disc; }

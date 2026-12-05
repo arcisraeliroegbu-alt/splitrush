@@ -14,6 +14,7 @@ const { audit } = require('../utils/audit');
 const { notify, notifyAdmins } = require('./notificationService');
 const { getSetting } = require('../config/settings');
 const payoutAccounts = require('./payoutAccountService');
+const { lagosDateTime } = require('../utils/dates');
 const MIN_DEPOSIT = 100000;
 const MAX_DEPOSIT = 2000000;
 const MAX_WALLET_BALANCE = 5000000;
@@ -1046,7 +1047,15 @@ async function withdraw(userId, accountId, amount, idempotencyKey, source = 'spe
          FROM withdrawal_accounts WHERE id=$1 AND user_id=$2 AND is_active`, [accountId, userId]);
     if (!account) throw new AppError(404, 'Add a payout account in Settings first', 'NO_PAYOUT_ACCOUNT');
     if (account.status !== 'verified') throw new AppError(403, 'Your payout account is waiting for review. You can withdraw once it is approved.', 'PAYOUT_ACCOUNT_NOT_VERIFIED');
-    if (account.on_hold) throw new AppError(403, 'For your security, withdrawals to this account start 72 hours after it was added or changed.', 'ACCOUNT_COOLING_OFF');
+    if (account.on_hold) {
+      throw new AppError(403, `For your security, withdrawals to a changed payout account start ${Math.round(C.PAYOUT_CHANGE_HOLD_MS / C.HOUR)} hours after it was added (from ${lagosDateTime(account.withdrawals_enabled_at)}).`, 'ACCOUNT_COOLING_OFF');
+    }
+    // Security cooldown after a password, email or legal-name change (design/WITHDRAWALS.md Part 4B).
+    const { rows: [pause] } = await c.query(
+      'SELECT withdrawals_blocked_until, withdrawals_blocked_until > now() AS active FROM users WHERE id=$1', [userId]);
+    if (pause.active) {
+      throw new AppError(403, `For your protection, withdrawals are paused until ${lagosDateTime(pause.withdrawals_blocked_until)} after a recent security change.`, 'SECURITY_COOLDOWN');
+    }
     if (!Number.isInteger(amount) || amount <= 0) throw new AppError(422, 'Invalid withdrawal amount');
     const min = await getSetting('min_payout');
     if (amount < min) throw new AppError(422, `The minimum withdrawal is ₦${(min / 100).toLocaleString('en-NG')}`, 'BELOW_MINIMUM');

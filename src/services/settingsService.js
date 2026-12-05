@@ -11,6 +11,8 @@ const emailService = require('./emailService');
 const payoutAccounts = require('./payoutAccountService');
 const { confirmPassword } = require('../utils/confirmPassword');
 const passwordPolicy = require('../utils/passwordPolicy');
+const cooldown = require('./securityCooldown');
+const reauth = require('./reauthService');
 
 const sha256 = (value) => crypto.createHash('sha256').update(value).digest('hex');
 const EMAIL_CHANGE_TTL_HOURS = 24;
@@ -32,16 +34,19 @@ function maskPhone(phone) {
 
 // Everything the Settings page shows. No hashes, tokens, provider ids or full bank numbers.
 async function overview(userId) {
-  const [{ rows: [u] }, { rows: [google] }, { rows: [pending] }, payout] = await Promise.all([
+  const [{ rows: [u] }, { rows: [google] }, { rows: [pending] }, payout, payoutChange, { rows: [verified] }] = await Promise.all([
     db.query(
       `SELECT id, email, username, first_name, last_name, full_name, phone, role, email_verified, created_at,
-              email_reminders_enabled, password_hash IS NOT NULL AS has_password
+              email_reminders_enabled, password_hash IS NOT NULL AS has_password, legal_name,
+              withdrawals_blocked_until, withdrawals_blocked_until > now() AS cooling
          FROM users WHERE id=$1`, [userId]),
     db.query(`SELECT 1 FROM oauth_accounts WHERE user_id=$1 AND provider='google' LIMIT 1`, [userId]),
     db.query(
       `SELECT new_email, expires_at FROM email_change_requests
         WHERE user_id=$1 AND used_at IS NULL AND cancelled_at IS NULL AND expires_at > now()`, [userId]),
     payoutAccounts.activeAccount(userId),
+    payoutAccounts.pendingChange(userId),
+    db.query(`SELECT 1 FROM withdrawal_accounts WHERE user_id=$1 AND status='verified' AND is_active LIMIT 1`, [userId]),
   ]);
   const hasGoogle = Boolean(google);
   const signInMethod = u.has_password && hasGoogle ? 'both' : (hasGoogle ? 'google' : 'password');
@@ -62,6 +67,13 @@ async function overview(userId) {
     signInMethod,
     emailReminders: u.email_reminders_enabled,
     payoutAccount: payout,
+    payoutChange,
+    // Legal name (Part 4D): private; editable until a verified payout account exists (W14 = A).
+    legalName: u.legal_name,
+    legalNameLocked: Boolean(verified),
+    confirmMethod: u.has_password ? 'password' : 'email_code',
+    withdrawalsPausedUntil: u.cooling ? u.withdrawals_blocked_until : null,
+    withdrawalsPausedText: u.cooling ? require('../utils/dates').lagosDateTime(u.withdrawals_blocked_until) : null,
   };
 }
 
@@ -154,11 +166,12 @@ async function completeEmailChange(token) {
       await c.query(
         `UPDATE users SET email=$2, email_verified=true, email_verification_hash=NULL, email_verification_expires_at=NULL,
                 credentials_changed_at=now(), updated_at=now() WHERE id=$1`, [u.id, r.new_email]);
+      const pausedUntil = await cooldown.start(c, u.id);
       await c.query('UPDATE email_change_requests SET used_at=now() WHERE id=$1', [r.id]);
       await audit(c, { userId: u.id, action: 'settings.email_change.completed', entityType: 'user', entityId: u.id,
         details: { from: maskEmail(u.email), to: maskEmail(r.new_email) } });
       // Bell + email to the NEW address (the job reads the current email).
-      await notify(c, u.id, 'security_alert', `Your SplitRush email was changed to ${maskEmail(r.new_email)}. If this wasn't you, contact support immediately.`);
+      await notify(c, u.id, 'security_alert', `Your SplitRush email was changed to ${maskEmail(r.new_email)}. ${cooldown.pauseText(pausedUntil)} If this wasn't you, contact support immediately.`);
       return { state: 'changed', oldEmail: u.email, newEmail: r.new_email, name: firstName(u) };
     });
   } catch (error) {
@@ -200,10 +213,38 @@ async function changePassword(userId, { currentPassword, newPassword }) {
       `UPDATE users SET password_hash=$2, token_version=token_version+1, credentials_changed_at=now(), updated_at=now()
         WHERE id=$1 RETURNING id, token_version`, [userId, hash]);
     await c.query('UPDATE password_reset_tokens SET used_at=now() WHERE user_id=$1 AND used_at IS NULL', [userId]);
+    const pausedUntil = await cooldown.start(c, userId);
     await audit(c, { userId, action: 'settings.password.changed', entityType: 'user', entityId: userId });
     await notify(c, userId, 'security_alert',
-      "Your SplitRush password was changed and your other devices were signed out. If this wasn't you, contact support immediately.");
+      `Your SplitRush password was changed and your other devices were signed out. ${cooldown.pauseText(pausedUntil)} If this wasn't you, contact support immediately.`);
     return updated;
+  });
+}
+
+// ---- Legal name (design/WITHDRAWALS.md Part 4D, W14 = A) ---------------------------------------------
+// First set (it was empty): no confirmation, no cooldown, audited. Later changes: "Confirm it's you"
+// (a legal_name grant), audited, security alert, and the 24h withdrawal cooldown. Read-only once the
+// user has an active verified payout account. Never shown publicly; the display name is untouched.
+async function setLegalName(userId, value, grantToken) {
+  const name = payoutAccounts.cleanLegalName(value);
+  return db.withTransaction(async (c) => {
+    const { rows: [u] } = await c.query('SELECT legal_name FROM users WHERE id=$1 FOR UPDATE', [userId]);
+    const { rows: [verified] } = await c.query(
+      `SELECT 1 FROM withdrawal_accounts WHERE user_id=$1 AND status='verified' AND is_active LIMIT 1`, [userId]);
+    if (u.legal_name && verified) throw new AppError(409, 'To change your legal name, contact support.', 'LEGAL_NAME_LOCKED');
+    if (u.legal_name && u.legal_name === name) throw new AppError(422, 'This is already your legal name.', 'LEGAL_NAME_UNCHANGED');
+    if (!u.legal_name) {
+      await c.query('UPDATE users SET legal_name=$2, legal_name_updated_at=now(), updated_at=now() WHERE id=$1', [userId, name]);
+      await audit(c, { userId, action: 'settings.legal_name.set', entityType: 'user', entityId: userId, details: { first_set: true } });
+      return { legalName: name, firstSet: true, message: 'Your legal name has been saved.' };
+    }
+    await reauth.consume(c, userId, 'legal_name', grantToken);
+    await c.query('UPDATE users SET legal_name=$2, legal_name_updated_at=now(), updated_at=now() WHERE id=$1', [userId, name]);
+    const pausedUntil = await cooldown.start(c, userId);
+    await audit(c, { userId, action: 'settings.legal_name.changed', entityType: 'user', entityId: userId, details: { first_set: false } });
+    await notify(c, userId, 'security_alert',
+      `The legal name on your SplitRush account was changed. ${cooldown.pauseText(pausedUntil)} If this wasn't you, contact support immediately.`);
+    return { legalName: name, firstSet: false, message: `Your legal name has been updated. ${cooldown.pauseText(pausedUntil)}` };
   });
 }
 
@@ -222,6 +263,6 @@ async function revokeOtherSessions(userId) {
 }
 
 module.exports = {
-  overview, maskEmail, maskPhone, cleanDisplayName, updateProfile, startEmailChange, cancelEmailChange, completeEmailChange,
+  EMAIL_CHANGE_TTL_HOURS, setLegalName, overview, maskEmail, maskPhone, cleanDisplayName, updateProfile, startEmailChange, cancelEmailChange, completeEmailChange,
   setEmailReminders, changePassword, revokeOtherSessions,
 };

@@ -1,0 +1,59 @@
+<%- include('_shell-open', { title, activePage, user, heading }) %>
+<%#
+  Payout account reviews (design/WITHDRAWALS.md §4D.5). Admin role is checked on the server for the
+  page and every action; actions use CSRF (admin.js) and are audited. Account numbers and emails are
+  masked. Reviewer guidance (§4D.6) is internal and never shown to members.
+%>
+<%
+  const when = (v) => v ? new Date(v).toLocaleString('en-NG', { timeZone: 'Africa/Lagos', day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' }) : '—';
+  const FLAG = { name_mismatch: 'Name doesn’t match legal name', shared_account: 'Same bank account on another user', security_cooldown: 'Added during a security cooldown', business_name: 'Business-looking name' };
+%>
+<section class="admin-section">
+  <h2>Waiting for review</h2>
+  <p class="admin-muted">Oldest first. Approve a nickname, married or maiden name, or reordered/shortened name when nothing else is flagged. Ask for information when unclear (a screenshot of the bank app showing the name is enough; don't ask for ID). Reject a clearly different person, an account used by another member, or a mismatch added right after a security change. A changed account still waits 48 hours from when it was added.</p>
+  <div class="admin-table-wrap">
+    <table class="admin-table">
+      <thead><tr><th>Added</th><th>Member</th><th>Bank account</th><th>Flags</th><th>Decision</th></tr></thead>
+      <tbody>
+      <% accounts.forEach(function (a) { %>
+        <tr>
+          <td><%= when(a.created_at) %>
+            <p class="admin-muted"><%= a.is_change ? 'Change of account' : 'First account' %></p>
+            <% if (a.recent_security_change) { %><p><span class="admin-badge admin-badge--warn">Security change in the last 7 days</span></p><% } %></td>
+          <td><strong><%= a.full_name %></strong>
+            <p class="admin-muted">Legal name: <%= a.legal_name || '—' %></p>
+            <p class="admin-muted"><%= a.email %></p></td>
+          <td><%= a.bank_name %> <%= a.masked_number %>
+            <p class="admin-muted">Name from the bank: <strong><%= a.account_name %></strong></p></td>
+          <td><% (a.review_flags || []).forEach(function (f) { %><p><span class="admin-badge admin-badge--warn"><%= FLAG[f] || f %></span></p><% }) %>
+            <% if (a.reviewed_at) { %><p class="admin-muted">More information requested <%= when(a.reviewed_at) %><% if (a.review_note) { %>: <%= a.review_note %><% } %></p><% } %></td>
+          <td>
+            <% if (a.user_id === user.id) { %><span class="admin-muted">Your own payout account: another admin must review it.</span><% } else { %>
+              <form class="admin-inline-form" data-api-form data-endpoint="/api/admin/payout-accounts/<%= a.id %>/review" data-method="POST" data-reload>
+                <input type="hidden" name="decision" value="approve">
+                <label>Note (optional)<input name="note" maxlength="1000"></label>
+                <button class="button" type="submit">Approve</button><p class="admin-status" data-form-status role="status" aria-live="polite"></p>
+              </form>
+              <form class="admin-inline-form" data-api-form data-endpoint="/api/admin/payout-accounts/<%= a.id %>/review" data-method="POST" data-reload>
+                <input type="hidden" name="decision" value="reject">
+                <label>Reason (shown to the member)
+                  <select name="reason" required><option value="">Choose a reason</option><% reasons.forEach(function (r) { %><option value="<%= r %>"><%= r %></option><% }) %></select>
+                </label>
+                <label>Note (optional, for the record)<input name="note" maxlength="1000"></label>
+                <button class="button button--secondary" type="submit">Reject</button><p class="admin-status" data-form-status role="status" aria-live="polite"></p>
+              </form>
+              <form class="admin-inline-form" data-api-form data-endpoint="/api/admin/payout-accounts/<%= a.id %>/review" data-method="POST" data-reload>
+                <input type="hidden" name="decision" value="request_info">
+                <label>Note (optional, for the record)<input name="note" maxlength="1000"></label>
+                <button class="button button--secondary" type="submit">Request info</button><p class="admin-status" data-form-status role="status" aria-live="polite"></p>
+              </form>
+            <% } %>
+          </td>
+        </tr>
+      <% }) %>
+      <% if (!accounts.length) { %><tr><td colspan="5" class="admin-empty">No payout accounts waiting for review.</td></tr><% } %>
+      </tbody>
+    </table>
+  </div>
+</section>
+<%- include('_shell-close') %>

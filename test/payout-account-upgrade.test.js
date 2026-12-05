@@ -30,6 +30,7 @@ test.before(async () => {
   await schema.end();
   process.env.SUBSCRIPTION_CREDENTIALS_KEY = crypto.randomBytes(32).toString('base64');
   process.env.SUBSCRIPTION_CREDENTIALS_KEY_VERSION = '1';
+  process.env.PAYOUT_FINGERPRINT_KEY = crypto.randomBytes(32).toString('hex');
   db = require('../src/config/database');
   pool = db.pool;
   payout = require('../src/services/payoutAccountService');
@@ -44,8 +45,8 @@ const it = (name, fn) => test(name, async (t) => { if (!available) return t.skip
 
 async function user(first, last) {
   const { rows: [u] } = await db.query(
-    `INSERT INTO users(email,full_name,first_name,last_name,role,email_verified) VALUES ($1,$2,$3,$4,'user',true) RETURNING id`,
-    [`${first.toLowerCase()}-${crypto.randomBytes(3).toString('hex')}@example.com`, `${first} ${last}`, first, last]);
+    `INSERT INTO users(email,full_name,first_name,last_name,legal_name,role,email_verified) VALUES ($1,$2,$3,$4,$5,'user',true) RETURNING id`,
+    [`${first.toLowerCase()}-${crypto.randomBytes(3).toString('hex')}@example.com`, `${first} ${last}`, first, last, `${first} ${last}`]);
   return u.id;
 }
 // A legacy saved account (as addWithdrawalAccount wrote it before migration 016).
@@ -57,16 +58,20 @@ async function legacyAccount(userId, number, name, ageHours) {
   return a.id;
 }
 
-test('name match (S1): two words of the registered name, any order, case and punctuation ignored', () => {
+test('name match (WITHDRAWALS.md §4D.3): two shared words of the LEGAL name, any order; titles and initials ignored', () => {
   const p = require('../src/services/payoutAccountService');
-  const ada = { first_name: 'Adaeze', last_name: "O'Kafor", full_name: 'Ada Okafor' };
-  assert.equal(p.nameMatches(ada, 'OKAFOR ADAEZE CHIOMA'), true);
-  assert.equal(p.nameMatches(ada, 'adaeze, okafor'), true);
-  assert.equal(p.nameMatches(ada, 'ADAEZE NWOSU'), false);                       // one word only
-  assert.equal(p.nameMatches(ada, 'TUNDE BAKARE'), false);
-  assert.equal(p.nameMatches({ first_name: 'Émeka', last_name: 'Obi' }, 'EMEKA OBI'), true);   // accents
-  assert.equal(p.nameMatches({ first_name: null, last_name: null, full_name: 'Bola Ade' }, 'ADE BOLA'), true);
-  assert.equal(p.nameMatches({ first_name: 'Cher', last_name: null, full_name: 'Cher' }, 'CHER'), false);   // can't reach two words
+  assert.equal(p.nameMatches('John Doe', 'DOE JOHN CHUKWUEMEKA'), true);            // spec example
+  assert.equal(p.nameMatches('Johnny Doe', 'JOHN DOE'), false);                     // one shared word -> review
+  assert.equal(p.nameMatches('Mary Okafor', 'MARY ADEBAYO'), false);
+  assert.equal(p.nameMatches("Adaeze O'Kafor", 'okafor, adaeze'), true);            // case and punctuation
+  assert.equal(p.nameMatches('Émeka Obi', 'EMEKA OBI'), true);                      // accents
+  assert.equal(p.nameMatches('Alhaji Musa Bello', 'MR MUSA BELLO'), true);          // titles ignored
+  assert.equal(p.nameMatches('Dr Musa', 'DR MUSA'), false, 'only one usable word: always review');
+  assert.equal(p.nameMatches('Chief Musa', 'CHIEF MUSA ALHAJI'), false, 'titles never count as shared words');
+  assert.equal(p.nameMatches('J Musa', 'J MUSA'), false, 'single letters are ignored');
+  assert.equal(p.nameMatches('', 'ADA OKAFOR'), false);
+  assert.equal(p.looksLikeBusiness('OKAFOR VENTURES NIG'), true);
+  assert.equal(p.looksLikeBusiness('ADA OKAFOR'), false);
 });
 
 it('the upgrade makes the newest account active, name-checks it, encrypts every number and is safe to re-run', async () => {
@@ -77,7 +82,7 @@ it('the upgrade makes the newest account active, name-checks it, encrypts every 
   const bolaAcc = await legacyAccount(bola, '1112223334', 'SOMEONE ELSE', 100);
 
   const first = await payout.secureExistingAccounts();
-  assert.deepEqual(first, { users: 2, activated: 2, verified: 1, pendingReview: 1, encrypted: 3 });
+  assert.deepEqual(first, { users: 2, activated: 2, verified: 1, pendingReview: 1, encrypted: 3, fingerprinted: 3 });
   const rows = (await db.query('SELECT * FROM withdrawal_accounts')).rows;
   const byId = Object.fromEntries(rows.map((r) => [r.id, r]));
   assert.equal(byId[newer].is_active, true);
@@ -98,7 +103,11 @@ it('the upgrade makes the newest account active, name-checks it, encrypts every 
   assert.equal(told.length, 1);
 
   const again = await payout.secureExistingAccounts();
-  assert.deepEqual(again, { users: 2, activated: 0, verified: 0, pendingReview: 0, encrypted: 0 });
+  assert.deepEqual(again, { users: 2, activated: 0, verified: 0, pendingReview: 0, encrypted: 0, fingerprinted: 0 });
+  const fp = (await db.query('SELECT account_fingerprint FROM withdrawal_accounts WHERE id=$1', [newer])).rows[0].account_fingerprint;
+  assert.match(fp, /^[0-9a-f]{64}$/);
+  assert.equal(fp, payout.fingerprint('044', '9876543210'), 'HMAC of bank code + number');
+  assert.notEqual(fp, crypto.createHash('sha256').update('0449876543210').digest('hex'), 'keyed, not a plain hash');
 });
 
 it('the database allows only one active payout account per user, and never an account without its number', async () => {

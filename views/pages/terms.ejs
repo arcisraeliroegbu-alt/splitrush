@@ -116,7 +116,7 @@
 <% if (draft) { %><p class="legal-pending">Pending legal review: whether holding wallet balances needs a licence or provider arrangement, and this wording.</p><% } %>
 
 <h2 id="withdrawals"><%= h.withdrawals %></h2>
-<p>You may withdraw from your Spending or Earnings balance to a bank account in your name. SplitRush confirms the account name with your bank when you add the account, and you can withdraw to a new account <%= facts.payoutCoolingHours %> hours after adding it. The minimum withdrawal is <%= facts.minWithdrawal %>.</p>
+<p>You may withdraw from your Spending or Earnings balance to a bank account in your name. SplitRush confirms the account name with your bank when you add the account. Withdrawals to a changed account start <%= facts.payoutChangeHoldHours %> hours after it is added, and withdrawals pause for <%= facts.securityCooldownHours %> hours after a password, email or legal-name change. The minimum withdrawal is <%= facts.minWithdrawal %>.</p>
 <p>Every withdrawal is reviewed before it is sent. Withdrawals may be delayed, held for review or declined where there are legitimate security, fraud, payment or case concerns, and are paused while you owe SplitRush money. Where a withdrawal fails or is reversed by the bank, the amount is returned to the balance it came from.</p>
 <p>You must provide accurate payout details. SplitRush is not responsible for losses caused by incorrect details you provide.</p>
 

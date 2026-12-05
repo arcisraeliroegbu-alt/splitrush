@@ -14,6 +14,8 @@ router.get('/verify-email-change', require('../controllers/settingsController').
 ['how-it-works', 'about', 'faqs', 'contact', 'help', 'terms', 'privacy', 'refund-policy'].forEach((route) => {
   router.get(`/${route}`, optionalAuthenticate, infoPages.page(route));
 });
+// Help Centre categories (/help/getting-started, …); unknown ones are a 404.
+router.get('/help/:category', optionalAuthenticate, infoPages.helpCategory);
 router.get('/reset-password', (req, res) => {
   const token = typeof req.query.token === 'string' && /^[a-f0-9]{64}$/i.test(req.query.token)
     ? req.query.token

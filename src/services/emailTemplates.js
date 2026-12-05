@@ -153,4 +153,22 @@ function securityAlert({ name, message, url }) {
   return { subject: 'SplitRush security alert', html, text };
 }
 
-module.exports = { verification, passwordReset, welcome, notification, emailChange, securityAlert };
+// "Confirm it's you" code (design/WITHDRAWALS.md §4C.3). The code is the only dynamic part.
+function confirmationCode({ name, code }) {
+  const message = `Your SplitRush confirmation code is ${code}. It expires in 10 minutes. Never share this code with anyone, including SplitRush staff.`;
+  const html = layout({
+    title: 'Your confirmation code',
+    preheader: "Use this code to confirm it's you.",
+    content: `<p style="font-size:16px;line-height:1.6">Hi ${escapeHtml(name || 'there')},</p>
+      <p style="font-size:30px;font-weight:700;letter-spacing:6px;margin:20px 0">${escapeHtml(code)}</p>
+      <p style="font-size:16px;line-height:1.6">${escapeHtml(message)}</p>
+      <p style="font-size:13px;line-height:1.6;color:${BRAND.muted}">If you didn't ask for this code, someone may be trying to use your account. Change your password or contact support.</p>`,
+  });
+  return { subject: 'Your SplitRush confirmation code', html, text: `Hi ${name || 'there'},
+
+${message}
+
+If you didn't ask for this code, contact support.` };
+}
+
+module.exports = { verification, passwordReset, welcome, notification, emailChange, securityAlert, confirmationCode };

@@ -190,6 +190,14 @@ test('password reset emails carry a one-time token and successful reset hashes t
         if (sql.includes('SELECT email, username FROM users')) {
           return { rows: [{ email: 'member@example.com', username: 'member' }], rowCount: 1 };
         }
+        if (sql.includes('withdrawals_blocked_until')) {               // security cooldown (WITHDRAWALS.md 4B)
+          state.cooldown = true;
+          return { rows: [{ withdrawals_blocked_until: new Date(Date.now() + 86400000) }], rowCount: 1 };
+        }
+        if (sql.includes('INSERT INTO notifications')) {
+          state.alert = params[2];
+          return { rows: [], rowCount: 1 };
+        }
         if (sql.startsWith('UPDATE users SET password_hash')) {
           state.passwordHash = params[0];
           return { rows: [], rowCount: 1 };
@@ -226,6 +234,8 @@ test('password reset emails carry a one-time token and successful reset hashes t
     assert.equal(state.used, true);
     assert.notEqual(state.passwordHash, newPassword);
     assert.equal(await bcrypt.compare(newPassword, state.passwordHash), true);
+    assert.equal(state.cooldown, true, 'a password reset starts the withdrawal cooldown');
+    assert.match(state.alert, /withdrawals are paused until/);
 
     await assert.rejects(
       invoke(authController.completePasswordReset, { body: { token, password: newPassword } }),

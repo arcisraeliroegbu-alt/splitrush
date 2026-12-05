@@ -45,7 +45,8 @@
   <%- include('../partials/dashboard-header', { user, active: 'settings' }) %>
 
   <main class="container dashboard-container settings<%= section ? ' settings--section' : ' settings--hub' %>" data-settings
-        data-has-password="<%= s.hasPassword ? 'true' : 'false' %>" data-email="<%= s.email %>">
+        data-has-password="<%= s.hasPassword ? 'true' : 'false' %>" data-email="<%= s.email %>"
+        data-confirm-method="<%= s.confirmMethod %>" data-has-legal-name="<%= s.legalName ? 'true' : 'false' %>">
   <% if (!section) { %>
     <h1 class="sr-only">Settings</h1>
     <div class="settings-hub">
@@ -107,6 +108,18 @@
         </div>
         <div class="settings-row"><dt>Member since</dt><dd><%= monthYear %></dd></div>
         <div class="settings-row"><dt>Sign-in method</dt><dd><%= signInLabel %></dd></div>
+        <div class="settings-row settings-row--stack">
+          <dt>Legal name (used to verify your bank account)</dt>
+          <dd>
+            <span class="settings-value" data-legal-name><%= s.legalName || 'Not added' %></span>
+            <span class="settings-help">Only used to check the name on your payout account. Never shown to other users.</span>
+            <% if (s.legalNameLocked) { %>
+              <span class="settings-help">To change your legal name, <a href="/contact?category=account_security">contact support</a>.</span>
+            <% } else { %>
+              <div class="settings-actions"><button class="button button--secondary share-btn-sm" type="button" data-open="legal-name"><%= s.legalName ? 'Change legal name' : 'Add legal name' %></button></div>
+            <% } %>
+          </dd>
+        </div>
       </dl>
     </section>
     <% } %>
@@ -161,7 +174,7 @@
             <div class="settings-row"><dt>Status</dt><dd><span class="settings-badge settings-badge--<%= payoutStatus.cls %>"><%= payoutStatus.text %></span></dd></div>
           </dl>
           <% if (payout.status === 'pending_review') { %>
-            <p class="settings-note">The account name doesn't match the name on your SplitRush account. Our team will review it before withdrawals can be made.</p>
+            <p class="settings-note">This account needs a quick review before you can withdraw to it.</p>
           <% } else if (payout.status === 'rejected') { %>
             <p class="settings-note settings-note--bad">This account wasn't approved. Add a different bank account in your own name, or <a href="/contact?category=withdrawal">contact support</a>.</p>
           <% } %>
@@ -171,14 +184,20 @@
         <% } else { %>
           <p class="settings-empty">You haven't added a payout account yet. Add your bank account to withdraw your available SplitRush earnings.</p>
         <% } %>
+        <% if (s.payoutChange) { %>
+          <p class="settings-note" data-payout-change>Your new account, <%= s.payoutChange.bankName %> <%= s.payoutChange.maskedNumber %>, is waiting for review. Your current account stays in use until then.</p>
+        <% } %>
+        <% if (s.withdrawalsPausedText) { %>
+          <p class="settings-note">For your protection, withdrawals are paused until <%= s.withdrawalsPausedText %> after a recent security change.</p>
+        <% } %>
       </div>
-      <% if (s.hasPassword) { %>
-        <div class="settings-actions">
+      <div class="settings-actions">
+        <% if (s.legalName) { %>
           <button class="button share-btn-sm" type="button" data-open="payout"><%= payout ? 'Manage payout account' : 'Add bank account' %></button>
-        </div>
-      <% } else { %>
-        <p class="settings-help">To add a payout account, add a password to your account first (<a href="/home/settings/security">Security</a>).</p>
-      <% } %>
+        <% } else { %>
+          <button class="button share-btn-sm" type="button" data-open="legal-name">Add bank account</button>
+        <% } %>
+      </div>
     </section>
     <% } %>
 
@@ -271,6 +290,31 @@
   </dialog>
   <% } %>
 
+  <% if ((section === 'profile' && !s.legalNameLocked) || (section === 'payout' && !s.legalName)) { %>
+  <dialog class="dashboard-dialog settings-dialog" data-dialog="legal-name" aria-labelledby="dlg-legal-title">
+    <form class="dashboard-dialog__panel share-form" data-form="legal-name" novalidate>
+      <button class="dashboard-dialog__close" type="button" data-close aria-label="Close">&times;</button>
+      <h2 id="dlg-legal-title"><%= s.legalName ? 'Change your legal name' : 'Your legal name' %></h2>
+      <p class="share-small">Enter your full name as it appears on your bank account. We use it only to check the name on your payout account. It's never shown to other users.</p>
+      <div class="share-field">
+        <label class="share-label" for="f-legal-name">Full name</label>
+        <input class="share-input" id="f-legal-name" name="legalName" maxlength="100" autocomplete="name" value="<%= s.legalName || '' %>" aria-describedby="f-legal-name-hint f-legal-name-err" required>
+        <p class="share-hint" id="f-legal-name-hint">At least your first and last name. Letters, spaces, hyphens, apostrophes and full stops.</p>
+        <p class="share-error" id="f-legal-name-err" data-field-error="legalName"></p>
+      </div>
+      <% if (s.legalName) { %>
+        <p class="share-hint">Changing it pauses withdrawals for 24 hours, and we'll email you about it.</p>
+        <%- include('../partials/settings-confirm', { prefix: 'f-legal', method: s.confirmMethod, purpose: 'legal_name' }) %>
+      <% } %>
+      <p class="share-error" data-form-error role="alert"></p>
+      <div class="share-actions share-actions--dialog">
+        <button class="button button--secondary" type="button" data-close>Cancel</button>
+        <button class="button" type="submit">Save</button>
+      </div>
+    </form>
+  </dialog>
+  <% } %>
+
   <% if (section === 'contact' && s.hasPassword) { %>
   <dialog class="dashboard-dialog settings-dialog" data-dialog="email" aria-labelledby="dlg-email-title">
     <form class="dashboard-dialog__panel share-form" data-form="email" novalidate>
@@ -296,7 +340,7 @@
   </dialog>
   <% } %>
 
-  <% if (section === 'payout' && s.hasPassword) { %>
+  <% if (section === 'payout' && s.legalName) { %>
   <dialog class="dashboard-dialog settings-dialog" data-dialog="payout" aria-labelledby="dlg-payout-title">
     <div class="dashboard-dialog__panel">
       <button class="dashboard-dialog__close" type="button" data-close aria-label="Close">&times;</button>
@@ -341,12 +385,8 @@
 
       <form class="share-form" data-form="payout-confirm" hidden novalidate>
         <p class="share-small" data-confirm-summary></p>
-        <p class="share-hint">For your security, withdrawals to a new or changed account start 72 hours after you save it. We'll email you about this change.</p>
-        <div class="share-field">
-          <label class="share-label" for="f-payout-password">Current password</label>
-          <input class="share-input" id="f-payout-password" name="password" type="password" autocomplete="current-password" aria-describedby="f-payout-password-err" required>
-          <p class="share-error" id="f-payout-password-err" data-field-error="password"></p>
-        </div>
+        <p class="share-hint"><% if (s.legalNameLocked) { %>For your security, withdrawals to a changed account start 48 hours after you save it.<% } else { %>You can withdraw to it as soon as it's verified.<% } %> We'll email you about this change.</p>
+        <%- include('../partials/settings-confirm', { prefix: 'f-payout', method: s.confirmMethod, purpose: 'payout_account' }) %>
         <p class="share-error" data-form-error role="alert"></p>
         <div class="share-actions share-actions--dialog">
           <button class="button button--secondary" type="button" data-payout-back>Back</button>

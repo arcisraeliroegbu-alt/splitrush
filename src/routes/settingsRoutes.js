@@ -32,7 +32,15 @@ const limits = {
   savePayout: perUser(24 * HOUR, 3),
   revoke: perUser(HOUR, 5),
   notifications: perUser(HOUR, 30),
+  legalName: perUser(HOUR, 10),
 };
+// "Confirm it's you" (design/WITHDRAWALS.md Part 4C): wrong passwords (and wrong codes) count towards
+// their own 5 per 15 minutes per user; codes are also limited per code and per hour in reauthService.
+const confirmWrong = perUser(15 * MINUTE, 5, {
+  skipSuccessfulRequests: true,
+  requestWasSuccessful: (_req, res) => res.statusCode !== 403,
+});
+const purpose = z.enum(['payout_account', 'legal_name']);
 
 const password = z.string({ required_error: 'Enter your current password' }).min(1, 'Enter your current password').max(128);
 const accountFields = {
@@ -54,7 +62,20 @@ router.post('/email/change', limits.emailChange, wrongPassword, validate(z.objec
 router.post('/email/cancel', limits.profile, c.cancelEmailChange);
 
 router.post('/payout-account/resolve', limits.resolve, validate(z.object(accountFields).strict()), c.resolvePayoutAccount);
-router.post('/payout-account', limits.savePayout, wrongPassword, validate(z.object({ ...accountFields, password }).strict()), c.savePayoutAccount);
+// Needs a payout_account grant from "Confirm it's you" (cookie); no password in the body any more.
+router.post('/payout-account', limits.savePayout, validate(z.object(accountFields).strict()), c.savePayoutAccount);
+
+router.get('/confirm', c.confirmMethod);
+router.post('/confirm/code', validate(z.object({ purpose }).strict()), c.sendConfirmCode);
+router.post('/confirm', confirmWrong, validate(z.object({
+  purpose,
+  password: z.string().min(1).max(128).optional(),
+  code: z.string().trim().regex(/^\d{6}$/, 'Enter the 6-digit code').optional(),
+}).strict()), c.confirm);
+// Legal name: first set needs nothing; a later change needs a legal_name grant.
+router.put('/legal-name', limits.legalName, validate(z.object({
+  legalName: z.string({ required_error: 'Enter your full name' }).max(200),
+}).strict()), c.setLegalName);
 
 router.patch('/notifications', limits.notifications, validate(z.object({ emailReminders: z.boolean() }).strict()), c.setNotifications);
 

@@ -1,0 +1,25 @@
+<%#
+  "Confirm it's you" (design/WITHDRAWALS.md Part 4C) inside a Settings dialog form. The method comes
+  from the server (settings.confirmMethod): the SplitRush password, or a 6-digit code emailed to the
+  account (Google-only accounts). public/js/settings.js turns the answer into a short-lived grant.
+  Locals: prefix (unique id prefix), method ('password' | 'email_code'), purpose.
+%>
+<fieldset class="settings-confirm" data-confirm-block data-purpose="<%= purpose %>">
+  <legend class="share-label">Confirm it's you</legend>
+  <% if (method === 'password') { %>
+    <div class="share-field">
+      <label class="share-label" for="<%= prefix %>-password">Your SplitRush password</label>
+      <input class="share-input" id="<%= prefix %>-password" name="password" type="password" autocomplete="current-password" aria-describedby="<%= prefix %>-password-err" required>
+      <p class="share-error" id="<%= prefix %>-password-err" data-field-error="password"></p>
+    </div>
+  <% } else { %>
+    <p class="share-hint">We'll email a 6-digit code to your account's email address. It expires in 10 minutes.</p>
+    <div class="settings-actions"><button class="button button--secondary share-btn-sm" type="button" data-send-code>Send code</button></div>
+    <div class="share-field">
+      <label class="share-label" for="<%= prefix %>-code">Code from the email</label>
+      <input class="share-input" id="<%= prefix %>-code" name="code" inputmode="numeric" maxlength="6" autocomplete="one-time-code" aria-describedby="<%= prefix %>-code-hint <%= prefix %>-code-err" required>
+      <p class="share-hint" id="<%= prefix %>-code-hint" data-code-status aria-live="polite"></p>
+      <p class="share-error" id="<%= prefix %>-code-err" data-field-error="code"></p>
+    </div>
+  <% } %>
+</fieldset>

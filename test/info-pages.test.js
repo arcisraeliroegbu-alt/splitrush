@@ -162,7 +162,7 @@ it('signed-in pages have no footer (owner decision)', async () => {
 
 it('no page shows a placeholder, an invented support address or an unconfirmed fact', async () => {
   const member = await makeUser('scan');
-  for (const url of [...PUBLIC_PAGES, '/', '/home', '/home/subs', '/home/report-problem']) {
+  for (const url of [...PUBLIC_PAGES, '/', '/home', '/home/subs', '/home/report-problem', '/help/getting-started', '/help/subscriptions', '/help/payments-wallet', '/help/refunds-disputes', '/help/account-security']) {
     const html = (await page(url, url.startsWith('/home') ? member : undefined)).text;
     assert.doesNotMatch(html, /\{\{|\}\}/, `${url} has a {{placeholder}}`);
     assert.doesNotMatch(html, /support@splitrush\.com/, `${url} shows the unconfirmed support email`);
@@ -218,6 +218,96 @@ it('every in-page link on the Help Centre and FAQs points at a section that exis
       assert.ok(html.includes(`id="${id}"`), `${url} links ${target || ''}#${id}, which doesn't exist`);
     }
   }
+});
+
+// ---- Help Centre (five category cards -> /help/<category>, shared content with /faqs) -------------
+const HELP = [
+  ['getting-started', 'Getting started', 'New to SplitRush? Start here.', 13],
+  ['subscriptions', 'Subscriptions', 'Access, problems and the end of your month.', 13],
+  ['payments-wallet', 'Payments &amp; wallet', 'Funding, balances, earnings and withdrawals.', 19],
+  ['refunds-disputes', 'Refunds &amp; disputes', 'When something goes wrong.', 13],
+  ['account-security', 'Account &amp; security', 'Keep your account safe.', 12],
+];
+const detailsIn = (html) => [...html.matchAll(/<details id="([a-z0-9-]+)"><summary>([\s\S]*?) <span class="faq__icon"[\s\S]*?<\/summary><div>([\s\S]*?)<\/div><\/details>/g)]
+  .map(([, id, q, a]) => ({ id, q, a }));
+
+it('the Help Centre shows the five category cards in order, each linking to its own page', async () => {
+  const html = (await page('/help')).text;
+  const cards = [...html.matchAll(/<a class="help-card" href="([^"]+)">[\s\S]*?<span class="help-card__title">([^<]+)<\/span>\s*<span class="help-card__sub">([^<]+)<\/span>/g)]
+    .map(([, href, title, sub]) => [href, title, sub]);
+  assert.deepEqual(cards, HELP.map(([slug, title, sub]) => [`/help/${slug}`, title, sub]));
+  assert.equal((html.match(/<svg class="help-icon"/g) || []).length, 5, 'one icon per card');
+  assert.match(html, /href="\/faqs">all questions<\/a>/);
+});
+
+it('each category page lists its questions as accordions with real answers, and links back and onwards', async () => {
+  for (const [slug, title, sub, count] of HELP) {
+    const res = await page(`/help/${slug}`);
+    assert.equal(res.status, 200, slug);
+    const html = res.text;
+    assert.match(html, new RegExp(`<h1>${title.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}</h1>`));
+    assert.ok(html.includes(sub));
+    assert.match(html, /<title>[^<]+\| SplitRush Help Centre<\/title>/);
+    assert.match(html, /<meta name="description" content="[^"]{40,}">/);
+    const items = detailsIn(html);
+    assert.equal(items.length, count, `${slug}: question count`);
+    assert.equal(new Set(items.map((i) => i.id)).size, count, `${slug}: unique ids`);
+    for (const item of items) {
+      const text = item.a.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+      assert.ok(text.length >= 60, `${slug}#${item.id}: answer too short`);
+      assert.doesNotMatch(item.a, /undefined|NaN|\$\{|\{\{|TODO|lorem/i, `${slug}#${item.id}: placeholder or missing fact`);
+    }
+    for (const href of ['/help', '/faqs', '/contact', '/refund-policy', '/terms', '/privacy']) assert.ok(html.includes(`href="${href}"`), `${slug} links ${href}`);
+    assert.doesNotMatch(html, /contact the Sharer/i);
+  }
+  assert.equal((await page('/help/not-a-topic')).status, 404);
+});
+
+it('the FAQ page shows every Help Centre question once, and old /faqs#links still resolve', async () => {
+  const faqs = detailsIn((await page('/faqs')).text);
+  const ids = faqs.map((i) => i.id);
+  assert.equal(new Set(ids).size, ids.length, 'no question repeated');
+  const all = new Set();
+  for (const [slug] of HELP) detailsIn((await page(`/help/${slug}`)).text).forEach((i) => all.add(i.id));
+  assert.deepEqual([...all].sort(), [...ids].sort(), 'same questions as the Help Centre');
+  for (const old of ['join-offer', 'access-instructions', 'expiry', 'access-problem', 'cancelling', 'fund-wallet', 'funding-not-showing',
+    'pending-vs-available', 'withdrawals', 'dispute-window', 'partial-refunds', 'change-password', 'contact-details', 'close-account', 'stay-safe', 'become-sharer']) {
+    assert.ok(ids.includes(old), `/faqs#${old} still exists`);
+  }
+});
+
+it('every link inside the Help Centre answers works, and anchors exist', async () => {
+  const member = await makeUser('helplinks');
+  const urls = ['/help', '/faqs', ...HELP.map(([slug]) => `/help/${slug}`)];
+  const hrefs = new Set();
+  for (const url of urls) for (const [, href] of (await page(url)).text.matchAll(/<(?:details|a)[^>]*?href="(\/[^"]*)"/g)) hrefs.add(href.replace(/&amp;/g, '&'));
+  for (const href of hrefs) {
+    const [pathPart, hash] = href.split('#');
+    const target = pathPart || '/';
+    const asGuest = await page(target);
+    assert.ok([200, 302].includes(asGuest.status), `${href} (guest) -> ${asGuest.status}`);
+    if (asGuest.status === 302) assert.match(asGuest.location, /auth=login/, `${href} sends guests to sign in`);
+    const asMember = await page(target, member);
+    assert.equal(asMember.status, 200, `${href} (member)`);
+    if (hash) assert.ok(asMember.text.includes(`id="${hash}"`), `${href}: #${hash} doesn't exist`);
+  }
+  assert.ok(hrefs.has('/home/settings/security') && hrefs.has('/home/settings/payout') && hrefs.has('/refund-policy'));
+});
+
+it('wallet funding answers follow the live provider (Paystack account vs one-time account numbers)', async () => {
+  const flw = (await page('/help/payments-wallet')).text;
+  assert.match(flw, /enter an amount between ₦1,000 and ₦20,000/);
+  assert.match(flw, /Wallet top-ups currently use a one-time account number/);
+  process.env.PAYMENT_PROVIDER = 'paystack';
+  try {
+    const ps = (await page('/help/payments-wallet')).text;
+    assert.match(ps, /opened for you by our payment partner Paystack/);
+    assert.match(ps, /It's a bank account number that belongs to your wallet/);
+    assert.doesNotMatch(ps, /enter an amount between/);
+  } finally { process.env.PAYMENT_PROVIDER = 'flutterwave'; }
+  assert.match(flw, /created by our payment partner Flutterwave, for that payment only/, 'checkout transfers are Flutterwave');
+  assert.match(flw, /Why does my wallet have two balances\?/);
+  assert.doesNotMatch(flw, /separate Joiner and Sharer wallets/i);
 });
 
 // ---- Contact form ---------------------------------------------------------------------------------

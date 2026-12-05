@@ -65,21 +65,19 @@ async function api(user, method, url, body, { csrf = true, token } = {}) {
 
 const uid = () => crypto.randomBytes(3).toString('hex');
 const PASSWORD = 'correct horse battery';
-async function makeUser({ first = 'Ada', last = 'Okafor', role = 'user', password = PASSWORD, google = false } = {}) {
+async function makeUser({ first = 'Ada', last = 'Okafor', role = 'user', password = PASSWORD, google = false, legal = `${first} ${last}` } = {}) {
   const hash = password ? await bcrypt.hash(password, 4) : null;
   const { rows: [u] } = await db.query(
-    `INSERT INTO users(email,username,full_name,first_name,last_name,role,email_verified,password_hash,phone)
-     VALUES ($1,$2,$3,$4,$5,$6,true,$7,$8) RETURNING id, email, token_version`,
+    `INSERT INTO users(email,username,full_name,first_name,last_name,role,email_verified,password_hash,phone,legal_name)
+     VALUES ($1,$2,$3,$4,$5,$6,true,$7,$8,$9) RETURNING id, email, token_version`,
     [`${first.toLowerCase()}-${uid()}@example.com`, `${first.toLowerCase()}_${uid()}`, `${first} ${last}`, first, last, role, hash,
-      `+2348${String(crypto.randomInt(100000000, 999999999))}`]);
+      `+2348${String(crypto.randomInt(100000000, 999999999))}`, legal]);
   await db.query('INSERT INTO wallets(user_id, available_balance) VALUES ($1, 2000000)', [u.id]);
   await db.query(`INSERT INTO owner_profiles(user_id,trust_tier,verification_status) VALUES ($1,'established','verified')`, [u.id]);
   if (google) await db.query(`INSERT INTO oauth_accounts(user_id,provider,provider_user_id) VALUES ($1,'google',$2)`, [u.id, `g-${uid()}`]);
   return u;
 }
 const reload = async (u) => ({ ...u, ...(await db.query('SELECT token_version, email FROM users WHERE id=$1', [u.id])).rows[0] });
-const activeRow = async (userId) => (await db.query('SELECT * FROM withdrawal_accounts WHERE user_id=$1 AND is_active', [userId])).rows[0];
-const endHold = (userId) => db.query(`UPDATE withdrawal_accounts SET withdrawals_enabled_at = now() - interval '1 minute' WHERE user_id=$1 AND is_active`, [userId]);
 
 test.before(async () => {
   if (!available) return;
@@ -97,6 +95,7 @@ test.before(async () => {
     JWT_SECRET: 'test-jwt-secret', FLW_SECRET_KEY: 'test-secret', FLW_SECRET_HASH: 'test-hash', APP_URL: 'http://localhost',
     WALLET_CHECKOUT_ENABLED: 'true', PAYOUTS_ENABLED: 'false', RUN_JOBS: 'false',
     SUBSCRIPTION_CREDENTIALS_KEY: crypto.randomBytes(32).toString('base64'), SUBSCRIPTION_CREDENTIALS_KEY_VERSION: '1',
+    PAYOUT_FINGERPRINT_KEY: crypto.randomBytes(32).toString('hex'),
   });
   realFetch = global.fetch;
   global.fetch = (u, o) => (String(u).startsWith('http://127.0.0.1') ? realFetch(u, o) : fakeFlutterwave(u, o));
@@ -130,6 +129,7 @@ const ROUTES = [
   ['GET', '/api/settings'], ['PATCH', '/api/settings/profile'], ['POST', '/api/settings/email/change'], ['POST', '/api/settings/email/cancel'],
   ['POST', '/api/settings/payout-account/resolve'], ['POST', '/api/settings/payout-account'], ['PATCH', '/api/settings/notifications'],
   ['POST', '/api/settings/password'], ['POST', '/api/settings/sessions/revoke-others'],
+  ['GET', '/api/settings/confirm'], ['POST', '/api/settings/confirm/code'], ['POST', '/api/settings/confirm'], ['PUT', '/api/settings/legal-name'],
 ];
 
 it('every Settings route rejects signed-out requests, and the page sends visitors to sign in', async () => {
@@ -237,19 +237,22 @@ it('email change: expired links and addresses taken before the swap are refused'
 });
 
 // ---- Google-only accounts ---------------------------------------------------------------------------
-it('Google-only accounts: shown as Google sign-in, and must add a password before email, payout or password changes', async () => {
+it('Google-only accounts: shown as Google sign-in; email change needs a password; payout and legal name use an emailed code', async () => {
   const g = await makeUser({ password: null, google: true });
   const view = await api(g, 'GET', '/api/settings');
   assert.equal(view.body.signInMethod, 'google');
   assert.equal(view.body.hasPassword, false);
+  assert.equal(view.body.confirmMethod, 'email_code');
+  assert.equal((await api(g, 'GET', '/api/settings/confirm')).body.method, 'email_code');
   const email = await api(g, 'POST', '/api/settings/email/change', { newEmail: `g-${uid()}@example.com`, password: 'anything at all' });
   assert.equal(email.body.code, 'NO_PASSWORD');
-  const payout = await api(g, 'POST', '/api/settings/payout-account', { bankCode: '044', accountNumber: '0123456789', password: 'anything at all' });
-  assert.equal(payout.body.code, 'NO_PASSWORD');
+  const payout = await api(g, 'POST', '/api/settings/payout-account', { bankCode: '044', accountNumber: '0123456789' });
+  assert.equal(payout.body.code, 'CONFIRM_REQUIRED', 'no grant, no save');
   const resolve = await api(g, 'POST', '/api/settings/payout-account/resolve', { bankCode: '044', accountNumber: '0123456789' });
-  assert.equal(resolve.body.code, 'NO_PASSWORD');
+  assert.equal(resolve.status, 200, 'previewing the bank name needs no confirmation');
   const both = await makeUser({ google: true });
   assert.equal((await api(both, 'GET', '/api/settings')).body.signInMethod, 'both');
+  assert.equal((await api(both, 'GET', '/api/settings/confirm')).body.method, 'password', 'password and Google: asked for the password');
 });
 
 it('Settings menu groups the sections and each row opens its own page with only the forms that work for it', async () => {
@@ -290,7 +293,12 @@ it('Settings menu groups the sections and each row opens its own page with only 
   assert.ok(!sec.text.includes('data-form="password"'), 'Google-only: no password form');
   assert.ok(sec.text.includes('Email me a link to add a password'));
   assert.ok(!(await api(google, 'GET', '/home/settings/contact')).text.includes('data-form="email"'));
-  assert.ok(!(await api(google, 'GET', '/home/settings/payout')).text.includes('data-dialog="payout"'));
+  const gPayout = (await api(google, 'GET', '/home/settings/payout')).text;
+  assert.ok(gPayout.includes('data-dialog="payout"') && gPayout.includes('data-send-code') && !gPayout.includes('name="password"'),
+    'Google-only: payout dialog with an emailed code, never a password field');
+  const noLegal = await makeUser({ legal: null });
+  const nlPage = (await api(noLegal, 'GET', '/home/settings/payout')).text;
+  assert.ok(nlPage.includes('data-dialog="legal-name"') && !nlPage.includes('data-dialog="payout"'), 'no legal name: asked for it first');
 });
 
 // ---- Notifications ------------------------------------------------------------------------------------
@@ -380,170 +388,7 @@ it('sign out of other devices ends every other session and keeps this one', asyn
   assert.equal(rows.length, 1);
 });
 
-// ---- Payout account ----------------------------------------------------------------------------------
-it('payout account: the bank name comes from the bank (preview), failures are blocked with our own message', async () => {
-  const u = await makeUser();
-  const ok = await api(u, 'POST', '/api/settings/payout-account/resolve', { bankCode: '044', accountNumber: '0123456789' });
-  assert.equal(ok.status, 200);
-  assert.deepEqual(ok.body, { bankName: 'Access Bank', maskedNumber: '******6789', accountName: 'ADA OKAFOR', nameMatched: true, message: null });
-  assert.ok(!ok.text.includes('0123456789'), 'never the full number');
-  const mismatch = await api(u, 'POST', '/api/settings/payout-account/resolve', { bankCode: '044', accountNumber: '5555566666' });
-  assert.equal(mismatch.body.nameMatched, false);
-  const failed = await api(u, 'POST', '/api/settings/payout-account/resolve', { bankCode: '044', accountNumber: '9999999999' });
-  assert.equal(failed.status, 422);
-  assert.equal(failed.body.error, "We couldn't verify this bank account. Check the bank and account number and try again.");
-  assert.ok(!failed.text.includes('PROVIDER SECRET'), 'provider messages never reach the browser');
-  assert.equal((await api(u, 'POST', '/api/settings/payout-account/resolve', { bankCode: '999', accountNumber: '0123456789' })).status, 422, 'unknown bank');
-  assert.equal((await api(u, 'POST', '/api/settings/payout-account/resolve', { bankCode: '044', accountNumber: '12345' })).status, 400);
-  const typedName = await api(u, 'POST', '/api/settings/payout-account', { bankCode: '044', accountNumber: '0123456789', password: PASSWORD, accountName: 'ME' });
-  assert.equal(typedName.status, 400, 'the account name cannot be sent by the browser');
-});
-
-it('payout account: password required; a matching name is verified, encrypted, active, on a 72h hold, alerted and audited', async () => {
-  const u = await makeUser();
-  assert.equal((await api(u, 'POST', '/api/settings/payout-account', { bankCode: '044', accountNumber: '0123456789' })).status, 400);
-  assert.equal((await api(u, 'POST', '/api/settings/payout-account', { bankCode: '044', accountNumber: '0123456789', password: 'wrong password' })).status, 403);
-  const saved = await api(u, 'POST', '/api/settings/payout-account', { bankCode: '044', accountNumber: '0123456789', password: PASSWORD });
-  assert.equal(saved.status, 201);
-  assert.equal(saved.body.account.status, 'verified');
-  assert.equal(saved.body.account.maskedNumber, '******6789');
-  assert.equal(saved.body.account.onHold, true);
-  assert.match(saved.body.message, /^Your payout account has been updated\. Withdrawals to this account will be available from \d{1,2} \w{3} \d{4}, \d{1,2}:\d{2} [ap]m\.$/);
-  assert.ok(!saved.text.includes('0123456789'));
-  const row = await activeRow(u.id);
-  assert.equal(row.account_number, null, 'never stored in plain text');
-  assert.ok(Buffer.isBuffer(row.account_number_enc));
-  assert.equal(require('../src/services/payoutAccountService').accountNumberFor(row), '0123456789');
-  const holdHours = (new Date(row.withdrawals_enabled_at) - Date.now()) / 3600000;
-  assert.ok(holdHours > 71.9 && holdHours <= 72, `72h hold (${holdHours})`);
-  const { rows: [n] } = await db.query(`SELECT message FROM notifications WHERE user_id=$1 AND type='security_alert'`, [u.id]);
-  assert.match(n.message, /payout account was set to Access Bank \*\*\*\*\*\*6789/);
-  const { rows: [a] } = await db.query(`SELECT details FROM audit_logs WHERE user_id=$1 AND action='payout_account.added'`, [u.id]);
-  assert.deepEqual({ bank: a.details.bank_name, last4: a.details.last4, status: a.details.status }, { bank: 'Access Bank', last4: '6789', status: 'verified' });
-  assert.ok(!JSON.stringify(a.details).includes('0123456789'));
-  const fourth = await api(u, 'POST', '/api/settings/payout-account', { bankCode: '058', accountNumber: '1234509876', password: PASSWORD });
-  assert.equal(fourth.status, 429, 'saves are limited to 3 a day per user');
-});
-
-it('payout account: a change deactivates the old account in the same save; only one is ever active', async () => {
-  const u = await makeUser();
-  await api(u, 'POST', '/api/settings/payout-account', { bankCode: '044', accountNumber: '0123456789', password: PASSWORD });
-  const first = await activeRow(u.id);
-  const changed = await api(u, 'POST', '/api/settings/payout-account', { bankCode: '058', accountNumber: '1234509876', password: PASSWORD });
-  assert.equal(changed.status, 201);
-  const { rows } = await db.query('SELECT id, is_active, deactivated_at, bank_name FROM withdrawal_accounts WHERE user_id=$1 ORDER BY created_at', [u.id]);
-  assert.equal(rows.length, 2);
-  assert.equal(rows[0].id, first.id);
-  assert.equal(rows[0].is_active, false);
-  assert.ok(rows[0].deactivated_at);
-  assert.equal(rows[1].is_active, true);
-  assert.equal(rows[1].bank_name, 'GTBank');
-  const { rows: [a] } = await db.query(`SELECT details FROM audit_logs WHERE user_id=$1 AND action='payout_account.changed'`, [u.id]);
-  assert.equal(a.details.replaced, first.id);
-  const again = await api(u, 'POST', '/api/settings/payout-account', { bankCode: '058', accountNumber: '1234509876', password: PASSWORD });
-  assert.equal(again.body.code, 'SAME_PAYOUT_ACCOUNT', 'saving the current account again changes nothing');
-});
-
-it('withdrawal guard: blocked during the hold and while not verified; another user cannot use or see the account', async () => {
-  const u = await makeUser();
-  await api(u, 'POST', '/api/settings/payout-account', { bankCode: '044', accountNumber: '0123456789', password: PASSWORD });
-  const account = await activeRow(u.id);
-  await assert.rejects(() => wallet.withdraw(u.id, account.id, 600000, `k-${uid()}`, 'spending'), (e) => e.code === 'ACCOUNT_COOLING_OFF');
-  const stranger = await makeUser({ first: 'Tunde', last: 'Bakare' });
-  await assert.rejects(() => wallet.withdraw(stranger.id, account.id, 600000, `k-${uid()}`, 'spending'), (e) => e.code === 'NO_PAYOUT_ACCOUNT');
-  assert.deepEqual((await api(stranger, 'GET', '/api/wallet/withdrawal-accounts')).body, []);
-  const mine = await api(u, 'GET', '/api/wallet/withdrawal-accounts');
-  assert.equal(mine.body.length, 1);
-  assert.equal(mine.body[0].maskedNumber, '******6789');
-  assert.ok(!mine.text.includes('0123456789'));
-
-  // An old (deactivated) account can't be withdrawn to either.
-  await api(u, 'POST', '/api/settings/payout-account', { bankCode: '058', accountNumber: '1234509876', password: PASSWORD });
-  await db.query(`UPDATE withdrawal_accounts SET withdrawals_enabled_at = now() - interval '1 minute' WHERE user_id=$1`, [u.id]);
-  await assert.rejects(() => wallet.withdraw(u.id, account.id, 600000, `k-${uid()}`, 'spending'), (e) => e.code === 'NO_PAYOUT_ACCOUNT');
-  const current = await activeRow(u.id);
-  const ok = await wallet.withdraw(u.id, current.id, 600000, `k-${uid()}`, 'spending');
-  assert.equal(ok.status, 'pending_review', 'verified and past the hold: the existing withdrawal flow runs unchanged');
-});
-
-it('name mismatch: pending review, admins asked; withdrawals wait for another admin to approve', async () => {
-  const u = await makeUser();                                    // Ada Okafor
-  const adminA = await makeUser({ first: 'Admin', last: 'One', role: 'admin' });
-  const adminB = await makeUser({ first: 'Admin', last: 'Two', role: 'admin' });
-  const saved = await api(u, 'POST', '/api/settings/payout-account', { bankCode: '044', accountNumber: '5555566666', password: PASSWORD });
-  assert.equal(saved.status, 201);
-  assert.equal(saved.body.account.status, 'pending_review');
-  assert.match(saved.body.message, /doesn't match the name on your SplitRush account/);
-  const account = await activeRow(u.id);
-  const { rows: asked } = await db.query(`SELECT user_id FROM notifications WHERE type='payout_account_review' AND data->>'payoutAccountId'=$1`, [account.id]);
-  assert.ok(asked.some((r) => r.user_id === adminA.id) && asked.some((r) => r.user_id === adminB.id));
-  await endHold(u.id);
-  await assert.rejects(() => wallet.withdraw(u.id, account.id, 600000, `k-${uid()}`, 'spending'), (e) => e.code === 'PAYOUT_ACCOUNT_NOT_VERIFIED');
-
-  assert.equal((await api(u, 'POST', `/api/admin/payout-accounts/${account.id}/review`, { decision: 'verified' })).status, 403, 'members cannot review');
-  assert.equal((await api(adminA, 'POST', `/api/admin/payout-accounts/${account.id}/review`, { decision: 'rejected', note: 'short' })).status, 400);
-  const approved = await api(adminA, 'POST', `/api/admin/payout-accounts/${account.id}/review`, { decision: 'verified', note: 'Checked with the member.' });
-  assert.equal(approved.status, 200);
-  const again = await api(adminB, 'POST', `/api/admin/payout-accounts/${account.id}/review`, { decision: 'rejected', note: 'Second look, not theirs' });
-  assert.equal(again.status, 409, 'decided once');
-  const w = await wallet.withdraw(u.id, account.id, 600000, `k-${uid()}`, 'spending');
-  assert.equal(w.status, 'pending_review');
-  const { rows: told } = await db.query(`SELECT message FROM notifications WHERE user_id=$1 AND type='payout_account_reviewed'`, [u.id]);
-  assert.match(told[0].message, /was approved/);
-
-  // Admins never review their own payout account.
-  const own = await api(adminA, 'POST', '/api/settings/payout-account', { bankCode: '044', accountNumber: '5555566666', password: PASSWORD });
-  assert.equal(own.body.account.status, 'pending_review');
-  const ownRow = await activeRow(adminA.id);
-  const self = await api(adminA, 'POST', `/api/admin/payout-accounts/${ownRow.id}/review`, { decision: 'verified' });
-  assert.equal(self.body.code, 'SELF_REVIEW');
-  const rejected = await api(adminB, 'POST', `/api/admin/payout-accounts/${ownRow.id}/review`, { decision: 'rejected', note: 'Name does not belong to this admin' });
-  assert.equal(rejected.status, 200);
-  await assert.rejects(() => wallet.withdraw(adminA.id, ownRow.id, 600000, `k-${uid()}`, 'spending'), (e) => e.code === 'PAYOUT_ACCOUNT_NOT_VERIFIED');
-});
-
-it('/admin/money lists payout accounts awaiting review (masked), with no review form on your own', async () => {
-  const member = await makeUser({ first: 'Emeka', last: 'Nwosu' });
-  const adminC = await makeUser({ first: 'Admin', last: 'Four', role: 'admin' });
-  await api(member, 'POST', '/api/settings/payout-account', { bankCode: '044', accountNumber: '5555566666', password: PASSWORD });
-  await api(adminC, 'POST', '/api/settings/payout-account', { bankCode: '044', accountNumber: '5555566666', password: PASSWORD });
-  const page = await api(adminC, 'GET', '/admin/money');
-  assert.equal(page.status, 200);
-  assert.ok(page.text.includes('Payout accounts awaiting review'));
-  const memberRow = await activeRow(member.id);
-  assert.ok(page.text.includes(`/api/admin/payout-accounts/${memberRow.id}/review`));
-  const ownRow = await activeRow(adminC.id);
-  assert.ok(!page.text.includes(`/api/admin/payout-accounts/${ownRow.id}/review`), 'no form for the admin\'s own account');
-  assert.ok(page.text.includes('Your own payout account: another admin must review it.'));
-  assert.ok(page.text.includes('******6666') && !page.text.includes('5555566666'), 'masked only');
-});
-
-it('approved withdrawals are sent to the decrypted account number (approved change in sendWithdrawal)', async () => {
-  const u = await makeUser();
-  const admin = await makeUser({ first: 'Admin', last: 'Three', role: 'admin' });
-  await api(u, 'POST', '/api/settings/payout-account', { bankCode: '044', accountNumber: '0123456789', password: PASSWORD });
-  await endHold(u.id);
-  const account = await activeRow(u.id);
-  const w = await wallet.withdraw(u.id, account.id, 600000, `k-${uid()}`, 'spending');
-  process.env.PAYOUTS_ENABLED = 'true';
-  try {
-    flwCalls.length = 0;
-    const result = await wallet.reviewWithdrawal(admin.id, w.id, 'approve');
-    assert.equal(result.status, 'processing');
-    const transfer = flwCalls.find((c) => c.path.endsWith('/transfers'));
-    assert.equal(transfer.body.account_number, '0123456789');
-    assert.equal(transfer.body.account_bank, '044');
-    assert.equal(transfer.body.beneficiary_name, 'ADA OKAFOR');
-  } finally { process.env.PAYOUTS_ENABLED = 'false'; }
-});
-
-it('bank name lookups are rate limited: 10 per hour per user', async () => {
-  const u = await makeUser();
-  const statuses = [];
-  for (let i = 0; i < 11; i += 1) statuses.push((await api(u, 'POST', '/api/settings/payout-account/resolve', { bankCode: '044', accountNumber: '0123456789' })).status);
-  assert.deepEqual(statuses.slice(0, 10), Array(10).fill(200));
-  assert.equal(statuses[10], 429);
-});
+// Payout accounts, legal name, "Confirm it's you" and the review screen: test/payout-review.test.js
 
 // ---- Password rule at signup and reset (S9) ------------------------------------------------------------
 it('signup uses the same password rule: 10–72 characters, not the email or username', async () => {

@@ -99,11 +99,15 @@ router.post('/contact-messages/:id/status', id, notOwn('contact_message'),
 router.post('/withdrawals/:id/review', id, notOwn('withdrawal'), validate(z.object({ action: z.enum(['approve', 'reject']), note: z.string().trim().max(1000).optional() })
   .refine((b) => b.action === 'approve' || (b.note && b.note.length >= 10), { message: 'Give a reason (at least 10 characters) when rejecting' })), access.reviewWithdrawal);
 // Payout accounts whose bank name didn't match the member's name (design/SETTINGS.md S1).
+// Payout account reviews (design/WITHDRAWALS.md §4D.5): approve, reject with a listed reason, or ask
+// for more information. Admin role (router.use above), CSRF (app-wide), never your own account.
 router.post('/payout-accounts/:id/review', id, notOwn('payout_account'), validate(z.object({
-  decision: z.enum(['verified', 'rejected']),
+  decision: z.enum(['approve', 'reject', 'request_info']),
+  reason: z.enum(require('../services/payoutAccountService').REJECT_REASONS).optional(),
   note: z.string().trim().max(1000).optional(),
-}).strict().refine((b) => b.decision === 'verified' || (b.note && b.note.length >= 10), { message: 'Give a reason (at least 10 characters) when rejecting' })),
-asyncHandler(async (req, res) => res.json(await require('../services/payoutAccountService').review(req.user.id, req.params.id, req.body.decision, req.body.note))));
+}).strict().refine((b) => b.decision !== 'reject' || b.reason, { message: 'Choose a reason when rejecting', path: ['reason'] })),
+asyncHandler(async (req, res) => res.json(await require('../services/payoutAccountService')
+  .review(req.user.id, req.params.id, req.body.decision, { reason: req.body.reason, note: req.body.note }))));
 router.post('/withdrawals/:id/resolve', id, notOwn('withdrawal'), validate(z.object({ outcome: z.enum(['successful', 'failed']), note: z.string().trim().min(10).max(1000) })), access.resolveWithdrawal);
 router.get('/services', catalog.listServices);
 router.post('/services', validate(serviceSchema), catalog.createService);

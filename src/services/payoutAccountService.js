@@ -1,46 +1,64 @@
-// Payout accounts (design/SETTINGS.md Part 5): the bank account a user withdraws to. Stored in the
-// existing withdrawal_accounts table (Flutterwave bank codes; withdrawals are sent by Flutterwave).
-//   - One active account per user (partial unique index); each change is a new row, the old one is
-//     deactivated and kept for history and for withdrawals already approved to it.
-//   - The account number is encrypted at rest (AES-256-GCM via credentialService, same key and
-//     rotation as login details); only the last 4 digits are kept readable. Responses never contain
-//     the full number.
-//   - status: verified (name matched, or approved by an admin) | pending_review | rejected.
-//   - withdrawals_enabled_at: the 72h hold after an add/change (S2), enforced by walletService.withdraw.
+// Payout accounts (design/SETTINGS.md Part 5 + design/WITHDRAWALS.md Part 4D): the bank account a user
+// withdraws to. Stored in the existing withdrawal_accounts table (Flutterwave bank codes; withdrawals
+// are sent by Flutterwave).
+//   - One ACTIVE account per user (partial unique index). Each save is a new row. A change that needs
+//     review waits as an inactive `pending_review` row (replaces_account_id) while the current verified
+//     account stays active; approval swaps them, rejection leaves the old one. At most one waiting change.
+//   - The account number is encrypted at rest (AES-256-GCM via credentialService); only the last 4 digits
+//     are readable. Duplicate detection uses a fingerprint: HMAC-SHA256(bank code + number) keyed with
+//     PAYOUT_FINGERPRINT_KEY. Raw numbers are never stored or compared for it.
+//   - Name matching uses users.legal_name ONLY (never the display name), with the §4D.3 rule.
+//   - Holds (Part 4D): a first account has no hold; a changed account opens 48h after it was ADDED.
+//     The 24h security cooldown (users.withdrawals_blocked_until) is separate; withdraw() checks both.
+//   - status: verified | pending_review | rejected. Responses never contain the full number.
+const crypto = require('crypto');
 const db = require('../config/database');
 const flw = require('../config/flutterwave');
 const C = require('../config/constants');
 const credentials = require('./credentialService');
+const reauth = require('./reauthService');
 const { notify, notifyAdmins } = require('./notificationService');
 const { audit } = require('../utils/audit');
 const { AppError } = require('../utils/errors');
-const { confirmPassword } = require('../utils/confirmPassword');
 const { lagosDateTime } = require('../utils/dates');
 
-// ---- Name match (S1) --------------------------------------------------------------------------------
-// Uppercase, accents and apostrophes removed (O'Kafor = OKAFOR), anything else that isn't a letter
-// becomes a space.
+// ---- Names (§4D.2, §4D.3) ------------------------------------------------------------------------------
+// Uppercase; accents and apostrophes removed (O'Kafor = OKAFOR); any other non-letter becomes a space.
 const tokens = (name) => String(name || '')
   .normalize('NFKD').replace(/[̀-ͯ]/g, '')
   .replace(/['’`]/g, '')
   .toUpperCase().replace(/[^A-Z]+/g, ' ')
   .trim().split(/\s+/).filter(Boolean);
+const TITLES = new Set(['MR', 'MRS', 'MISS', 'MS', 'DR', 'CHIEF', 'ALHAJI', 'ALHAJA', 'ENGR', 'PASTOR', 'PROF']);
+// Words that count for matching: no titles, no single letters (initials).
+const nameWords = (name) => [...new Set(tokens(name).filter((w) => w.length > 1 && !TITLES.has(w)))];
 
-// The user's registered name: first + last name (fixed at signup), else the full name.
-function registeredNameTokens(user) {
-  const fromParts = [...tokens(user.first_name), ...tokens(user.last_name)];
-  return [...new Set(fromParts.length ? fromParts : tokens(user.full_name))];
+// Match = at least two words shared, in any order. A legal name with fewer than two usable words never
+// matches (always review). No fuzzy matching.
+function nameMatches(legalName, bankAccountName) {
+  const legal = nameWords(legalName);
+  if (legal.length < 2) return false;
+  const bank = new Set(nameWords(bankAccountName));
+  return legal.filter((w) => bank.has(w)).length >= 2;
 }
 
-// Auto-verify only when at least two distinct words of the registered name appear in the bank's name
-// (any order; case and punctuation ignored). Never a partial or fuzzy match.
-function nameMatches(user, bankAccountName) {
-  const bank = new Set(tokens(bankAccountName));
-  const hits = registeredNameTokens(user).filter((t) => bank.has(t));
-  return new Set(hits).size >= 2;
+// Legal name entry (§4D.2): 2–100 characters, letters, spaces, hyphens, apostrophes, full stops, and at
+// least two words. Returns the cleaned value or throws.
+function cleanLegalName(value) {
+  const name = String(value || '').trim().replace(/\s+/g, ' ');
+  if (name.length < 2 || name.length > 100) throw new AppError(422, 'Your legal name must be 2 to 100 characters.', 'LEGAL_NAME_INVALID');
+  if (!/^[\p{L}][\p{L} .'’-]*$/u.test(name)) throw new AppError(422, 'Use letters, spaces, hyphens, apostrophes and full stops only.', 'LEGAL_NAME_INVALID');
+  if (name.split(' ').filter((w) => /\p{L}/u.test(w)).length < 2) {
+    throw new AppError(422, 'Enter your full name: at least your first and last name.', 'LEGAL_NAME_INVALID');
+  }
+  return name;
 }
 
-// ---- Account number at rest ------------------------------------------------------------------------
+const BUSINESS_WORDS = new Set(['LTD', 'LIMITED', 'VENTURES', 'ENTERPRISES', 'ENTERPRISE', 'NIG', 'SERVICES', 'GLOBAL', 'CONCEPT', 'STORES']);
+// SplitRush has no business accounts, so every business-looking bank name is a review flag.
+const looksLikeBusiness = (bankAccountName) => tokens(bankAccountName).some((w) => BUSINESS_WORDS.has(w));
+
+// ---- Account number at rest and fingerprint ----------------------------------------------------------
 function encryptAccountNumber(accountNumber) {
   const value = String(accountNumber);
   if (!/^\d{10}$/.test(value)) throw new Error('Account numbers are 10 digits');
@@ -63,11 +81,22 @@ function accountNumberFor(row) {
   throw new Error('Payout account has no account number');
 }
 
+// HMAC-SHA256(bank code + account number). PAYOUT_FINGERPRINT_KEY must NEVER change once set: every
+// stored fingerprint would stop matching and duplicate accounts would no longer be detected.
+function fingerprintKey() {
+  const key = process.env.PAYOUT_FINGERPRINT_KEY;
+  if (!key || key.length < 32) throw new AppError(503, 'Payout accounts are unavailable right now. Please try again later.', 'FINGERPRINT_KEY_MISSING');
+  return key;
+}
+function fingerprint(bankCode, accountNumber) {
+  return crypto.createHmac('sha256', fingerprintKey()).update(`${bankCode}:${accountNumber}`).digest('hex');
+}
+
 // ---- One-off upgrade of existing accounts (scripts/secure-payout-accounts.js) ----------------------
-// For each user with saved accounts: the newest verified one becomes active and is name-checked
-// (match = verified, otherwise pending_review and the user is told); every plain account number is
-// encrypted and the plain column emptied. Safe to run again: users who already have an active account
-// are not re-chosen, and already-encrypted rows are skipped.
+// For each user with saved accounts: the newest verified one becomes active and is name-checked against
+// the legal name (match = verified, otherwise pending_review and the user is told); every plain account
+// number is encrypted and the plain column emptied; missing fingerprints are added. Safe to run again.
+// Never logs or returns account numbers.
 async function secureExistingAccounts() {
   const { rows: owners } = await db.query('SELECT DISTINCT user_id FROM withdrawal_accounts');
   const summary = { users: owners.length, activated: 0, verified: 0, pendingReview: 0, encrypted: 0 };
@@ -78,10 +107,11 @@ async function secureExistingAccounts() {
       if (!accounts.some((a) => a.is_active)) {
         const newest = accounts.find((a) => a.verified);
         if (newest) {
-          const { rows: [user] } = await c.query('SELECT first_name, last_name, full_name FROM users WHERE id=$1', [userId]);
-          const matched = nameMatches(user, newest.account_name);
+          const { rows: [user] } = await c.query('SELECT legal_name FROM users WHERE id=$1', [userId]);
+          const matched = nameMatches(user.legal_name, newest.account_name);
           await c.query(
-            `UPDATE withdrawal_accounts SET is_active=true, status=$2, name_matched=$3, updated_at=updated_at WHERE id=$1`,
+            `UPDATE withdrawal_accounts SET is_active=true, status=$2, name_matched=$3,
+                    review_flags = CASE WHEN $3 THEN '{}'::text[] ELSE ARRAY['name_mismatch'] END, updated_at=updated_at WHERE id=$1`,
             [newest.id, matched ? 'verified' : 'pending_review', matched]);
           await audit(c, { userId, action: 'payout_account.migrated', entityType: 'withdrawal_account', entityId: newest.id,
             details: { bank_name: newest.bank_name, last4: newest.account_last4, status: matched ? 'verified' : 'pending_review' } });
@@ -104,7 +134,25 @@ async function secureExistingAccounts() {
       }
     });
   }
+  summary.fingerprinted = await backfillFingerprints();
   return summary;
+}
+
+// Adds fingerprints to accounts saved before Part 4D. Decrypts each number in memory only, stores the
+// HMAC, never logs or returns numbers. Safe to run more than once (only rows without one are touched).
+async function backfillFingerprints() {
+  fingerprintKey();
+  const { rows } = await db.query('SELECT id FROM withdrawal_accounts WHERE account_fingerprint IS NULL');
+  let done = 0;
+  for (const { id } of rows) {
+    await db.withTransaction(async (c) => {
+      const { rows: [row] } = await c.query('SELECT * FROM withdrawal_accounts WHERE id=$1 AND account_fingerprint IS NULL FOR UPDATE', [id]);
+      if (!row) return;
+      await c.query('UPDATE withdrawal_accounts SET account_fingerprint=$2 WHERE id=$1', [id, fingerprint(row.bank_code, accountNumberFor(row))]);
+      done += 1;
+    });
+  }
+  return done;
 }
 
 // Re-encrypts account numbers stored under an older key version (key rotation).
@@ -128,10 +176,19 @@ async function rotateAll() {
 
 // ---- Settings: the user's payout account ------------------------------------------------------------
 const RESOLVE_FAILED = "We couldn't verify this bank account. Check the bank and account number and try again.";
-const MISMATCH = "The account name doesn't match the name on your SplitRush account. Our team will review it before withdrawals can be made.";
+const NEUTRAL_REVIEW = 'This account needs a quick review before you can withdraw to it.';
+// §4D.4 message, without a review time (owner decision W15).
+const mismatchMessage = (bankName, legalName) => `The name on this bank account (${bankName}) doesn't match the name on your SplitRush account (${legalName}). `
+  + 'Our team will review it before you can withdraw to it. You can also add a different account in your own name.';
 const masked = (last4) => `******${last4}`;
+const REJECT_REASONS = [
+  "Account name doesn't match your SplitRush account",
+  'Account belongs to someone else',
+  'Business account not accepted',
+  'Unable to verify this account',
+];
 
-// What the browser may see: never the full number.
+// What the browser may see: never the full number, never the flags.
 function view(row) {
   if (!row) return null;
   return {
@@ -146,11 +203,16 @@ function view(row) {
     createdAt: row.created_at,
   };
 }
+const COLS = 'id, bank_name, account_last4, account_name, status, withdrawals_enabled_at, created_at';
 
 async function activeAccount(userId, q = db) {
+  const { rows: [row] } = await q.query(`SELECT ${COLS} FROM withdrawal_accounts WHERE user_id=$1 AND is_active`, [userId]);
+  return view(row);
+}
+// A change waiting for review (the active account stays in use meanwhile).
+async function pendingChange(userId, q = db) {
   const { rows: [row] } = await q.query(
-    `SELECT id, bank_name, account_last4, account_name, status, withdrawals_enabled_at, created_at
-       FROM withdrawal_accounts WHERE user_id=$1 AND is_active`, [userId]);
+    `SELECT ${COLS} FROM withdrawal_accounts WHERE user_id=$1 AND status='pending_review' AND NOT is_active AND replaces_account_id IS NOT NULL`, [userId]);
   return view(row);
 }
 
@@ -175,115 +237,175 @@ async function resolveName(bankCode, accountNumber) {
   return name;
 }
 
-async function namesFor(q, userId, lock = false) {
+async function legalNameOf(q, userId, lock = false) {
   const { rows: [user] } = await q.query(
-    `SELECT id, email, first_name, last_name, full_name, password_hash IS NOT NULL AS has_password
-       FROM users WHERE id=$1 ${lock ? 'FOR UPDATE' : ''}`, [userId]);
+    `SELECT id, legal_name, withdrawals_blocked_until, withdrawals_blocked_until > now() AS cooling FROM users WHERE id=$1 ${lock ? 'FOR UPDATE' : ''}`, [userId]);
+  if (!user.legal_name) throw new AppError(409, 'Enter your full name as it appears on your bank account first.', 'LEGAL_NAME_REQUIRED');
   return user;
 }
 
-// Step 2 of the modal: shows the bank's account name. Nothing is saved; the save re-checks everything.
+// Step 2 of the dialog: shows the bank's account name. Nothing is saved; the save re-checks everything.
 async function preview(userId, { bankCode, accountNumber }) {
-  const user = await namesFor(db, userId);
-  if (!user.has_password) throw new AppError(403, 'Add a password to your account first (use "Email me a link to add a password").', 'NO_PASSWORD');
+  const user = await legalNameOf(db, userId);
   const bank = await bankFor(bankCode);
   const accountName = await resolveName(bank.code, accountNumber);
-  const nameMatched = nameMatches(user, accountName);
+  const nameMatched = nameMatches(user.legal_name, accountName);
   return {
     bankName: bank.name,
     maskedNumber: masked(accountNumber.slice(-4)),
     accountName,
     nameMatched,
-    message: nameMatched ? null : MISMATCH,
+    message: nameMatched ? null : mismatchMessage(accountName, user.legal_name),
   };
 }
 
-// Step 3: confirm with the current password. The name is re-resolved here (never taken from the
-// browser), the number encrypted, the old account deactivated and the new one activated in one
-// transaction, with the 72h hold (S2), a security alert, an audit row (no full number) and, on a
-// name mismatch, a review request to admins.
-async function save(userId, { bankCode, accountNumber, password }) {
-  await confirmPassword(userId, password);
+// Same account (same bank + number) as one of these rows? Compared in memory only.
+function sameAccount(row, bankCode, accountNumber, fp) {
+  if (!row || row.bank_code !== bankCode) return false;
+  if (row.account_fingerprint) return row.account_fingerprint === fp;
+  try { return accountNumberFor(row) === accountNumber; } catch { return false; }
+}
+
+// Step 3: after "Confirm it's you" (a payout_account grant). The name is re-resolved here (never taken
+// from the browser); flags decide verified vs pending_review (§4D.4); a change needing review waits
+// while the current verified account stays active.
+async function save(userId, { bankCode, accountNumber }, grantToken) {
+  await legalNameOf(db, userId);
   const bank = await bankFor(bankCode);
   const accountName = await resolveName(bank.code, accountNumber);
+  const fp = fingerprint(bank.code, accountNumber);
   const enc = encryptAccountNumber(accountNumber);
   return db.withTransaction(async (c) => {
-    const user = await namesFor(c, userId, true);
-    const { rows: [current] } = await c.query('SELECT * FROM withdrawal_accounts WHERE user_id=$1 AND is_active FOR UPDATE', [userId]);
-    if (current && current.bank_code === bank.code && current.account_last4 === enc.last4) {
-      let same = false;
-      try { same = accountNumberFor(current) === accountNumber; } catch { same = false; }
-      if (same) throw new AppError(409, 'This is already your payout account.', 'SAME_PAYOUT_ACCOUNT');
+    const user = await legalNameOf(c, userId, true);
+    await reauth.consume(c, userId, 'payout_account', grantToken);
+    const { rows: mine } = await c.query(
+      `SELECT * FROM withdrawal_accounts WHERE user_id=$1 AND (is_active OR (status='pending_review' AND replaces_account_id IS NOT NULL)) FOR UPDATE`, [userId]);
+    const current = mine.find((a) => a.is_active) || null;
+    const waiting = mine.find((a) => !a.is_active) || null;
+    if (sameAccount(current, bank.code, accountNumber, fp) || sameAccount(waiting, bank.code, accountNumber, fp)) {
+      throw new AppError(409, 'This account is already saved.', 'SAME_PAYOUT_ACCOUNT');
     }
-    const matched = nameMatches(user, accountName);
-    const status = matched ? 'verified' : 'pending_review';
-    if (current) {
+    const { rows: [everVerified] } = await c.query(
+      `SELECT 1 FROM withdrawal_accounts WHERE user_id=$1 AND status='verified' LIMIT 1`, [userId]);
+    const isChange = Boolean(everVerified);
+
+    // §4D.4 flags.
+    const flags = [];
+    const matched = nameMatches(user.legal_name, accountName);
+    if (!matched) flags.push('name_mismatch');
+    const { rows: [shared] } = await c.query(
+      `SELECT 1 FROM withdrawal_accounts WHERE account_fingerprint=$1 AND user_id<>$2 AND (is_active OR (status='pending_review' AND replaces_account_id IS NOT NULL)) LIMIT 1`, [fp, userId]);
+    if (shared) flags.push('shared_account');
+    if (user.cooling) flags.push('security_cooldown');
+    if (looksLikeBusiness(accountName)) flags.push('business_name');
+    const status = flags.length ? 'pending_review' : 'verified';
+    const waitsForReview = status === 'pending_review' && current && current.status === 'verified';
+
+    // A newer save replaces an older account still waiting for review.
+    const superseded = [waiting, current && current.status !== 'verified' ? current : null].filter(Boolean);
+    for (const old of superseded) {
+      await c.query(
+        `UPDATE withdrawal_accounts SET is_active=false, deactivated_at=now(), updated_at=now(),
+                status = CASE WHEN status='pending_review' THEN 'rejected' ELSE status END,
+                review_reason = CASE WHEN status='pending_review' THEN 'Replaced by a newer account' ELSE review_reason END
+          WHERE id=$1`, [old.id]);
+    }
+    if (current && current.status === 'verified' && !waitsForReview) {
       await c.query('UPDATE withdrawal_accounts SET is_active=false, deactivated_at=now(), updated_at=now() WHERE id=$1', [current.id]);
     }
+    const holdSecs = isChange ? C.PAYOUT_CHANGE_HOLD_MS / 1000 : 0;   // counts from when the account is added
     const { rows: [row] } = await c.query(
       `INSERT INTO withdrawal_accounts(user_id, bank_name, bank_code, account_number, account_name, verified,
               account_last4, account_number_enc, account_number_nonce, account_number_tag, account_number_key_version,
-              status, name_matched, is_active, withdrawals_enabled_at)
-       VALUES ($1,$2,$3,NULL,$4,true,$5,$6,$7,$8,$9,$10,$11,true, now() + make_interval(secs => $12))
+              status, name_matched, is_active, withdrawals_enabled_at, account_fingerprint, review_flags, replaces_account_id)
+       VALUES ($1,$2,$3,NULL,$4,true,$5,$6,$7,$8,$9,$10,$11,$12, now() + make_interval(secs => $13),$14,$15,$16)
        RETURNING *`,
       [userId, bank.name, bank.code, accountName, enc.last4, enc.enc, enc.nonce, enc.tag, enc.keyVersion,
-        status, matched, C.PAYOUT_COOLING_OFF_MS / 1000]);
+        status, matched, !waitsForReview, holdSecs, fp, flags, waitsForReview ? current.id : null]);
     const saved = view(row);
     await audit(c, {
-      userId, action: current ? 'payout_account.changed' : 'payout_account.added', entityType: 'withdrawal_account', entityId: row.id,
-      details: { bank_name: bank.name, last4: enc.last4, status, replaced: current ? current.id : null },
+      userId, action: isChange ? 'payout_account.changed' : 'payout_account.added', entityType: 'withdrawal_account', entityId: row.id,
+      details: { bank_name: bank.name, last4: enc.last4, status, flags, replaces: current ? current.id : null },
     });
+    const opens = saved.onHold ? ` Withdrawals to this account will be available from ${saved.availableFromText}.` : '';
     await notify(c, userId, 'security_alert',
-      `Your SplitRush payout account was ${current ? 'changed' : 'set'} to ${bank.name} ${saved.maskedNumber}. `
-      + `Withdrawals to this account will be available from ${saved.availableFromText}. If this wasn't you, contact support immediately.`,
+      `Your SplitRush payout account was ${isChange ? 'changed' : 'set'} to ${bank.name} ${saved.maskedNumber}.`
+      + (status === 'verified' ? opens : ' It is waiting for review by our team.')
+      + " If this wasn't you, contact support immediately.",
       { payoutAccountId: row.id });
-    if (!matched) {
-      await notifyAdmins(c, 'payout_account_review', 'A payout account is waiting for review (name mismatch).', { payoutAccountId: row.id });
+    if (status === 'pending_review') {
+      await notifyAdmins(c, 'payout_account_review', 'A payout account is waiting for review.', { payoutAccountId: row.id });
     }
-    return {
-      account: saved,
-      message: matched
-        ? `Your payout account has been updated. Withdrawals to this account will be available from ${saved.availableFromText}.`
-        : `Your payout account has been saved. ${MISMATCH}`,
-    };
+    let message;
+    if (status === 'verified') message = `Your payout account has been updated.${opens || ' You can withdraw to it now.'}`;
+    else if (flags.includes('name_mismatch')) message = mismatchMessage(accountName, user.legal_name);
+    else message = NEUTRAL_REVIEW;
+    if (waitsForReview) message += ' Your current account stays in use until then.';
+    return { account: waitsForReview ? view(current) : saved, pendingChange: waitsForReview ? saved : null, message };
   });
 }
 
-// Admin (/admin/money): payout accounts whose name didn't match, waiting for a decision.
+// ---- Admin review (§4D.5) ------------------------------------------------------------------------------
+const maskEmail = (email) => { const [l, d] = String(email).split('@'); return `${l.slice(0, 1)}***@${d}`; };
+
 async function pendingReview() {
   const { rows } = await db.query(
-    `SELECT a.id, a.user_id, a.bank_name, a.account_last4, a.account_name, a.created_at,
-            u.full_name, u.first_name, u.last_name, u.email
+    `SELECT a.id, a.user_id, a.bank_name, a.account_last4, a.account_name, a.created_at, a.review_flags, a.review_note,
+            a.reviewed_at, a.replaces_account_id, u.full_name, u.legal_name, u.email,
+            EXISTS (SELECT 1 FROM withdrawal_accounts p WHERE p.user_id=a.user_id AND p.id<>a.id AND p.status='verified') AS is_change,
+            (u.credentials_changed_at > now() - interval '7 days'
+              OR EXISTS (SELECT 1 FROM audit_logs l WHERE l.user_id=a.user_id AND l.action='settings.legal_name.changed'
+                           AND l.created_at > now() - interval '7 days')) AS recent_security_change
        FROM withdrawal_accounts a JOIN users u ON u.id = a.user_id
-      WHERE a.is_active AND a.status = 'pending_review'
+      WHERE a.status = 'pending_review' AND (a.is_active OR a.replaces_account_id IS NOT NULL)
       ORDER BY a.created_at`);
-  return rows.map((r) => ({ ...r, masked_number: masked(r.account_last4) }));
+  return rows.map((r) => ({ ...r, email: maskEmail(r.email), masked_number: masked(r.account_last4) }));
 }
 
-// decision: 'verified' (the person is the account holder) or 'rejected'. The 72h hold is unchanged.
-async function review(adminId, accountId, decision, note) {
+// decision: approve | reject (reason from REJECT_REASONS) | request_info. Every decision is recorded on
+// the row and in the audit log, and the user is told (bell + email).
+async function review(adminId, accountId, decision, { reason, note } = {}) {
   return db.withTransaction(async (c) => {
     const { rows: [a] } = await c.query('SELECT * FROM withdrawal_accounts WHERE id=$1 FOR UPDATE', [accountId]);
     if (!a) throw new AppError(404, 'Payout account not found');
-    if (!a.is_active || a.status !== 'pending_review') throw new AppError(409, 'This payout account is not waiting for review', 'NOT_PENDING');
-    await c.query(
-      `UPDATE withdrawal_accounts SET status=$2, reviewed_by=$3, reviewed_at=now(), review_note=$4, updated_at=now() WHERE id=$1`,
-      [a.id, decision, adminId, note || null]);
-    await audit(c, {
-      userId: adminId, action: `payout_account.${decision === 'verified' ? 'approved' : 'rejected'}`, entityType: 'withdrawal_account', entityId: a.id,
-      details: { bank_name: a.bank_name, last4: a.account_last4, owner: a.user_id },
-    });
+    if (a.status !== 'pending_review' || (!a.is_active && !a.replaces_account_id)) throw new AppError(409, 'This payout account is not waiting for review', 'NOT_PENDING');
     const label = `${a.bank_name} ${masked(a.account_last4)}`;
-    const onHold = new Date(a.withdrawals_enabled_at) > new Date();
-    await notify(c, a.user_id, 'payout_account_reviewed', decision === 'verified'
-      ? `Your payout account ${label} was approved.${onHold ? ` Withdrawals to it are available from ${lagosDateTime(a.withdrawals_enabled_at)}.` : ' You can now withdraw to it.'}`
-      : `Your payout account ${label} was not approved. Add a different bank account in Settings, or contact support.`,
-    { payoutAccountId: a.id });
-    return { id: a.id, status: decision };
+    let message;
+    if (decision === 'approve') {
+      if (!a.is_active) {
+        // A change: the old account stops now; the new one's 48h hold still counts from when it was added.
+        await c.query('UPDATE withdrawal_accounts SET is_active=false, deactivated_at=now(), updated_at=now() WHERE user_id=$1 AND is_active', [a.user_id]);
+      }
+      await c.query(
+        `UPDATE withdrawal_accounts SET status='verified', is_active=true, reviewed_by=$2, reviewed_at=now(), review_note=$3, review_reason=NULL, updated_at=now()
+          WHERE id=$1`, [a.id, adminId, note || null]);
+      const opens = new Date(a.withdrawals_enabled_at) > new Date() ? ` Withdrawals to it are available from ${lagosDateTime(a.withdrawals_enabled_at)}.` : '';
+      message = `Your payout account has been approved (${label}).${opens}`;
+    } else if (decision === 'reject') {
+      if (!REJECT_REASONS.includes(reason)) throw new AppError(422, 'Choose a reason from the list', 'REASON_REQUIRED');
+      await c.query(
+        `UPDATE withdrawal_accounts SET status='rejected', is_active=false, deactivated_at=COALESCE(deactivated_at, now()),
+                reviewed_by=$2, reviewed_at=now(), review_reason=$3, review_note=$4, updated_at=now() WHERE id=$1`,
+        [a.id, adminId, reason, note || null]);
+      message = `Your payout account ${label} was not approved: ${reason}. Please add a bank account in your own name.`
+        + (a.replaces_account_id ? ' Your current payout account is still in use.' : '');
+    } else if (decision === 'request_info') {
+      await c.query('UPDATE withdrawal_accounts SET reviewed_by=$2, reviewed_at=now(), review_note=$3, updated_at=now() WHERE id=$1', [a.id, adminId, note || null]);
+      message = `We need a little more information to check your payout account ${label}. Please contact support with a screenshot of your bank app showing the account name.`;
+    } else {
+      throw new AppError(422, 'Unknown decision');
+    }
+    await audit(c, {
+      userId: adminId, action: `payout_account.review_${decision}`, entityType: 'withdrawal_account', entityId: a.id,
+      details: { owner: a.user_id, bank_name: a.bank_name, last4: a.account_last4, reason: reason || null, note: note || null, flags: a.review_flags },
+    });
+    await notify(c, a.user_id, 'payout_account_reviewed', message, { payoutAccountId: a.id });
+    return { id: a.id, decision };
   });
 }
 
 module.exports = {
-  tokens, registeredNameTokens, nameMatches, encryptAccountNumber, accountNumberFor, secureExistingAccounts, rotateAll,
-  activeAccount, preview, save, pendingReview, review, RESOLVE_FAILED, MISMATCH,
+  tokens, nameWords, nameMatches, cleanLegalName, looksLikeBusiness, encryptAccountNumber, accountNumberFor, fingerprint,
+  secureExistingAccounts, backfillFingerprints, rotateAll,
+  activeAccount, pendingChange, preview, save, pendingReview, review, REJECT_REASONS, RESOLVE_FAILED, NEUTRAL_REVIEW, mismatchMessage,
 };

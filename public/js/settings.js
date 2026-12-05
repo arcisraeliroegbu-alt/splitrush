@@ -67,7 +67,7 @@
     dialogs[dialog.dataset.dialog] = dialog;
     dialog.querySelectorAll('[data-close]').forEach((button) => button.addEventListener('click', () => dialog.close()));
     dialog.addEventListener('close', () => {
-      dialog.querySelectorAll('input[type="password"], [name="accountNumber"]').forEach((input) => { input.value = ''; });
+      dialog.querySelectorAll('input[type="password"], [name="accountNumber"], [name="code"]').forEach((input) => { input.value = ''; });
       if (lastTrigger && document.contains(lastTrigger)) lastTrigger.focus();
     });
   });
@@ -244,7 +244,66 @@
     try { await api('/api/auth/logout', 'POST', {}); window.location.assign('/'); } catch (error) { toast(error.message, true); }
   }));
 
-  // ---- Payout account: 1) bank + number, 2) the bank's account name, 3) password ----------------
+  // ---- "Confirm it's you" (design/WITHDRAWALS.md Part 4C) ------------------------------------------
+  // The server decides the method (data-confirm-method). A correct password or emailed code gives a
+  // short-lived grant (HttpOnly cookie) that the next request uses; nothing here is trusted by the server.
+  const confirmMethod = root.dataset.confirmMethod;
+  document.querySelectorAll('[data-confirm-block] [data-send-code]').forEach((button) => {
+    const block = button.closest('[data-confirm-block]');
+    button.addEventListener('click', () => busy(button, async () => {
+      const status = block.querySelector('[data-code-status]');
+      try {
+        const result = await api('/api/settings/confirm/code', 'POST', { purpose: block.dataset.purpose });
+        status.textContent = result.message;
+        button.textContent = 'Send a new code';
+        block.querySelector('[name="code"]').focus();
+      } catch (error) { status.textContent = ''; fieldError(block.closest('form'), 'code', error.message); }
+    }));
+  });
+  document.querySelectorAll('[data-confirm-block] [name="code"]').forEach((input) => {
+    input.addEventListener('input', () => { input.value = input.value.replace(/\D/g, '').slice(0, 6); });
+  });
+  // Returns true when confirmed; shows the error on the form otherwise.
+  async function confirmIt(form, purpose) {
+    const body = { purpose };
+    if (confirmMethod === 'password') {
+      if (!form.password.value) { fieldError(form, 'password', 'Enter your password.'); return false; }
+      body.password = form.password.value;
+    } else {
+      if (!/^\d{6}$/.test(form.code.value)) { fieldError(form, 'code', 'Enter the 6-digit code from the email.'); return false; }
+      body.code = form.code.value;
+    }
+    try {
+      await api('/api/settings/confirm', 'POST', body);
+      return true;
+    } catch (error) {
+      if (error.code === 'WRONG_PASSWORD') { form.password.value = ''; fieldError(form, 'password', error.message); } else if (['WRONG_CODE', 'CODE_EXPIRED'].includes(error.code)) { form.code.value = ''; fieldError(form, 'code', error.message); } else showError(form, error);
+      return false;
+    }
+  }
+
+  // ---- Legal name (Part 4D): first set needs no confirmation; a change needs "Confirm it's you" ----
+  const legalForm = document.querySelector('[data-form="legal-name"]');
+  if (legalForm) {
+    legalForm.addEventListener('submit', (event) => {
+      event.preventDefault();
+      clearErrors(legalForm);
+      const legalName = legalForm.legalName.value.trim().replace(/\s+/g, ' ');
+      if (legalName.length < 2 || legalName.split(' ').length < 2) return fieldError(legalForm, 'legalName', 'Enter at least your first and last name.');
+      const isChange = Boolean(legalForm.querySelector('[data-confirm-block]'));
+      return busy(legalForm.querySelector('[type="submit"]'), async () => {
+        if (isChange && !(await confirmIt(legalForm, 'legal_name'))) return;
+        try {
+          const result = await api('/api/settings/legal-name', 'PUT', { legalName });
+          reloadWith(result.message);
+        } catch (error) {
+          if (['LEGAL_NAME_INVALID', 'LEGAL_NAME_UNCHANGED'].includes(error.code)) fieldError(legalForm, 'legalName', error.message); else showError(legalForm, error);
+        }
+      });
+    });
+  }
+
+  // ---- Payout account: 1) bank + number, 2) the bank's account name, 3) confirm it's you ----------
   const payout = (() => {
     const dialog = dialogs.payout;
     if (!dialog) return { start() {} };
@@ -262,7 +321,7 @@
       check.hidden = n !== 2;
       confirmForm.hidden = n !== 3;
       stepLabel.textContent = `Step ${n} of 3`;
-      const focusTarget = n === 1 ? detailsForm.accountNumber : (n === 2 ? check.querySelector('[data-payout-continue]') : confirmForm.password);
+      const focusTarget = n === 1 ? detailsForm.accountNumber : (n === 2 ? check.querySelector('[data-payout-continue]') : (confirmForm.password || confirmForm.querySelector('[data-send-code]')));
       if (focusTarget) focusTarget.focus();
     }
     function renderBanks() {
@@ -319,16 +378,14 @@
     confirmForm.addEventListener('submit', (event) => {
       event.preventDefault();
       clearErrors(confirmForm);
-      if (!confirmForm.password.value) return fieldError(confirmForm, 'password', 'Enter your current password.');
       return busy(confirmForm.querySelector('[type="submit"]'), async () => {
+        if (!(await confirmIt(confirmForm, 'payout_account'))) return;
         try {
           const result = await api('/api/settings/payout-account', 'POST', {
-            bankCode: preview.bankCode, accountNumber: detailsForm.accountNumber.value.trim(), password: confirmForm.password.value,
+            bankCode: preview.bankCode, accountNumber: detailsForm.accountNumber.value.trim(),
           });
           reloadWith(result.message);
-        } catch (error) {
-          if (error.code === 'WRONG_PASSWORD') { confirmForm.password.value = ''; fieldError(confirmForm, 'password', error.message); } else showError(confirmForm, error);
-        }
+        } catch (error) { showError(confirmForm, error); }
       });
     });
     dialog.addEventListener('close', () => { preview = null; search.value = ''; });

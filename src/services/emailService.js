@@ -77,6 +77,10 @@ async function sendSecurityAlert(to, name, message, url) {
   return send(to, templates.securityAlert({ name, message, url }));
 }
 
+async function sendConfirmationCode(to, name, code) {
+  return send(to, templates.confirmationCode({ name, code }));
+}
+
 module.exports = {
-  isConfigured, sendPasswordReset, sendVerification, sendWelcome, sendNotification, sendEmailChange, sendSecurityAlert,
+  isConfigured, sendPasswordReset, sendVerification, sendWelcome, sendNotification, sendEmailChange, sendSecurityAlert, sendConfirmationCode,
 };

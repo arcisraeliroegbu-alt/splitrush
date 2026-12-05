@@ -12,6 +12,8 @@ const emailService = require('../services/emailService');
 const paystackFunding = require('../services/paystackFundingService');
 const C = require('../config/constants');
 const passwordPolicy = require('../utils/passwordPolicy');
+const cooldown = require('../services/securityCooldown');
+const reauth = require('../services/reauthService');
 
 const sha256 = (value) => crypto.createHash('sha256').update(value).digest('hex');
 const sessionLifetime = 8 * 60 * 60 * 1000;
@@ -313,6 +315,10 @@ exports.completePasswordReset = asyncHandler(async (req, res) => {
       'UPDATE password_reset_tokens SET used_at = now() WHERE user_id = $1 AND used_at IS NULL',
       [reset.user_id],
     );
+    // Security cooldown (design/WITHDRAWALS.md Part 4B) and the alert that mentions it.
+    const pausedUntil = await cooldown.start(client, reset.user_id);
+    await notify(client, reset.user_id, 'security_alert',
+      `Your SplitRush password was reset. ${cooldown.pauseText(pausedUntil)} If this wasn't you, contact support immediately.`);
     return true;
   });
 
@@ -382,10 +388,13 @@ exports.googleCallback = (req, res, next) => {
   })(req, res, next);
 };
 
-exports.logout = (req, res) => {
+exports.logout = asyncHandler(async (req, res) => {
+  // A "Confirm it's you" grant in this browser stops working too (design/WITHDRAWALS.md §4C.4).
+  await reauth.revokeFromCookie(req.cookies && req.cookies[reauth.COOKIE]);
+  reauth.clearCookie(res);
   res.clearCookie('token');
   res.json({ ok: true });
-};
+});
 
 exports.me = (req, res) => res.json(req.user);
 exports.setSessionCookie = setSessionCookie;   // Settings re-issues this device's session after a password change

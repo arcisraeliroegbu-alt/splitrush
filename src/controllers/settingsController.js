@@ -3,6 +3,7 @@
 const { asyncHandler } = require('../utils/errors');
 const settings = require('../services/settingsService');
 const payoutAccounts = require('../services/payoutAccountService');
+const reauth = require('../services/reauthService');
 const { setSessionCookie } = require('./authController');
 const footerLinks = require('../config/footerLinks');
 
@@ -58,7 +59,26 @@ exports.verifyEmailChange = asyncHandler(async (req, res) => {
 });
 
 exports.resolvePayoutAccount = asyncHandler(async (req, res) => res.json(await payoutAccounts.preview(req.user.id, req.body)));
-exports.savePayoutAccount = asyncHandler(async (req, res) => res.status(201).json(await payoutAccounts.save(req.user.id, req.body)));
+exports.savePayoutAccount = asyncHandler(async (req, res) => {
+  const result = await payoutAccounts.save(req.user.id, req.body, req.cookies[reauth.COOKIE]);
+  // The grant stays valid for one pin_set inside its 10 minutes (§4C.4); otherwise it's spent.
+  res.status(201).json(result);
+});
+
+// "Confirm it's you": which method this account uses (decided here, never by the browser).
+exports.confirmMethod = asyncHandler(async (req, res) => res.json({ method: await reauth.methodFor(req.user.id) }));
+exports.sendConfirmCode = asyncHandler(async (req, res) => res.json(await reauth.sendCode(req.user.id, req.body.purpose)));
+exports.confirm = asyncHandler(async (req, res) => {
+  const token = await reauth.confirm(req.user.id, req.body.purpose, req.body);
+  reauth.setCookie(res, token);
+  res.json({ confirmed: true, purpose: req.body.purpose });
+});
+
+exports.setLegalName = asyncHandler(async (req, res) => {
+  const result = await settings.setLegalName(req.user.id, req.body.legalName, req.cookies[reauth.COOKIE]);
+  if (!result.firstSet) reauth.clearCookie(res);     // the legal_name grant was used
+  res.json(result);
+});
 
 exports.setNotifications = asyncHandler(async (req, res) => res.json(await settings.setEmailReminders(req.user.id, req.body.emailReminders)));
 

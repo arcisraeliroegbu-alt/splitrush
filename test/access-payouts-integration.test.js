@@ -398,7 +398,7 @@ test('withdrawals: minimum, 72h new-account wait, reserved on request, admin rev
   const user = await makeUser('saver');
   await giveBalance(user.id, 2000000);
   const fresh = await bankAccount(user.id, { agedHours: 1 });
-  await assert.rejects(() => wallet.withdraw(user.id, fresh, 600000, `k-${uid()}`), /72 hours/);
+  await assert.rejects(() => wallet.withdraw(user.id, fresh, 600000, `k-${uid()}`), (e) => e.code === 'ACCOUNT_COOLING_OFF');
   const account = await bankAccount(user.id);
   await assert.rejects(() => wallet.withdraw(user.id, account, 400000, `k-${uid()}`), /minimum/i);
   const key = `k-${uid()}`;

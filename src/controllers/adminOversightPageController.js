@@ -6,7 +6,7 @@ const { asyncHandler, AppError } = require('../utils/errors');
 const disputes = require('../services/disputeService');
 
 const NAME = (alias) => `trim(COALESCE(NULLIF(${alias}.first_name,''), split_part(${alias}.full_name,' ',1)) || COALESCE(' ' || left(NULLIF(${alias}.last_name,''),1) || '.', ''))`;
-const HEADINGS = { access: 'Access monitor', cases: 'Cases', money: 'Payouts & refunds' };
+const HEADINGS = { access: 'Access monitor', cases: 'Cases', money: 'Payouts & refunds', 'payout-reviews': 'Payout account reviews' };
 const shell = (res, view, activePage, user, data) => res.render(`admin/${view}`, {
   title: `Admin | ${HEADINGS[activePage]} | SplitRush`, heading: HEADINGS[activePage], activePage, user, ...data,
 });
@@ -115,6 +115,12 @@ exports.money = asyncHandler(async (req, res) => {
         ORDER BY d.created_at DESC LIMIT 100`),
   ]);
   const heldTransfers = await require('../services/heldTransferService').listHeld();
-  const payoutAccounts = await require('../services/payoutAccountService').pendingReview();
-  shell(res, 'money', 'money', req.user, { tiles, releasing, held, withdrawals, refunds, debts, heldTransfers, payoutAccounts, payoutsEnabled: process.env.PAYOUTS_ENABLED === 'true' });
+  const payoutReviewCount = (await require('../services/payoutAccountService').pendingReview()).length;
+  shell(res, 'money', 'money', req.user, { tiles, releasing, held, withdrawals, refunds, debts, heldTransfers, payoutReviewCount, payoutsEnabled: process.env.PAYOUTS_ENABLED === 'true' });
+});
+
+// Payout account reviews (design/WITHDRAWALS.md §4D.5): oldest first, masked numbers and emails.
+exports.payoutReviews = asyncHandler(async (req, res) => {
+  const svc = require('../services/payoutAccountService');
+  shell(res, 'payout-reviews', 'payout-reviews', req.user, { accounts: await svc.pendingReview(), reasons: svc.REJECT_REASONS });
 });

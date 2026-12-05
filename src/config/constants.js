@@ -21,7 +21,16 @@ module.exports = {
   APPEAL_WINDOW_MS: 72 * HOUR,
   DE_MINIMIS_HOURS: 12,                 // restored interruptions totalling <= this are not refunded
   MAX_PENDING_REQUESTS: 3,
-  PAYOUT_COOLING_OFF_MS: 72 * HOUR,
+  // Payout accounts (design/WITHDRAWALS.md Part 4D): a first account has no hold; a changed account
+  // can receive withdrawals 48h after it was ADDED (approval doesn't restart the clock).
+  PAYOUT_CHANGE_HOLD_MS: 48 * HOUR,
+  // Part 4B: withdrawals pause this long after a password change/reset, completed email change or
+  // legal-name change (users.withdrawals_blocked_until). Phone change and PIN reset should start it too
+  // once they exist (neither is built yet).
+  SECURITY_COOLDOWN_MS: 24 * HOUR,
+  // Part 4C "Confirm it's you": email codes and confirmation grants both last 10 minutes.
+  REAUTH_CODE_MS: 10 * MIN,
+  REAUTH_GRANT_MS: 10 * MIN,
   // Version of the Terms/Privacy text accepted at signup. Bump it whenever that text changes in a way
   // users must accept again. 2026-12-04 added the Paystack wallet account (consent is in the Terms):
   // a Paystack account is only requested for users who accepted this version or later.

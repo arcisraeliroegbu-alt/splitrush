@@ -89,37 +89,8 @@
 </section>
 
 <section class="admin-section">
-  <h2>Payout accounts awaiting review</h2>
-  <p class="admin-muted">The name the bank gave for these accounts doesn't match the member's registered first and last name. The member can't withdraw to the account until you approve it. Approve only if you're satisfied the account belongs to the member. The 72-hour hold after a change still applies.</p>
-  <div class="admin-table-wrap">
-    <table class="admin-table">
-      <thead><tr><th>Added</th><th>Member</th><th>Bank account</th><th>Decision</th></tr></thead>
-      <tbody>
-      <% payoutAccounts.forEach(function (a) { %>
-        <tr>
-          <td><%= when(a.created_at) %></td>
-          <td><strong><%= [a.first_name, a.last_name].filter(Boolean).join(' ') || a.full_name %></strong><p class="admin-muted">Display name: <%= a.full_name %> · <%= a.email %></p></td>
-          <td><%= a.bank_name %> <%= a.masked_number %><p class="admin-muted">Name from the bank: <strong><%= a.account_name %></strong></p></td>
-          <td>
-            <% if (a.user_id === user.id) { %><span class="admin-muted">Your own payout account: another admin must review it.</span><% } else { %>
-              <form class="admin-inline-form" data-api-form data-endpoint="/api/admin/payout-accounts/<%= a.id %>/review" data-method="POST" data-reload>
-                <input type="hidden" name="decision" value="verified">
-                <label>Note (optional)<input name="note" maxlength="1000"></label>
-                <button class="button" type="submit">Approve</button><p class="admin-status" data-form-status role="status" aria-live="polite"></p>
-              </form>
-              <form class="admin-inline-form" data-api-form data-endpoint="/api/admin/payout-accounts/<%= a.id %>/review" data-method="POST" data-reload>
-                <input type="hidden" name="decision" value="rejected">
-                <label>Reject (reason, for the record)<input name="note" minlength="10" maxlength="1000" required></label>
-                <button class="button button--secondary" type="submit">Reject</button><p class="admin-status" data-form-status role="status" aria-live="polite"></p>
-              </form>
-            <% } %>
-          </td>
-        </tr>
-      <% }) %>
-      <% if (!payoutAccounts.length) { %><tr><td colspan="4" class="admin-empty">No payout accounts waiting for review.</td></tr><% } %>
-      </tbody>
-    </table>
-  </div>
+  <h2>Payout account reviews</h2>
+  <p class="admin-muted"><%= payoutReviewCount %> payout account<%= payoutReviewCount === 1 ? '' : 's' %> waiting for review. <a href="/admin/payout-reviews">Open Payout account reviews</a>.</p>
 </section>
 
 <section class="admin-section">
