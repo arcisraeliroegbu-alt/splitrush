@@ -652,3 +652,23 @@ test('Withdraw window: status tells it which steps to show; pages carry the wind
   const none = (await api(fresh, 'GET', '/home/settings/security', undefined, { csrf: false })).text;
   assert.match(none, /data-form="pin-set"/);
 });
+
+test('a Paystack rate limit or outage while checking an account is not reported as wrong bank details', async (t) => {
+  if (!available) return t.skip('no PostgreSQL server');
+  const u = await makeUser();
+  fake.state.names['3141592653'] = 'ADA OKAFOR';
+  fake.state.resolveMode = 'limited';
+  try {
+    const r = await api(u, 'POST', '/api/settings/payout-account/resolve', { bankCode: '057', accountNumber: '3141592653' });
+    assert.equal(r.status, 503);
+    assert.equal(r.body.code, 'BANK_CHECK_UNAVAILABLE');
+    assert.match(r.body.error, /try again in a few minutes/);
+  } finally { fake.state.resolveMode = 'normal'; }
+  const ok = await api(u, 'POST', '/api/settings/payout-account/resolve', { bankCode: '057', accountNumber: '3141592653' });
+  assert.equal(ok.status, 200);
+  assert.equal(ok.body.accountName, 'ADA OKAFOR');
+  // An account Paystack can't resolve is still the member's to fix (422).
+  const bad = await api(u, 'POST', '/api/settings/payout-account/resolve', { bankCode: '057', accountNumber: '2718281828' });
+  assert.equal(bad.status, 422);
+  assert.equal(bad.body.code, 'BANK_RESOLUTION_FAILED');
+});

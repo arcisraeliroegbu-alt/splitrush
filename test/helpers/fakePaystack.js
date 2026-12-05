@@ -5,6 +5,7 @@
 //   state.transferMode = 'pending' | 'success' | 'otp' | 'low_balance' | 'bad_bank' | 'uncertain' | 'duplicate'
 //   state.transfers[reference] = { status, amount, recipient }   (what GET /transfer/verify returns)
 //   state.verifyMode = 'normal' | 'uncertain'
+//   state.resolveMode = 'normal' | 'limited' (429)
 //   state.balance = kobo
 const state = {
   names: {},
@@ -19,6 +20,7 @@ const state = {
   transferMode: 'pending',
   verifyMode: 'normal',
   recipientMode: 'normal',
+  resolveMode: 'normal',     // 'limited' = 429 like test mode's daily resolve limit
   balance: 100000000,
   calls: [],
 };
@@ -36,6 +38,7 @@ async function handle(url, options = {}) {
     return json(200, { status: true, message: 'Banks retrieved', data: page === 1 ? state.banks : [] });
   }
   if (p === '/bank/resolve') {
+    if (state.resolveMode === 'limited') return json(429, { status: false, message: 'Test mode daily limit of 3 live bank resolves exceeded.' });
     const name = state.names[u.searchParams.get('account_number')];
     return name
       ? json(200, { status: true, data: { account_number: u.searchParams.get('account_number'), account_name: name, bank_id: 1 } })
@@ -54,11 +57,12 @@ async function handle(url, options = {}) {
     if (mode === 'uncertain') return json(504, { status: false, message: 'Gateway timeout' });
     if (mode === 'low_balance') return json(400, { status: false, message: 'Your balance is not enough to fulfil this request' });
     if (mode === 'bad_bank') return json(400, { status: false, message: 'Bank code is invalid' });
-    if (mode === 'duplicate') return json(400, { status: false, message: 'Transfer reference already exists' });
+    if (mode === 'duplicate') return json(400, { status: false, message: 'Please provide a unique reference. Reference already exists on a transfer' });   // real test-mode text
     const status = mode === 'success' ? 'success' : mode === 'otp' ? 'otp' : 'pending';
     const t = { reference: body.reference, amount: body.amount, currency: 'NGN', recipient: body.recipient, status, transfer_code: `TRF_${body.reference.slice(-8)}` };
     state.transfers[body.reference] = { ...t };
-    return json(200, { status: true, message: mode === 'otp' ? 'Transfer requires OTP to continue' : 'Transfer has been queued', data: t });
+    // Like the real API (test mode): the initiate response's `recipient` is Paystack's numeric id, not the RCP_ code.
+    return json(200, { status: true, message: mode === 'otp' ? 'Transfer requires OTP to continue' : 'Transfer has been queued', data: { ...t, recipient: 139725561 } });
   }
   const verify = p.match(/^\/transfer\/verify\/(.+)$/);
   if (verify) {
@@ -80,6 +84,7 @@ function reset() {
   state.transferMode = 'pending';
   state.verifyMode = 'normal';
   state.recipientMode = 'normal';
+  state.resolveMode = 'normal';
   state.balance = 100000000;
   state.calls.length = 0;
 }

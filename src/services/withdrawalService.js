@@ -471,6 +471,8 @@ async function adopt(withdrawalId, data, source, { fromInitiate = false } = {}) 
     const paystackStatus = String(data.status || '').toLowerCase();
     let target = FROM_PAYSTACK[paystackStatus];
     if (!target) return { ignored: true };
+    // The initiate response (POST /transfer) gives `recipient` as Paystack's numeric id, not our
+    // RCP_ code (seen in test mode), so only verified data (recipient object) is compared.
     if (!fromInitiate) {
       const recipient = typeof data.recipient === 'string' ? data.recipient : data.recipient && data.recipient.recipient_code;
       const mismatch = (data.amount !== undefined && Number(data.amount) !== Number(w.net_amount))

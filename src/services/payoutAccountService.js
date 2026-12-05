@@ -249,7 +249,11 @@ async function resolveName(bankCode, accountNumber) {
   try {
     const resolved = await paystack.resolveAccount({ accountNumber, bankCode });
     name = resolved && resolved.account_name;
-  } catch { name = null; }
+  } catch (error) {
+    // Paystack busy, rate-limited (429) or down: not the member's details, so don't say they're wrong.
+    if (error.code === 'PAYSTACK_UNCERTAIN') throw new AppError(503, "We couldn't check this account with your bank right now. Please try again in a few minutes.", 'BANK_CHECK_UNAVAILABLE');
+    name = null;
+  }
   name = String(name || '').trim().replace(/\s+/g, ' ');
   if (!name) throw new AppError(422, RESOLVE_FAILED, 'BANK_RESOLUTION_FAILED');
   return name;

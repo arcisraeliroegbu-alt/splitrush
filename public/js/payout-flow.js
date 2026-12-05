@@ -37,7 +37,10 @@
     }
     if (!response.ok) {
       const fieldErrors = (data && data.details && data.details.fieldErrors) || {};
-      const message = response.status >= 500 ? GENERIC : ((data && data.error) || GENERIC);
+      // Deliberate server errors (with a code) are written for members, 5xx included ("try again in a
+      // few minutes"); unexpected ones (INTERNAL, or no JSON) get the generic text.
+      const deliberate = data && data.error && data.code && data.code !== 'INTERNAL';
+      const message = deliberate || (response.status < 500 && data && data.error) ? data.error : GENERIC;
       throw Object.assign(new Error(message === 'Validation failed' ? 'Please check the highlighted fields.' : message), {
         code: data && data.code, status: response.status, fieldErrors,
       });
