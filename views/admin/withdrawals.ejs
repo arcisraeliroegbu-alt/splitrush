@@ -1,0 +1,105 @@
+<%- include('_shell-open', { title, activePage, user, heading }) %>
+<%#
+  Withdrawals, paid by hand (design/WITHDRAWALS.md v2.0 §8). Admin role checked on the server for the
+  page and every action; actions use CSRF (admin.js) and are audited; never your own withdrawal.
+  Full account numbers appear ONLY here and in the CSV (decrypted on the server). Pay from the business
+  bank first, then Approve with the bank's transfer reference.
+%>
+<%
+  const when = (v) => v ? new Date(v).toLocaleString('en-NG', { timeZone: 'Africa/Lagos', day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' }) : '—';
+  const naira = (k) => '₦' + (Number(k) / 100).toLocaleString('en-NG', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const LABEL = { requested: 'Requested', completed: 'Completed', rejected: 'Rejected', failed: 'Failed' };
+  const TONE = { requested: 'warn', completed: 'good', rejected: 'bad', failed: 'bad' };
+  const stat = (s) => byStatus[s] || { n: 0, total: 0 };
+%>
+<% if (!requestsOpen) { %>
+  <section class="admin-section"><p class="admin-badge admin-badge--warn">Withdrawal requests are paused (PAYOUTS_ENABLED is not true). Members can't ask for new withdrawals; requests already made are below.</p></section>
+<% } %>
+
+<div class="admin-metrics">
+  <div class="admin-metric"><span>To pay</span><strong><%= naira(stat('requested').total) %></strong><span><%= stat('requested').n %> request<%= stat('requested').n === 1 ? '' : 's' %></span></div>
+  <div class="admin-metric"><span>Paid</span><strong><%= naira(stat('completed').total) %></strong><span><%= stat('completed').n %> completed</span></div>
+  <div class="admin-metric"><span>Rejected</span><strong><%= stat('rejected').n %></strong></div>
+  <div class="admin-metric"><span>Failed after payment</span><strong><%= stat('failed').n %></strong></div>
+</div>
+
+<section class="admin-section">
+  <nav class="admin-tabs" aria-label="Withdrawals by status">
+    <% tabs.forEach(function (t) { %>
+      <a href="/admin/withdrawals?tab=<%= t %>" <%= t === tab ? 'aria-current="page"' : '' %>><%= LABEL[t] %> (<%= stat(t).n %>)</a>
+    <% }) %>
+  </nav>
+  <% if (tab === 'requested') { %>
+    <p class="admin-muted">Oldest first. Pay each one from the business bank account to the details shown, then <strong>Approve</strong> it with the bank's transfer reference (or session ID). Members are promised payment <%= site.payoutTimeText %>.
+      <% if (rows.length) { %> <a class="admin-view-site" href="/api/admin/withdrawals/export.csv">Download CSV</a> for a bank bulk upload (every download is recorded).<% } %></p>
+  <% } %>
+  <div class="admin-table-wrap">
+    <table class="admin-table">
+      <thead><tr><th>Requested</th><th>Member</th><th>Pay to</th><th>Amount</th><th><%= tab === 'requested' ? 'Actions' : 'Outcome' %></th></tr></thead>
+      <tbody>
+      <% rows.forEach(function (w) { %>
+        <tr>
+          <td><%= when(w.createdAt) %><p class="admin-muted"><%= w.reference %></p>
+            <p class="admin-muted">From <%= w.source === 'spending' ? 'Spending' : 'Earnings' %></p></td>
+          <td><strong><%= w.displayName %></strong>
+            <p class="admin-muted">Legal name: <%= w.legalName || '—' %></p>
+            <p class="admin-muted"><%= w.email %></p>
+            <% if (w.recentSecurityChange) { %><p><span class="admin-badge admin-badge--warn">Security change in the last 7 days</span></p><% } %></td>
+          <td>
+            <p><strong><%= w.bankName %></strong> <button class="admin-link-button admin-copy" type="button" data-copy="<%= w.bankName %>" aria-label="Copy bank name">Copy</button></p>
+            <% if (w.accountNumber) { %>
+              <p class="admin-number"><%= w.accountNumber %> <button class="admin-link-button admin-copy" type="button" data-copy="<%= w.accountNumber %>" aria-label="Copy account number">Copy</button></p>
+            <% } else { %>
+              <p><span class="admin-badge admin-badge--bad">Account number unreadable: don't pay; check the encryption key</span></p>
+            <% } %>
+            <p><%= w.accountName %> <button class="admin-link-button admin-copy" type="button" data-copy="<%= w.accountName %>" aria-label="Copy account name">Copy</button></p>
+            <p class="admin-muted">Name checked with the bank. Account added <%= when(w.accountAddedAt) %></p>
+            <% if (w.newAccount) { %><p><span class="admin-badge admin-badge--warn">Account added in the last 7 days</span></p><% } %>
+          </td>
+          <td><strong><%= naira(w.payoutKobo) %></strong><p class="admin-muted">No fee (SplitRush pays the bank charge)</p></td>
+          <td>
+            <% if (tab === 'requested') { %>
+              <% if (w.userId === user.id) { %><span class="admin-muted">Your own withdrawal: another admin must decide it.</span><% } else { %>
+                <form class="admin-inline-form" data-api-form data-endpoint="/api/admin/withdrawals/<%= w.id %>/approve" data-method="POST" data-reload
+                      data-confirm="Confirm you have paid <%= naira(w.payoutKobo) %> to <%= w.bankName %> ******<%= w.last4 %> (<%= w.accountName %>)?">
+                  <label>Bank transfer reference (required)<input name="bankReference" minlength="3" maxlength="100" required autocomplete="off"></label>
+                  <label>Note (optional)<input name="note" maxlength="1000"></label>
+                  <button class="button" type="submit">Approve (I've paid)</button><p class="admin-status" data-form-status role="status" aria-live="polite"></p>
+                </form>
+                <form class="admin-inline-form" data-api-form data-endpoint="/api/admin/withdrawals/<%= w.id %>/reject" data-method="POST" data-reload
+                      data-confirm="Reject this withdrawal and return <%= naira(w.payoutKobo) %> to the member's balance?">
+                  <label>Reason (shown to the member)
+                    <select name="reason" required><option value="">Choose a reason</option><% rejectReasons.forEach(function (r) { %><option value="<%= r %>"><%= r %></option><% }) %></select>
+                  </label>
+                  <label>Note (shown to the member; required for "Other")<input name="note" maxlength="1000"></label>
+                  <button class="button button--secondary" type="submit">Reject and return money</button><p class="admin-status" data-form-status role="status" aria-live="polite"></p>
+                </form>
+              <% } %>
+            <% } else { %>
+              <span class="admin-badge admin-badge--<%= TONE[w.status] %>"><%= LABEL[w.status] %></span>
+              <p class="admin-muted"><%= when(w.decidedAt) %></p>
+              <% if (w.bankReference) { %><p class="admin-muted">Bank reference: <%= w.bankReference %></p><% } %>
+              <% if (w.rejectReason) { %><p class="admin-muted">Reason: <%= w.rejectReason %></p><% } %>
+              <% if (w.note) { %><p class="admin-muted">Note: <%= w.note %></p><% } %>
+              <% if (w.failureReason) { %><p class="admin-muted">Failed: <%= w.failureReason %> (reversal <%= w.failureReference %>)</p><% } %>
+              <% if (w.status === 'completed' && w.userId !== user.id) { %>
+                <details class="admin-details">
+                  <summary>Mark as failed (only after the money is back in the business account)</summary>
+                  <form class="admin-inline-form" data-api-form data-endpoint="/api/admin/withdrawals/<%= w.id %>/fail" data-method="POST" data-reload
+                        data-confirm="Return <%= naira(w.payoutKobo) %> to the member's balance? Only do this if the bank returned the payment.">
+                    <label>Why it failed<input name="reason" minlength="5" maxlength="300" required></label>
+                    <label>Bank's reversal reference<input name="reversalReference" minlength="3" maxlength="100" required autocomplete="off"></label>
+                    <button class="button button--secondary" type="submit">Mark as failed and return money</button><p class="admin-status" data-form-status role="status" aria-live="polite"></p>
+                  </form>
+                </details>
+              <% } %>
+            <% } %>
+          </td>
+        </tr>
+      <% }) %>
+      <% if (!rows.length) { %><tr><td colspan="5" class="admin-empty">No <%= LABEL[tab].toLowerCase() %> withdrawals.</td></tr><% } %>
+      </tbody>
+    </table>
+  </div>
+</section>
+<%- include('_shell-close') %>

@@ -31,6 +31,7 @@ router.get('/cases', oversight.cases);
 router.get('/cases/:id', oversight.caseDetail);
 router.get('/money', oversight.money);
 router.get('/payout-reviews', oversight.payoutReviews);
+router.get('/withdrawals', oversight.withdrawals);
 router.get('/settings', pages.settings);
 router.get('/messages', pages.messages);
 

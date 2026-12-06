@@ -125,6 +125,8 @@ router.get('/cases/:id', authenticate, idParam, asyncHandler(async (req, res, ne
 }), page('case', 'SplitRush | Case', { pageCss: ACCESS_CSS }));
 // Sharer earnings: on hold, frozen, available, paid out, deductions, debts and withdrawals.
 router.get('/earnings', authenticate, withdrawSettings, page('earnings', 'SplitRush | Earnings', { pageCss: WITHDRAW_CSS }));
+// Every withdrawal with its status and, once paid, the bank reference (data from GET /api/wallet/withdrawals).
+router.get('/withdrawals', authenticate, page('withdrawals', 'SplitRush | My withdrawals', { pageCss: WITHDRAW_CSS }));
 // Admin accounts sell through the Official Store, not the member share flow.
 router.get('/share', authenticate, (req, res, next) => (req.user.role === 'admin' ? res.redirect('/admin/listings') : next()), listingPages.share);
 router.get('/listings', authenticate, listingPages.mine);

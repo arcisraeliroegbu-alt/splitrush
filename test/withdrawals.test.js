@@ -438,6 +438,7 @@ test('Withdraw window: status tells it which steps to show; pages carry the wind
   let s = (await api(fresh, 'GET', '/api/wallet/withdraw/status')).body;
   assert.equal(s.legalNameSet, false);
   assert.equal(s.confirmMethod, 'email_code');
+  assert.equal(s.pinConfirmMethod, 'email_code', 'Google-only: a code for the PIN too');
   assert.equal(s.payoutAccount, null);
   assert.equal(s.rejectedAccount, null);
   assert.equal(s.hasPin, false);
@@ -450,12 +451,19 @@ test('Withdraw window: status tells it which steps to show; pages carry the wind
             withdrawals_enabled_at,review_reason,reviewed_by,reviewed_at)
      VALUES ($1,'Zenith Bank','057','1000000009','SOMEONE ELSE',true,'0009','rejected',false,now(),'Account belongs to someone else',$1,now())`, [turned.id]);
   s = (await api(turned, 'GET', '/api/wallet/withdraw/status')).body;
-  assert.equal(s.confirmMethod, 'password');
+  assert.equal(s.confirmMethod, 'email_code', 'adding a bank account always uses an emailed code');
+  assert.equal(s.pinConfirmMethod, 'password', 'setting a first PIN uses the password');
   assert.equal(s.legalNameSet, true);
   assert.deepEqual(s.rejectedAccount, { bankName: 'Zenith Bank', maskedNumber: '******0009', reason: 'Account belongs to someone else' });
 
   // Pages: the window (no old dialog), its script after the shared flow helpers, no secrets in markup.
   const { u } = await ready();
+  const wallet = (await api(u, 'GET', '/home/earnings', undefined, { csrf: false })).text;
+  for (const part of ['Available balance', 'data-earn-tile="pending"', 'data-earn-tile="frozen"', 'data-earn-tile="deducted"', 'data-earn-tile="available"',
+    'Recent withdrawals', 'href="/home/withdrawals"', 'Withdrawal method', 'data-withdraw-account-open', 'role="tooltip"']) assert.ok(wallet.includes(part), `wallet: ${part}`);
+  assert.match(wallet, /<button class="button" type="button" data-withdraw-open disabled/, 'Withdraw starts disabled until the server says it can be used');
+  assert.doesNotMatch(wallet, /\$\d/, 'naira only, never dollars');
+  assert.equal((await api(u, 'GET', '/home/withdrawals', undefined, { csrf: false })).status, 200);
   for (const url of ['/home/earnings', '/home/transactions']) {
     const html = (await api(u, 'GET', url, undefined, { csrf: false })).text;
     assert.match(html, /data-withdraw-window/, url);

@@ -29,10 +29,21 @@
     }
   });
 
+  // Copy buttons (bank name, account number, account name on the withdrawals page).
+  document.addEventListener('click', async (event) => {
+    const button = event.target.closest('[data-copy]');
+    if (!button) return;
+    const label = button.textContent;
+    try { await navigator.clipboard.writeText(button.dataset.copy); button.textContent = 'Copied'; } catch { button.textContent = 'Select and copy'; }
+    setTimeout(() => { button.textContent = label; }, 1500);
+  });
+
   document.addEventListener('submit', async (event) => {
     const form = event.target.closest('[data-api-form]');
     if (!form) return;
     event.preventDefault();
+    // A form that moves money asks first (e.g. "Confirm you have paid ₦5,000.00 to …?").
+    if (form.dataset.confirm && !window.confirm(form.dataset.confirm)) return;
     const button = form.querySelector('button[type="submit"]');
     const originalText = button?.textContent;
     if (button) {

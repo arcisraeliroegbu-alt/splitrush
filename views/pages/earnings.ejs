@@ -1,3 +1,9 @@
+<%#
+  Sharer wallet (/home/earnings; design/WITHDRAWALS.md v2.0 §4): balance card with Withdraw, the
+  breakdown (Pending, Frozen, Deductions, Available), recent withdrawals, the bank account withdrawals
+  are paid into, then the earnings lists. Every figure comes from the server (public/js/earnings.js);
+  nothing is rendered until it has loaded.
+%>
 <%- include('../partials/head') %>
 <div class="dashboard-page">
   <%- include('../partials/dashboard-header', { user, active: 'home' }) %>
@@ -12,28 +18,68 @@
       </div>
       <p class="dashboard-status" data-earnings-status role="status" aria-live="polite"></p>
 
-      <section class="dashboard-wallet sub-available" aria-labelledby="available-label">
-        <div class="dashboard-wallet__main">
-          <p class="dashboard-wallet__label" id="available-label">Earnings balance (withdraw only)</p>
-          <p class="dashboard-wallet__balance" data-earn-available>—</p>
-          <p class="dashboard-wallet__label earn-pending" data-earn-pending hidden></p>
+      <%# Balance card (§4.1) %>
+      <section class="wallet-card" aria-labelledby="available-label">
+        <h2 class="wallet-card__label" id="available-label">Available balance</h2>
+        <p class="wallet-card__balance" data-earn-available>—</p>
+        <p class="wallet-card__pending">
+          <span data-earn-pending-line>—</span>
+          <span class="info-tip">
+            <button class="info-tip__button" type="button" aria-describedby="tip-pending-line" aria-label="About pending earnings">i</button>
+            <span class="info-tip__text" role="tooltip" id="tip-pending-line">Earnings from active subscriptions. They become available after the subscription ends and the dispute window closes.</span>
+          </span>
+        </p>
+        <p class="settings-note wallet-card__notice" data-earn-name-notice hidden>Your bank account must be in the same name as your SplitRush account. <a href="/help/payments-wallet#withdrawals">Learn more in our help article</a>.</p>
+        <div class="wallet-card__actions">
+          <div class="wallet-card__withdraw">
+            <button class="button" type="button" data-withdraw-open disabled aria-describedby="withdraw-reason">Withdraw</button>
+            <p class="share-hint" id="withdraw-reason" data-earn-withdraw-reason aria-live="polite">Loading…</p>
+          </div>
+          <a class="sub-link-btn" href="/home/listings">View my shared plans</a>
         </div>
-        <button class="dashboard-wallet__fund" type="button" data-withdraw-open>Withdraw</button>
       </section>
 
       <div class="sub-owed" data-earn-owed hidden></div>
 
-      <dl class="earn-tiles" aria-label="Earnings summary">
-        <div><dt>On hold</dt><dd data-earn-hold>—</dd><p>Waiting for each month (+48h) to end</p></div>
-        <div><dt>Releasing in 7 days</dt><dd data-earn-soon>—</dd><p>Moves to your Earnings balance automatically</p></div>
-        <div><dt>Frozen</dt><dd data-earn-frozen>—</dd><p>Open case or SplitRush hold</p></div>
-        <div><dt>Withdrawal pending</dt><dd data-earn-wpending>—</dd><p>Awaiting review or transfer</p></div>
-        <div><dt>Paid out</dt><dd data-earn-paid>—</dd><p>Sent to your bank</p></div>
-        <div><dt>Deducted</dt><dd data-earn-deducted>—</dd><p>Refunds and recovered amounts</p></div>
+      <%# Breakdown (§4.3) %>
+      <dl class="wallet-tiles" aria-label="Balance breakdown">
+        <% [
+          ['pending', 'Pending', 'Earnings from active subscriptions. They become available after the subscription ends and the dispute window closes.'],
+          ['frozen', 'Frozen', "Money set aside for withdrawals you've requested, or held during a dispute."],
+          ['deducted', 'Deductions', 'Refunds or adjustments taken from your earnings.'],
+          ['available', 'Available', 'Money you can withdraw now.'],
+        ].forEach(function (t) { %>
+          <div class="wallet-tile">
+            <dt>
+              <%= t[1] %>
+              <span class="info-tip">
+                <button class="info-tip__button" type="button" aria-describedby="tip-<%= t[0] %>" aria-label="About <%= t[1] %>">i</button>
+                <span class="info-tip__text" role="tooltip" id="tip-<%= t[0] %>"><%= t[2] %></span>
+              </span>
+            </dt>
+            <dd data-earn-tile="<%= t[0] %>">—</dd>
+          </div>
+        <% }) %>
       </dl>
 
+      <%# Recent withdrawals (§4.4) %>
+      <section class="wallet-panel" aria-labelledby="withdrawals-title">
+        <h2 id="withdrawals-title">Recent withdrawals</h2>
+        <ul class="wallet-withdrawals" data-earn-withdrawals aria-live="polite"><li class="dashboard-empty">Loading…</li></ul>
+        <a class="sub-link-btn wallet-panel__link" href="/home/withdrawals" data-earn-all-withdrawals hidden>View my withdrawals</a>
+      </section>
+
+      <%# Withdrawal method (§4.5) %>
+      <section class="wallet-panel" aria-labelledby="method-title">
+        <div class="wallet-panel__head">
+          <h2 id="method-title">Withdrawal method</h2>
+          <button class="button button--secondary share-btn-sm" type="button" data-withdraw-account-open data-earn-method-action hidden>Add a method</button>
+        </div>
+        <div data-earn-method aria-live="polite"><p class="dashboard-empty">Loading…</p></div>
+      </section>
+
       <section class="dashboard-section" aria-labelledby="upcoming-title">
-        <div class="dashboard-section__head"><h2 id="upcoming-title">Upcoming</h2></div>
+        <div class="dashboard-section__head"><h2 id="upcoming-title">Upcoming earnings</h2></div>
         <ul class="earn-list" data-earn-upcoming><li class="dashboard-empty">Loading…</li></ul>
       </section>
 
@@ -42,17 +88,11 @@
         <ul class="earn-list" data-earn-released></ul>
       </section>
 
-      <section class="dashboard-section" aria-labelledby="withdrawals-title">
-        <div class="dashboard-section__head"><h2 id="withdrawals-title">Withdrawals</h2></div>
-        <ul class="earn-list" data-earn-withdrawals aria-live="polite"><li class="dashboard-empty">Loading…</li></ul>
-      </section>
-
       <section class="dashboard-section" aria-labelledby="debts-title" data-earn-debts-section hidden>
         <div class="dashboard-section__head"><h2 id="debts-title">Amounts owed</h2></div>
         <ul class="earn-list" data-earn-debts></ul>
       </section>
     </div>
-
   </main>
   <%- include('../partials/withdraw-window', { defaultSource: 'earnings', pinLength }) %>
 </div>

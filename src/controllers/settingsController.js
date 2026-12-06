@@ -28,8 +28,9 @@ exports.page = asyncHandler(async (req, res, next) => {
     section,
     sectionTitle: section ? SECTIONS[section] : null,
     user: req.user,
-    pageCss: ['dashboard', 'share', 'settings'],
+    pageCss: ['dashboard', 'share', 'access', 'settings', 'withdraw'],
     settings: data,
+    pinLength: require('../config/constants').WITHDRAWAL_PIN_LENGTH,     // the Withdraw window (payout section)
     supportLinks: footerLinks.settingsLinks(),
     noindex: true,
   });

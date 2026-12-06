@@ -1,14 +1,15 @@
 <%#
-  The Withdraw window (design/WITHDRAWALS.md Part 4 and §10.2), used on Earnings and Transactions.
-  Opened by any element with data-withdraw-open (data-withdraw-source picks the balance shown first).
-  public/js/withdraw-window.js asks GET /api/wallet/withdraw/status and shows only the steps still
-  needed: legal name, bank account (same backend as Settings), "Confirm it's you", PIN, amount, review
-  with PIN, done; or a message when withdrawing isn't possible right now. Every rule is re-checked on
-  the server; amounts, fees and names shown here all come from the server.
+  The Withdraw window (design/WITHDRAWALS.md v2.0 §5, §7), used on Earnings, Transactions and Settings.
+    [data-withdraw-open]          Withdraw: (PIN if none) -> amount -> review with PIN -> request sent
+    [data-withdraw-account-open]  Add / change bank account: info -> legal name (if missing) ->
+                                  "Confirm it's you" (emailed code) -> bank details (name looked up
+                                  by the server) -> result
+  public/js/withdraw-window.js reads GET /api/wallet/withdraw/status and shows only what is needed.
+  Every rule is re-checked on the server; amounts, names and limits shown here come from the server.
+  Withdrawals are paid by hand; nothing here sends money.
   Locals: defaultSource ('earnings' | 'spending'), pinLength (C.WITHDRAWAL_PIN_LENGTH).
 %>
-<% const pinLen = locals.pinLength;
-%>
+<% const pinLen = locals.pinLength; %>
 <dialog class="dashboard-dialog settings-dialog withdraw-window" data-withdraw-window aria-labelledby="ww-title"
         data-default-source="<%= locals.defaultSource === 'earnings' ? 'earnings' : 'spending' %>">
   <div class="dashboard-dialog__panel">
@@ -24,7 +25,7 @@
       </div>
     </div>
 
-    <%# Withdrawing isn't possible right now (§4.5) %>
+    <%# Withdrawing isn't possible right now %>
     <div class="share-form" data-ww-view="blocked" hidden>
       <p class="settings-note" data-ww-blocked-text></p>
       <div class="share-actions share-actions--dialog">
@@ -34,9 +35,18 @@
       </div>
     </div>
 
-    <%# Legal name (first time only; Part 4D) %>
+    <%# Account 1: info %>
+    <div class="share-form withdraw-window__centre" data-ww-view="info" hidden>
+      <svg class="withdraw-window__icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="10"/><path d="M12 11v6M12 7.5v.01"/></svg>
+      <p class="share-small" data-ww-info-text></p>
+      <div class="share-actions share-actions--dialog">
+        <button class="button" type="button" data-ww-proceed>Proceed</button>
+      </div>
+    </div>
+
+    <%# Account 2 (only if missing): legal name %>
     <form class="share-form" data-ww-view="legal" hidden novalidate>
-      <p class="share-small">Enter your full name as it appears on your bank account. We use it only to check the name on your payout account. It's never shown to other users.</p>
+      <p class="share-small">Enter your full name as it appears on your bank account. We use it only to check the name on your bank account. It's never shown to other users.</p>
       <div class="share-field">
         <label class="share-label" for="ww-legal-name">Full name</label>
         <input class="share-input" id="ww-legal-name" name="legalName" maxlength="100" autocomplete="name" aria-describedby="ww-legal-name-hint ww-legal-name-err" required>
@@ -50,9 +60,24 @@
       </div>
     </form>
 
-    <%# 1. Where should we send your money? %>
+    <%# Account 3: "Confirm it's you" with an emailed code %>
+    <form class="share-form" data-ww-view="confirm" hidden novalidate>
+      <p class="share-small" data-ww-code-sent>We're sending a 6-digit code to your email…</p>
+      <div class="share-field">
+        <label class="share-label" for="ww-code">Code from the email</label>
+        <input class="share-input withdraw-window__pin" id="ww-code" name="code" inputmode="numeric" maxlength="6" autocomplete="one-time-code" aria-describedby="ww-code-err" required>
+        <p class="share-error" id="ww-code-err" data-field-error="code"></p>
+        <button class="sub-link-btn" type="button" data-ww-resend disabled>Resend</button>
+      </div>
+      <p class="share-error" data-form-error role="alert"></p>
+      <div class="share-actions share-actions--dialog">
+        <button class="button button--secondary" type="button" data-ww-back>Back</button>
+        <button class="button" type="submit">Next</button>
+      </div>
+    </form>
+
+    <%# Account 4: bank details; the name comes from the bank and can't be edited %>
     <form class="share-form" data-ww-view="bank" hidden novalidate>
-      <p class="share-small">Where should we send your money?</p>
       <div class="share-field">
         <label class="share-label" for="ww-bank-search">Bank</label>
         <input class="share-input" id="ww-bank-search" type="search" placeholder="Search banks" autocomplete="off" aria-controls="ww-bank" data-ww-bank-search>
@@ -67,42 +92,26 @@
         <p class="share-hint" id="ww-account-number-hint">Your 10-digit account number. We check the account name with your bank.</p>
         <p class="share-error" id="ww-account-number-err" data-field-error="accountNumber"></p>
       </div>
+      <p class="share-small" data-ww-looking role="status" hidden>Checking the account name…</p>
+      <p class="withdraw-window__name" data-ww-name aria-live="polite" hidden></p>
+      <p class="settings-note" data-ww-name-mismatch hidden></p>
       <p class="share-error" data-form-error role="alert"></p>
       <div class="share-actions share-actions--dialog">
         <button class="button button--secondary" type="button" data-ww-back>Back</button>
-        <button class="button" type="submit">Check account</button>
+        <button class="button" type="submit" data-ww-submit-account disabled>Submit</button>
       </div>
     </form>
 
-    <%# 2–3. Is this your account? (name from the bank, compared with the legal name) %>
-    <div class="share-form" data-ww-view="name" hidden>
-      <p class="share-small">Is this your account?</p>
-      <p class="withdraw-window__name" data-ww-name></p>
-      <dl class="settings-rows settings-rows--boxed">
-        <div class="settings-row"><dt>Bank</dt><dd data-ww-name-bank></dd></div>
-        <div class="settings-row"><dt>Account number</dt><dd class="settings-num" data-ww-name-number></dd></div>
-      </dl>
-      <p class="share-hint">The account name comes from your bank and can't be edited.</p>
-      <p class="settings-note" data-ww-name-mismatch hidden></p>
+    <%# Account 5: result %>
+    <div class="share-form withdraw-window__centre" data-ww-view="result" hidden>
+      <svg class="withdraw-window__icon withdraw-window__icon--ok" viewBox="0 0 24 24" aria-hidden="true" focusable="false" data-ww-result-ok><circle cx="12" cy="12" r="10"/><path d="m8 12.5 2.5 2.5L16 9.5"/></svg>
+      <p class="share-small" data-ww-result-text role="status"></p>
       <div class="share-actions share-actions--dialog">
-        <button class="button button--secondary" type="button" data-ww-back>Use a different account</button>
-        <button class="button" type="button" data-ww-name-continue>Yes, continue</button>
+        <button class="button" type="button" data-ww-result-continue>Continue</button>
       </div>
     </div>
 
-    <%# 4. Confirm it's you, then the account is saved %>
-    <form class="share-form" data-ww-view="confirm" hidden novalidate>
-      <p class="share-small" data-ww-confirm-summary></p>
-      <p class="share-hint" data-ww-confirm-hint></p>
-      <%- include('withdraw-confirm', { prefix: 'ww-acct', purpose: 'payout_account' }) %>
-      <p class="share-error" data-form-error role="alert"></p>
-      <div class="share-actions share-actions--dialog">
-        <button class="button button--secondary" type="button" data-ww-back>Back</button>
-        <button class="button" type="submit">Save payout account</button>
-      </div>
-    </form>
-
-    <%# 5. Create your withdrawal PIN (Part 4A) %>
+    <%# Create the withdrawal PIN (once, before the first withdrawal) %>
     <form class="share-form" data-ww-view="pin" hidden novalidate>
       <p class="share-small">Create a <%= pinLen %>-digit PIN. You'll enter it every time you withdraw. Avoid simple patterns like 1234 or 0000.</p>
       <div class="share-field">
@@ -115,22 +124,18 @@
         <input class="share-input withdraw-window__pin" id="ww-confirm-pin" name="confirmPin" type="password" inputmode="numeric" maxlength="<%= pinLen %>" autocomplete="off" aria-describedby="ww-confirm-pin-err" required>
         <p class="share-error" id="ww-confirm-pin-err" data-field-error="confirmPin"></p>
       </div>
-      <div data-ww-pin-confirm hidden>
+      <div data-ww-pin-confirm>
         <%- include('withdraw-confirm', { prefix: 'ww-pin', purpose: 'pin_set' }) %>
       </div>
       <p class="share-error" data-form-error role="alert"></p>
       <div class="share-actions share-actions--dialog">
-        <button class="button button--secondary" type="button" data-ww-back>Back</button>
+        <button class="button button--secondary" type="button" data-ww-close>Cancel</button>
         <button class="button" type="submit">Set PIN</button>
       </div>
     </form>
 
-    <%# 6. How much? %>
+    <%# Withdraw A: amount %>
     <form class="share-form" data-ww-view="amount" hidden novalidate>
-      <div class="withdraw-window__to">
-        <span class="share-small">To <strong data-ww-to></strong></span>
-        <button class="sub-link-btn" type="button" data-ww-change-account>Change account</button>
-      </div>
       <fieldset class="withdraw-window__sources">
         <legend class="share-label">Withdraw from</legend>
         <label class="withdraw-window__source">
@@ -142,7 +147,7 @@
           <span><strong>Spending balance</strong><span data-ww-bal="spending"></span></span>
         </label>
       </fieldset>
-      <p class="share-hint" data-ww-pending hidden></p>
+      <p class="share-small" data-ww-available></p>
       <div class="share-field">
         <label class="share-label" for="ww-amount">Amount (₦)</label>
         <div class="withdraw-window__amount">
@@ -152,25 +157,24 @@
         <p class="share-hint" id="ww-amount-hint" data-ww-limits></p>
         <p class="share-error" id="ww-amount-err" data-field-error="amount"></p>
       </div>
-      <p class="settings-note" data-ww-payouts-off hidden>Bank transfers aren't switched on yet. Your withdrawal will be sent as soon as they are.</p>
+      <p class="withdraw-window__to share-small">Paying to <strong data-ww-to></strong></p>
       <p class="share-error" data-form-error role="alert"></p>
       <div class="share-actions share-actions--dialog">
-        <button class="button button--secondary" type="button" data-ww-back>Back</button>
+        <button class="button button--secondary" type="button" data-ww-close>Cancel</button>
         <button class="button" type="submit">Continue</button>
       </div>
     </form>
 
-    <%# 7–8. Review (server quote) and enter PIN %>
+    <%# Withdraw B: review and confirm with the PIN %>
     <form class="share-form" data-ww-view="review" hidden novalidate>
       <dl class="settings-rows settings-rows--boxed">
-        <div class="settings-row"><dt>Withdrawal amount</dt><dd class="settings-num" data-ww-q="debit"></dd></div>
-        <div class="settings-row"><dt>Transfer fee</dt><dd class="settings-num" data-ww-q="fee"></dd></div>
-        <div class="settings-row"><dt>Amount you'll receive</dt><dd class="settings-num"><strong data-ww-q="net"></strong></dd></div>
+        <div class="settings-row"><dt>Amount</dt><dd class="settings-num" data-ww-q="amount"></dd></div>
+        <div class="settings-row"><dt>Fee</dt><dd class="settings-num" data-ww-q="fee"></dd></div>
+        <div class="settings-row"><dt>You'll receive</dt><dd class="settings-num"><strong data-ww-q="payout"></strong></dd></div>
         <div class="settings-row"><dt>From</dt><dd data-ww-q="source"></dd></div>
         <div class="settings-row"><dt>To</dt><dd data-ww-q="destination"></dd></div>
       </dl>
-      <p class="share-hint" data-ww-q-adjusted hidden></p>
-      <p class="settings-note" data-ww-q-review hidden></p>
+      <p class="share-hint" data-ww-q-time></p>
       <div class="share-field">
         <label class="share-label" for="ww-pin">Withdrawal PIN</label>
         <input class="share-input withdraw-window__pin" id="ww-pin" name="pin" type="password" inputmode="numeric" maxlength="<%= pinLen %>" autocomplete="off" aria-describedby="ww-pin-err" required>
@@ -184,9 +188,10 @@
       </div>
     </form>
 
-    <%# 9. Done / account saved %>
-    <div class="share-form" data-ww-view="done" hidden>
-      <p class="settings-empty" data-ww-done-text role="status"></p>
+    <%# Withdraw C: request sent %>
+    <div class="share-form withdraw-window__centre" data-ww-view="sent" hidden>
+      <svg class="withdraw-window__icon withdraw-window__icon--ok" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="12" cy="12" r="10"/><path d="m8 12.5 2.5 2.5L16 9.5"/></svg>
+      <p class="share-small" data-ww-sent-text role="status"></p>
       <div class="share-actions share-actions--dialog">
         <button class="button" type="button" data-ww-close>Done</button>
       </div>

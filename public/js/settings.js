@@ -5,7 +5,7 @@
   const root = document.querySelector('[data-settings]');
   if (!root || !window.SplitRushFlow) return;
   // Requests, form errors and "Confirm it's you" are shared with the Withdraw window (payout-flow.js).
-  const { api, clearErrors, showError, fieldError, busy, wireConfirmBlocks, bankPicker } = window.SplitRushFlow;
+  const { api, clearErrors, showError, fieldError, busy, wireConfirmBlocks } = window.SplitRushFlow;
   const FLASH_KEY = 'splitrush:settings-flash';
 
   // ---- Toast and flash (a message shown after the page reloads) ---------------------------------
@@ -43,7 +43,6 @@
     if (!dialog) return;
     lastTrigger = trigger || null;
     dialog.querySelectorAll('form').forEach((form) => { if (name !== 'profile') form.reset(); clearErrors(form); });
-    if (name === 'payout') payout.start();
     if (typeof dialog.showModal === 'function') dialog.showModal(); else dialog.setAttribute('open', '');
     const first = dialog.querySelector('form:not([hidden]) input:not([type="hidden"]), form:not([hidden]) select, form:not([hidden]) [type="submit"]');
     if (first) first.focus();
@@ -243,82 +242,10 @@
   pinForm('pin-change', { url: '/api/settings/pin/change' });
   pinForm('pin-reset', { purpose: 'pin_reset', url: '/api/settings/pin/reset' });
 
-  // ---- Payout account: 1) bank + number, 2) the bank's account name, 3) confirm it's you ----------
-  const payout = (() => {
-    const dialog = dialogs.payout;
-    if (!dialog) return { start() {} };
-    const detailsForm = dialog.querySelector('[data-form="payout-details"]');
-    const check = dialog.querySelector('[data-payout-check]');
-    const confirmForm = dialog.querySelector('[data-form="payout-confirm"]');
-    const stepLabel = dialog.querySelector('[data-payout-step-label]');
-    const select = dialog.querySelector('[data-bank-select]');
-    const search = dialog.querySelector('[data-bank-search]');
-    const banks = bankPicker(select, search, (message) => { detailsForm.querySelector('[data-form-error]').textContent = message; });
-    let preview = null;
-
-    function step(n) {
-      detailsForm.hidden = n !== 1;
-      check.hidden = n !== 2;
-      confirmForm.hidden = n !== 3;
-      stepLabel.textContent = `Step ${n} of 3`;
-      const focusTarget = n === 1 ? detailsForm.accountNumber : (n === 2 ? check.querySelector('[data-payout-continue]') : (confirmForm.password || confirmForm.querySelector('[data-send-code]')));
-      if (focusTarget) focusTarget.focus();
-    }
-    detailsForm.accountNumber.addEventListener('input', () => {
-      detailsForm.accountNumber.value = detailsForm.accountNumber.value.replace(/\D/g, '').slice(0, 10);
-    });
-
-    detailsForm.addEventListener('submit', (event) => {
-      event.preventDefault();
-      clearErrors(detailsForm);
-      const bankCode = select.value;
-      const accountNumber = detailsForm.accountNumber.value.trim();
-      if (!bankCode) return fieldError(detailsForm, 'bankCode', 'Choose your bank.');
-      if (!/^\d{10}$/.test(accountNumber)) return fieldError(detailsForm, 'accountNumber', 'Enter your 10-digit account number.');
-      return busy(detailsForm.querySelector('[type="submit"]'), async () => {
-        try {
-          preview = await api('/api/settings/payout-account/resolve', 'POST', { bankCode, accountNumber });
-          preview.bankCode = bankCode;
-          check.querySelector('[data-check-bank]').textContent = preview.bankName;
-          check.querySelector('[data-check-number]').textContent = preview.maskedNumber;
-          check.querySelector('[data-check-name]').textContent = preview.accountName;
-          const mismatch = check.querySelector('[data-check-mismatch]');
-          mismatch.textContent = preview.message || '';
-          mismatch.hidden = !preview.message;
-          step(2);
-        } catch (error) { showError(detailsForm, error); }
-      });
-    });
-    check.querySelector('[data-payout-continue]').addEventListener('click', () => {
-      confirmForm.querySelector('[data-confirm-summary]').textContent = `${preview.bankName} · ${preview.maskedNumber} · ${preview.accountName}`;
-      clearErrors(confirmForm);
-      step(3);
-    });
-    dialog.querySelectorAll('[data-payout-back]').forEach((button) => button.addEventListener('click', () => {
-      step(confirmForm.hidden ? 1 : 2);
-    }));
-    confirmForm.addEventListener('submit', (event) => {
-      event.preventDefault();
-      clearErrors(confirmForm);
-      return busy(confirmForm.querySelector('[type="submit"]'), async () => {
-        if (!(await confirmIt(confirmForm, 'payout_account'))) return;
-        try {
-          const result = await api('/api/settings/payout-account', 'POST', {
-            bankCode: preview.bankCode, accountNumber: detailsForm.accountNumber.value.trim(),
-          });
-          reloadWith(result.message);
-        } catch (error) { showError(confirmForm, error); }
-      });
-    });
-    dialog.addEventListener('close', () => { preview = null; search.value = ''; });
-
-    return {
-      start() {
-        preview = null;
-        banks.reset();
-        step(1);
-        banks.load();
-      },
-    };
-  })();
+  // The payout account (Settings → Payout account) is added or changed in the Withdraw window
+  // (withdraw-window.js): info -> legal name -> emailed code -> bank details -> result. Reload after a save.
+  document.addEventListener('splitrush:payout-account-saved', (event) => {
+    const dialog = document.querySelector('[data-withdraw-window]');
+    if (dialog) dialog.addEventListener('close', () => reloadWith((event.detail && event.detail.message) || ''), { once: true });
+  });
 })();

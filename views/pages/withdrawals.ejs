@@ -1,0 +1,21 @@
+<%#
+  All of a member's withdrawals (design/WITHDRAWALS.md v2.0 §4.4): date, bank (masked), status, amount,
+  and the bank reference once paid. Loaded from GET /api/wallet/withdrawals by public/js/withdrawals.js.
+%>
+<%- include('../partials/head') %>
+<div class="dashboard-page">
+  <%- include('../partials/dashboard-header', { user, active: 'home' }) %>
+  <main class="container dashboard-container" data-withdrawals-page>
+    <div class="dashboard-page-head">
+      <a class="dashboard-back" href="/home/earnings" aria-label="Back to Earnings">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5M11 18l-6-6 6-6"/></svg>
+      </a>
+      <h1 class="dashboard-greeting">My withdrawals</h1>
+    </div>
+    <p class="dashboard-status" role="status" aria-live="polite" data-wd-status>Loading your withdrawals…</p>
+    <section class="wallet-panel" aria-label="Withdrawals">
+      <ul class="wallet-withdrawals wallet-withdrawals--full" data-wd-list></ul>
+    </section>
+  </main>
+</div>
+<%- include('../partials/scripts', { pageJs: ['dashboard-shared', 'withdrawals'] }) %>

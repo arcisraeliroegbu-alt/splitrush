@@ -82,7 +82,7 @@ function accountProblem(a) {
 }
 async function userOf(q, userId) {
   const { rows: [u] } = await q.query(
-    `SELECT role, legal_name IS NOT NULL AS legal_name_set, withdrawals_blocked_until, withdrawals_blocked_until > now() AS cooling
+    `SELECT role, legal_name IS NOT NULL AS legal_name_set, password_hash IS NOT NULL AS has_password, withdrawals_blocked_until, withdrawals_blocked_until > now() AS cooling
        FROM users WHERE id=$1`, [userId]);
   return u;
 }
@@ -141,6 +141,7 @@ async function status(userId) {
     rejectedAccount: !account && rejected ? { bankName: rejected.bankName, maskedNumber: rejected.maskedNumber, reason: rejected.reason } : null,
     legalNameSet: Boolean(user.legal_name_set),
     confirmMethod: 'email_code',                                     // adding a bank account always uses an emailed code
+    pinConfirmMethod: user.has_password ? 'password' : 'email_code', // setting a first PIN: password, or a code for Google-only
     accountWaitHours: Math.round(C.NEW_ACCOUNT_WAIT_MS / C.HOUR),
     hasPin: pin.hasPin,
     pinLocked: pin.locked,

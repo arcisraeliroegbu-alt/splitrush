@@ -164,40 +164,44 @@
 
     <% if (section === 'payout') { %>
     <section class="settings-card" id="payout" aria-labelledby="page-title" data-payout>
-      <p class="settings-lead">The bank account your SplitRush withdrawals are sent to. Your balances and withdrawals are on <a href="/home/transactions">Transactions</a> and <a href="/home/earnings">Earnings</a>.</p>
-      <div data-payout-view>
-        <% if (payout) { %>
-          <dl class="settings-rows">
-            <div class="settings-row"><dt>Bank</dt><dd><%= payout.bankName %></dd></div>
-            <div class="settings-row"><dt>Account number</dt><dd class="settings-num"><%= payout.maskedNumber %></dd></div>
-            <div class="settings-row"><dt>Account name</dt><dd><%= payout.accountName %></dd></div>
-            <div class="settings-row"><dt>Status</dt><dd><span class="settings-badge settings-badge--<%= payoutStatus.cls %>"><%= payoutStatus.text %></span></dd></div>
-          </dl>
-          <% if (payout.status === 'pending_review') { %>
-            <p class="settings-note">This account needs a quick review before you can withdraw to it.</p>
-          <% } else if (payout.status === 'rejected') { %>
-            <p class="settings-note settings-note--bad">This account wasn't approved. Add a different bank account in your own name, or <a href="/contact?category=withdrawal">contact support</a>.</p>
-          <% } %>
-          <% if (payout.onHold) { %>
-            <p class="settings-note">Withdrawals to this account are available from <%= payout.availableFromText %>.</p>
-          <% } %>
-        <% } else { %>
-          <p class="settings-empty">You haven't added a payout account yet. Add your bank account to withdraw your available SplitRush earnings.</p>
-        <% } %>
-        <% if (s.payoutChange) { %>
-          <p class="settings-note" data-payout-change>Your new account, <%= s.payoutChange.bankName %> <%= s.payoutChange.maskedNumber %>, is waiting for review. Your current account stays in use until then.</p>
-        <% } %>
-        <% if (s.withdrawalsPausedText) { %>
-          <p class="settings-note">For your protection, withdrawals are paused until <%= s.withdrawalsPausedText %> after a recent security change.</p>
-        <% } %>
-      </div>
-      <div class="settings-actions">
-        <% if (s.legalName) { %>
-          <button class="button share-btn-sm" type="button" data-open="payout"><%= payout ? 'Manage payout account' : 'Add bank account' %></button>
-        <% } else { %>
-          <button class="button share-btn-sm" type="button" data-open="legal-name">Add bank account</button>
-        <% } %>
-      </div>
+      <h2 class="settings-card__title">Saved account</h2>
+      <p class="settings-lead">This is the bank account we pay your withdrawals into. Your balances and withdrawals are on <a href="/home/earnings">Earnings</a>.</p>
+      <% if (payout) { %>
+        <div class="wallet-method">
+          <span class="wallet-bank<%= payout.status === 'verified' ? '' : ' wallet-bank--muted' %>" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><path d="M3 10 12 4l9 6"/><path d="M5 10v8M9.5 10v8M14.5 10v8M19 10v8"/><path d="M3 20h18"/></svg></span>
+          <div>
+            <p class="wallet-method__title"><%= payout.bankName %></p>
+            <p><%= payout.accountName %></p>
+            <p class="settings-num"><%= payout.maskedNumber %></p>
+            <p class="wallet-method__sub"><% if (payout.status !== 'verified') { %>Under review<% } else if (payout.onHold) { %>Usable from <%= payout.availableFromText %><% } else { %>In use<% } %></p>
+          </div>
+        </div>
+      <% } else { %>
+        <p class="settings-empty">You haven't added a bank account yet. Your bank account must be in the same name as your SplitRush account.</p>
+      <% } %>
+      <% if (s.payoutChange) { %>
+        <div class="wallet-method">
+          <span class="wallet-bank wallet-bank--muted" aria-hidden="true"><svg viewBox="0 0 24 24" focusable="false"><path d="M3 10 12 4l9 6"/><path d="M5 10v8M9.5 10v8M14.5 10v8M19 10v8"/><path d="M3 20h18"/></svg></span>
+          <div>
+            <p class="wallet-method__title"><%= s.payoutChange.bankName %></p>
+            <p><%= s.payoutChange.accountName %></p>
+            <p class="settings-num"><%= s.payoutChange.maskedNumber %></p>
+            <p class="wallet-method__sub"><%= s.payoutChange.status === 'verified' ? 'Usable from ' + s.payoutChange.availableFromText : 'Under review' %></p>
+          </div>
+        </div>
+      <% } %>
+      <% if (s.payoutRejected && !s.payoutChange) { %>
+        <p class="settings-note settings-note--bad">Not approved: <%= s.payoutRejected.bankName %> <%= s.payoutRejected.maskedNumber %><%= s.payoutRejected.reason ? ' (' + s.payoutRejected.reason + ')' : '' %>. Add a bank account in your own name.</p>
+      <% } %>
+      <% if (s.withdrawalsPausedText) { %>
+        <p class="settings-note">For your protection, withdrawals are paused until <%= s.withdrawalsPausedText %> after a recent security change.</p>
+      <% } %>
+      <% if (s.role !== 'admin') { %>
+        <div class="settings-actions">
+          <button class="button share-btn-sm" type="button" data-withdraw-account-open><%= payout ? 'Change bank account' : 'Add bank account' %></button>
+        </div>
+        <p class="settings-help">Every new bank account can be used <%= s.accountWaitHours %> hours after you add it; your current account keeps working until then.</p>
+      <% } %>
     </section>
     <% } %>
 
@@ -312,7 +316,7 @@
   </dialog>
   <% } %>
 
-  <% if ((section === 'profile' && !s.legalNameLocked) || (section === 'payout' && !s.legalName)) { %>
+  <% if (section === 'profile' && !s.legalNameLocked) { %>
   <dialog class="dashboard-dialog settings-dialog" data-dialog="legal-name" aria-labelledby="dlg-legal-title">
     <form class="dashboard-dialog__panel share-form" data-form="legal-name" novalidate>
       <button class="dashboard-dialog__close" type="button" data-close aria-label="Close">&times;</button>
@@ -362,61 +366,8 @@
   </dialog>
   <% } %>
 
-  <% if (section === 'payout' && s.legalName) { %>
-  <dialog class="dashboard-dialog settings-dialog" data-dialog="payout" aria-labelledby="dlg-payout-title">
-    <div class="dashboard-dialog__panel">
-      <button class="dashboard-dialog__close" type="button" data-close aria-label="Close">&times;</button>
-      <h2 id="dlg-payout-title">Payout account</h2>
-      <p class="settings-step" data-payout-step-label>Step 1 of 3</p>
-
-      <form class="share-form" data-form="payout-details" novalidate>
-        <div class="share-field">
-          <label class="share-label" for="f-bank-search">Bank</label>
-          <input class="share-input" id="f-bank-search" type="search" placeholder="Search banks" autocomplete="off" aria-controls="f-bank" data-bank-search>
-          <select class="share-input" id="f-bank" name="bankCode" size="6" aria-label="Choose your bank" aria-describedby="f-bank-err" data-bank-select required>
-            <option value="">Loading banks…</option>
-          </select>
-          <p class="share-error" id="f-bank-err" data-field-error="bankCode"></p>
-        </div>
-        <div class="share-field">
-          <label class="share-label" for="f-account-number">Account number</label>
-          <input class="share-input" id="f-account-number" name="accountNumber" inputmode="numeric" maxlength="10" autocomplete="off" aria-describedby="f-account-number-hint f-account-number-err" required>
-          <p class="share-hint" id="f-account-number-hint">Your 10-digit account number. We check the account name with your bank.</p>
-          <p class="share-error" id="f-account-number-err" data-field-error="accountNumber"></p>
-        </div>
-        <p class="share-error" data-form-error role="alert"></p>
-        <div class="share-actions share-actions--dialog">
-          <button class="button button--secondary" type="button" data-close>Cancel</button>
-          <button class="button" type="submit">Check account</button>
-        </div>
-      </form>
-
-      <div class="share-form" data-payout-check hidden>
-        <dl class="settings-rows settings-rows--boxed">
-          <div class="settings-row"><dt>Bank</dt><dd data-check-bank></dd></div>
-          <div class="settings-row"><dt>Account number</dt><dd class="settings-num" data-check-number></dd></div>
-          <div class="settings-row"><dt>Account name</dt><dd data-check-name></dd></div>
-        </dl>
-        <p class="share-hint">The account name comes from your bank and can't be edited.</p>
-        <p class="settings-note" data-check-mismatch hidden></p>
-        <div class="share-actions share-actions--dialog">
-          <button class="button button--secondary" type="button" data-payout-back>Back</button>
-          <button class="button" type="button" data-payout-continue>Continue</button>
-        </div>
-      </div>
-
-      <form class="share-form" data-form="payout-confirm" hidden novalidate>
-        <p class="share-small" data-confirm-summary></p>
-        <p class="share-hint"><% if (s.legalNameLocked) { %>For your security, withdrawals to a changed account start 48 hours after you save it.<% } else { %>You can withdraw to it as soon as it's verified.<% } %> We'll email you about this change.</p>
-        <%- include('../partials/settings-confirm', { prefix: 'f-payout', method: s.confirmMethod, purpose: 'payout_account' }) %>
-        <p class="share-error" data-form-error role="alert"></p>
-        <div class="share-actions share-actions--dialog">
-          <button class="button button--secondary" type="button" data-payout-back>Back</button>
-          <button class="button" type="submit">Save payout account</button>
-        </div>
-      </form>
-    </div>
-  </dialog>
+  <% if (section === 'payout' && s.role !== 'admin') { %>
+    <%- include('../partials/withdraw-window', { defaultSource: 'earnings', pinLength }) %>
   <% } %>
 
   <% if (section === 'security' && s.hasPassword) { %>
@@ -524,4 +475,4 @@
   </dialog>
   <% } %>
 </div>
-<%- include('../partials/scripts', { pageJs: ['dashboard-shared', 'payout-flow', 'settings']}) %>
+<%- include('../partials/scripts', { pageJs: ['dashboard-shared', 'payout-flow', ...(section === 'payout' ? ['withdraw-window'] : []), 'settings'] }) %>

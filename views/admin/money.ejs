@@ -2,26 +2,16 @@
 <%
   const when = (v) => v ? new Date(v).toLocaleString('en-NG', { timeZone: 'Africa/Lagos', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) : '—';
   const naira = (k) => '₦' + Math.round(Number(k) / 100).toLocaleString('en-NG');
-  const W_TONE = { pending: 'warn', processing: 'warn', pending_review: 'warn', approved: 'warn', uncertain: 'bad', successful: 'good', failed: 'bad', rejected: 'bad', reversed: 'bad' };
-  const nairaExact = (k) => '₦' + (Number(k) / 100).toLocaleString('en-NG', { maximumFractionDigits: 2 });
-  // What the admin sees for each withdrawal (Paystack statuses, design/WITHDRAWALS.md Part 9).
-  function wLabel(w) {
-    if (w.awaiting_review) return 'waiting for your review';
-    if (w.status === 'pending' && w.initiation_uncertain) return 'pending: checking with Paystack';
-    if (w.status === 'pending' && w.next_attempt_at) return 'pending: retrying';
-    if (w.status === 'pending') return w.review_decision === 'approved' ? 'approved, sending' : 'pending';
-    return w.status.replace(/_/g, ' ');
-  }
 %>
-<% if (!payoutsEnabled) { %>
-  <section class="admin-section"><p class="admin-badge admin-badge--warn">Bank transfers are OFF (PAYOUTS_ENABLED is not true). Members can still request withdrawals (the money is reserved) and you can review large ones; nothing is sent to Paystack until transfers are switched on, then the reconcile job sends what is waiting.</p></section>
+<% if (!requestsOpen) { %>
+  <section class="admin-section"><p class="admin-badge admin-badge--warn">Withdrawal requests are paused (PAYOUTS_ENABLED is not true).</p></section>
 <% } %>
 
 <div class="admin-metrics">
   <div class="admin-metric"><span>Sharer earnings on hold</span><strong><%= naira(tiles.on_hold) %></strong></div>
   <div class="admin-metric"><span>Releasing in 7 days</span><strong><%= naira(tiles.releasing_7d) %></strong></div>
   <div class="admin-metric"><span>Frozen (case / hold)</span><strong><%= naira(tiles.frozen) %></strong></div>
-  <div class="admin-metric"><span>Withdrawals to review</span><strong><%= naira(tiles.w_review) %></strong><span><%= naira(tiles.w_inflight) %> in progress · <%= tiles.w_slow %> older than 2 hours</span></div>
+  <div class="admin-metric"><span>Withdrawals to pay</span><strong><%= naira(tiles.w_to_pay) %></strong><span><%= tiles.w_to_pay_n %> request<%= tiles.w_to_pay_n === 1 ? '' : 's' %> · <a href="/admin/withdrawals">Open</a></span></div>
   <div class="admin-metric"><span>Refunds awaiting approval</span><strong><%= tiles.r_pending %></strong></div>
   <div class="admin-metric"><span>Owed by sharers</span><strong><%= naira(tiles.debts) %></strong></div>
 </div>
@@ -104,45 +94,7 @@
 
 <section class="admin-section">
   <h2>Withdrawals</h2>
-  <p class="admin-muted">Sent through Paystack Transfers. Only withdrawals above the review amount (Settings) wait for you; the rest are sent straight away and settled by Paystack's webhook or the reconcile job (every 10 minutes). Statuses change only after Paystack confirms them. A member can't have two withdrawals in progress.</p>
-  <div class="admin-table-wrap">
-    <table class="admin-table">
-      <thead><tr><th>Requested</th><th>Member</th><th>Bank account</th><th>Amount</th><th>Status</th><th>Actions</th></tr></thead>
-      <tbody>
-      <% withdrawals.forEach(function (w) { %>
-        <tr>
-          <td><%= when(w.created_at) %><p class="admin-muted"><%= w.reference %></p></td>
-          <td><strong><%= w.member %></strong><p class="admin-muted"><%= w.past_paid %> earlier paid withdrawal(s) · from <%= w.source === 'spending' ? 'Spending' : 'Earnings' %></p></td>
-          <td><%= w.bank_name %> ••••<%= w.last4 %><p class="admin-muted">Name on account: <%= w.account_name %> · legal name: <%= w.legal_name || 'not set' %></p></td>
-          <td><strong><%= nairaExact(w.amount) %></strong><% if (w.provider === 'paystack') { %><p class="admin-muted">Fee <%= nairaExact(w.fee) %> · sent <%= nairaExact(w.net_amount) %></p><% } %></td>
-          <td><span class="admin-badge admin-badge--<%= W_TONE[w.status] || '' %>"><%= wLabel(w) %></span>
-            <% if (w.paystack_status) { %><p class="admin-muted">Paystack: <%= w.paystack_status %></p><% } %>
-            <% if (w.attempt_count > 1) { %><p class="admin-muted"><%= w.attempt_count %> attempts (same reference)</p><% } %>
-            <% if (w.completed_at) { %><p class="admin-muted">Finished <%= when(w.completed_at) %></p><% } %>
-            <% if (w.review_note) { %><p class="admin-muted"><%= w.review_note %></p><% } %><% if (w.failure_reason) { %><p class="admin-muted"><%= w.failure_reason %></p><% } %></td>
-          <td>
-            <% if (w.awaiting_review && w.user_id === user.id) { %>
-              <span class="admin-muted">Your own withdrawal: another admin must review it.</span>
-            <% } else if (w.awaiting_review) { %>
-              <form class="admin-inline-form" data-api-form data-endpoint="/api/admin/withdrawals/<%= w.id %>/review" data-method="POST" data-reload>
-                <input type="hidden" name="action" value="approve">
-                <button class="button" type="submit">Approve and send</button><p class="admin-status" data-form-status role="status" aria-live="polite"></p>
-              </form>
-              <form class="admin-inline-form" data-api-form data-endpoint="/api/admin/withdrawals/<%= w.id %>/review" data-method="POST" data-reload>
-                <input type="hidden" name="action" value="reject">
-                <label>Reject (reason, shown to member)<input name="note" minlength="10" maxlength="500" required></label>
-                <button class="button button--secondary" type="submit">Reject and return money</button><p class="admin-status" data-form-status role="status" aria-live="polite"></p>
-              </form>
-            <% } else if (['pending', 'processing'].includes(w.status)) { %>
-              <p class="admin-muted"><%= payoutsEnabled ? 'Waiting for Paystack to confirm.' : 'Queued until transfers are switched on.' %> Check reference <%= w.reference %> in the Paystack dashboard if it takes long.</p>
-            <% } %>
-          </td>
-        </tr>
-      <% }) %>
-      <% if (!withdrawals.length) { %><tr><td colspan="6" class="admin-empty">No withdrawals.</td></tr><% } %>
-      </tbody>
-    </table>
-  </div>
+  <p class="admin-muted">Withdrawals are paid by hand from the business bank account. <%= tiles.w_to_pay_n %> waiting to be paid. <a href="/admin/withdrawals">Open Withdrawals</a> to pay, approve or reject them and download the CSV.</p>
 </section>
 
 <section class="admin-section">

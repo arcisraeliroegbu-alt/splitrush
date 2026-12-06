@@ -255,7 +255,7 @@ it('Settings menu groups the sections and each row opens its own page with only 
   const expect = {
     profile: ['data-dialog="profile"', "Usernames can't be changed yet."],
     contact: ['data-dialog="email"', '/contact?category=account_security'],
-    payout: ['data-dialog="payout"', "You haven't added a payout account yet."],
+    payout: ['data-withdraw-window', 'data-withdraw-account-open', "You haven't added a bank account yet.", 'Saved account'],
     'close-account': ['Contact support to close account'],
     notifications: ['data-email-reminders'],
     security: ['data-dialog="password"', 'data-dialog="sessions"'],
@@ -267,7 +267,7 @@ it('Settings menu groups the sections and each row opens its own page with only 
     for (const part of expect[key]) assert.ok(page.text.includes(part), `${key}: ${part}`);
     assert.ok(page.text.includes('href="/home/settings" aria-label="Back to settings"'), `${key}: back to the menu`);
     assert.ok(!/type="file"/.test(page.text) && !/name="phone"/.test(page.text), 'no avatar upload (S10) or phone form (S4)');
-    const others = Object.entries(expect).filter(([k]) => k !== key).flatMap(([, parts]) => parts.filter((p) => p.startsWith('data-dialog')));
+    const others = Object.entries(expect).filter(([k]) => k !== key).flatMap(([, parts]) => parts.filter((p) => p.startsWith('data-dialog') || p === 'data-withdraw-window'));
     for (const other of others) assert.ok(!page.text.includes(other), `${key} page must not carry ${other}`);
   }
   assert.equal((await api(pass, 'GET', '/home/settings/nope')).status, 404);
@@ -279,11 +279,10 @@ it('Settings menu groups the sections and each row opens its own page with only 
   assert.ok(sec.text.includes('Email me a link to add a password'));
   assert.ok(!(await api(google, 'GET', '/home/settings/contact')).text.includes('data-form="email"'));
   const gPayout = (await api(google, 'GET', '/home/settings/payout')).text;
-  assert.ok(gPayout.includes('data-dialog="payout"') && gPayout.includes('data-send-code') && !gPayout.includes('name="password"'),
-    'Google-only: payout dialog with an emailed code, never a password field');
-  const noLegal = await makeUser({ legal: null });
-  const nlPage = (await api(noLegal, 'GET', '/home/settings/payout')).text;
-  assert.ok(nlPage.includes('data-dialog="legal-name"') && !nlPage.includes('data-dialog="payout"'), 'no legal name: asked for it first');
+  // The bank account is added in the Withdraw window: legal name (if missing) -> emailed code -> bank details.
+  assert.ok(gPayout.includes('data-ww-view="confirm"') && gPayout.includes('data-ww-resend') && gPayout.includes('data-ww-view="legal"'),
+    'payout section: the window with its emailed-code and legal-name steps');
+  assert.ok(!gPayout.includes('data-dialog="payout"'), 'the old payout dialog is gone');
 });
 
 // ---- Notifications ------------------------------------------------------------------------------------

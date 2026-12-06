@@ -63,10 +63,7 @@
         <span class="admin-muted">The most a member can withdraw in one request. <%= changed('max_withdrawal') %></span></label>
       <label>Daily withdrawal limit per member (NGN)
         <input name="daily_withdrawal_limit" type="number" min="1000" max="10000000" step="0.01" value="<%= ngn(values.daily_withdrawal_limit) %>" data-money required>
-        <span class="admin-muted">Sent and in-progress withdrawals in one Lagos day. <%= changed('daily_withdrawal_limit') %></span></label>
-      <label>Withdrawals above this are checked by an admin first (NGN)
-        <input name="withdrawal_review_threshold" type="number" min="0" max="10000000" step="0.01" value="<%= ngn(values.withdrawal_review_threshold) %>" data-money required>
-        <span class="admin-muted">The money is reserved; nothing is sent until an admin approves it on Money. <%= changed('withdrawal_review_threshold') %></span></label>
+        <span class="admin-muted">Requested and paid withdrawals in one Lagos day. <%= changed('daily_withdrawal_limit') %></span></label>
       <label>Extra days new sharers' earnings are held
         <input name="new_tier_holdback_days" type="number" min="0" max="60" step="1" value="<%= values.new_tier_holdback_days %>" data-number required>
         <span class="admin-muted">Added to the usual month + 48 hours, for sharers still at the "new" level. Applies to new sales. <%= changed('new_tier_holdback_days') %></span></label>

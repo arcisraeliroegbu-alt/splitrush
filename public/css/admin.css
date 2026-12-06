@@ -60,3 +60,12 @@
 
 /* Contact message text (views/admin/messages.ejs): keep the sender's line breaks */
 .admin-message-text { max-width: 60ch; white-space: pre-wrap; overflow-wrap: anywhere; }
+
+/* Withdrawals page (design/WITHDRAWALS.md v2.0 §8): status tabs, full account number, copy buttons */
+.admin-tabs{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 16px}
+.admin-tabs a{padding:8px 14px;border-radius:var(--r-pill);background:var(--gray-50);color:var(--ink-800);font-size:.85rem;font-weight:600;text-decoration:none}
+.admin-tabs a[aria-current=page]{background:var(--brand-600);color:var(--white)}
+.admin-tabs a:focus-visible{outline:3px solid var(--brand-200);outline-offset:2px}
+.admin-number{font-size:1rem;font-weight:700;font-variant-numeric:tabular-nums;letter-spacing:.04em}
+.admin-copy{margin-left:6px;color:var(--brand-600);font-size:.78rem}
+.admin-details summary{cursor:pointer;color:var(--ink-soft);font-size:.8rem;margin-top:8px}
