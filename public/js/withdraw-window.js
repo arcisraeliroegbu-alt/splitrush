@@ -333,7 +333,13 @@
     clearErrors(bankForm);
     const bankCode = bankForm.bankCode.value;
     const accountNumber = bankForm.accountNumber.value;
-    if (!bankCode || !/^\d{10}$/.test(accountNumber)) return;
+    if (!/^\d{10}$/.test(accountNumber)) return;
+    if (!bankCode) {
+      // Searching only filters the list: say so instead of doing nothing (no focus move while typing).
+      bankForm.querySelector('[data-field-error="bankCode"]').textContent = 'Choose your bank from the list.';
+      bankForm.bankCode.setAttribute('aria-invalid', 'true');
+      return;
+    }
     const mine = ++lookup;
     looking.hidden = false;
     try {

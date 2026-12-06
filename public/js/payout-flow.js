@@ -137,6 +137,11 @@
       const shown = (banks || []).filter((b) => b.name.toLowerCase().includes(query));
       select.replaceChildren(...shown.map((b) => new Option(b.name, b.code, false, b.code === current)));
       if (!shown.length) select.append(new Option('No bank matches your search', ''));
+      // Searching only filters; when exactly one bank is left, choose it (and tell listeners).
+      if (query && shown.length === 1 && select.value !== shown[0].code) {
+        select.value = shown[0].code;
+        select.dispatchEvent(new Event('change', { bubbles: true }));
+      }
     }
     search.addEventListener('input', render);
     return {
