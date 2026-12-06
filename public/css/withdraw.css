@@ -3,6 +3,7 @@
    confirm block); these are the pieces it and the wallet page add. DESIGN.md tokens only. */
 
 /* ---- Balance card (§4.1) ---- */
+.wallet-card, .wallet-tiles, .wallet-panel { margin-bottom: 16px; }
 .wallet-card { display: grid; gap: 6px; padding: clamp(20px, 4vw, 32px); border: 1px solid var(--gray-100); border-radius: var(--r-card); background: var(--white); }
 .wallet-card__label { margin: 0; color: var(--gray-900); font-size: 1.125rem; font-weight: 700; }
 .wallet-card__balance { margin: 0; color: var(--brand-600); font-size: clamp(2rem, 5vw, 2.5rem); font-weight: 800; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
@@ -19,13 +20,14 @@
 .info-tip__button { display: inline-grid; place-items: center; width: 18px; height: 18px; padding: 0; border: 1px solid var(--gray-300); border-radius: 50%; background: var(--white); color: var(--gray-500); font: 700 11px/1 var(--font); cursor: help; }
 .info-tip__button:focus-visible { outline: 3px solid var(--brand-200); outline-offset: 2px; }
 .info-tip__text { position: absolute; left: 50%; bottom: calc(100% + 8px); z-index: 20; display: none; width: max-content; max-width: min(260px, 70vw); padding: 10px 12px; border-radius: 10px; background: var(--ink-900); color: var(--white); font-size: .8125rem; font-weight: 500; line-height: 1.45; text-align: left; transform: translateX(-50%); }
-.info-tip:hover .info-tip__text, .info-tip__button:focus + .info-tip__text { display: block; }
+.info-tip:hover .info-tip__text, .info-tip:focus-within .info-tip__text { display: block; }
 
 /* ---- Breakdown tiles (§4.3) ---- */
 .wallet-tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin: 0; }
 .wallet-tile { display: grid; gap: 6px; padding: 16px; border: 1px solid var(--gray-100); border-radius: var(--r-card); background: var(--white); }
 .wallet-tile dt { display: flex; align-items: center; gap: 6px; color: var(--gray-500); font-size: .8125rem; font-weight: 600; }
-.wallet-tile dd { margin: 0; color: var(--gray-900); font-size: clamp(1.25rem, 3vw, 1.5rem); font-weight: 700; font-variant-numeric: tabular-nums; }
+.wallet-tile { min-width: 0; }
+.wallet-tile dd { margin: 0; color: var(--gray-900); font-size: clamp(1rem, 2.2vw, 1.25rem); font-weight: 700; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 @media (max-width: 760px) { .wallet-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 
 /* ---- Panels: recent withdrawals, withdrawal method ---- */

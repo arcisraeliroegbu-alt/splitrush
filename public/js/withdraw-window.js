@@ -251,7 +251,7 @@
     plan = ['info', ...(st.legalNameSet ? [] : ['legal']), 'confirm', 'bank'];
     trail = [];
     $('[data-ww-info-text]').textContent = `To keep your money safe, any new bank account you add can be used for withdrawals ${st.accountWaitHours} hours after you add it.`
-      + (st.payoutAccount && st.payoutAccount.status === 'verified' ? ' Your current account keeps working until then.' : '');
+      + (st.payoutAccount && st.payoutAccount.ready ? ' Your current account keeps working until then.' : '');
     TITLES.info = `New bank accounts are usable after ${st.accountWaitHours} hours`;
     show('info', { push: false });
   }
