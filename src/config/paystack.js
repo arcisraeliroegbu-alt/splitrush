@@ -114,13 +114,10 @@ function readDedicatedAccount(raw) {
   };
 }
 
-// ---- Transfers (design/WITHDRAWALS.md, design/PAYSTACK_REFERENCE.md) ----------------------------------
-//   GET  /bank?currency=NGN&perPage=&page=   bank list (bank `code` is used everywhere else)
+// ---- Payout accounts (design/WITHDRAWALS.md v2.0: manual payouts) ---------------------------------------
+// Paystack is used ONLY to list banks and look up the account name; withdrawals are paid by hand.
+//   GET  /bank?currency=NGN&perPage=&page=          bank list (bank `code` is used everywhere else)
 //   GET  /bank/resolve?account_number=&bank_code=   the account name the bank holds
-//   POST /transferrecipient                  type nuban -> recipient_code
-//   POST /transfer                           source balance; amount in kobo; our reference (never changed)
-//   GET  /transfer/verify/:reference         the authoritative state of a transfer
-//   GET  /balance                            the Paystack balance (before retrying low-balance sends)
 // 401/403 mean OUR configuration is wrong: always "uncertain", never "refused"/"not found".
 const notFoundOrRefused = ({ res }) => [400, 404, 422].includes(res.status);
 
@@ -141,55 +138,6 @@ async function resolveAccount({ accountNumber, bankCode }) {
   if (succeeded(result) && result.body.data && result.body.data.account_name) return result.body.data;
   if (notFoundOrRefused(result)) throw new AppError(422, 'Bank account could not be resolved', 'BANK_RESOLUTION_FAILED');
   throw new AppError(502, 'Paystack is temporarily unavailable', 'PAYSTACK_UNCERTAIN');
-}
-
-async function createRecipient({ name, accountNumber, bankCode }) {
-  const result = await call('/transferrecipient', {
-    method: 'POST',
-    body: JSON.stringify({ type: 'nuban', name, account_number: accountNumber, bank_code: bankCode, currency: 'NGN' }),
-  });
-  const data = succeeded(result) && result.body.data;
-  if (data && data.recipient_code && data.active !== false) return { recipientCode: String(data.recipient_code) };
-  if (notFoundOrRefused(result)) throw new AppError(422, 'Transfer recipient was refused', 'RECIPIENT_REFUSED');
-  throw new AppError(502, 'Paystack is temporarily unavailable', 'PAYSTACK_UNCERTAIN');
-}
-
-// Never throws for the transfer outcome: { outcome: 'ok', data } | { outcome: 'refused', message } |
-// { outcome: 'uncertain' } (timeout, 5xx, our own 401/403, odd body). The caller decides.
-async function initiateTransfer({ amount, recipient, reference, reason }) {
-  let result;
-  try {
-    result = await call('/transfer', {
-      method: 'POST',
-      body: JSON.stringify({ source: 'balance', amount, currency: 'NGN', recipient, reference, reason }),
-    });
-  } catch {
-    return { outcome: 'uncertain' };
-  }
-  if (result.res.status === 200 && result.body && result.body.status === true && result.body.data && result.body.data.status) {
-    return { outcome: 'ok', data: result.body.data };
-  }
-  if (notFoundOrRefused(result)) return { outcome: 'refused', message: String((result.body && result.body.message) || '') };
-  return { outcome: 'uncertain' };
-}
-
-// { found: true, data } | { found: false } (Paystack has no transfer with this reference). Anything
-// else throws PAYSTACK_UNCERTAIN so the caller retries later instead of guessing.
-async function verifyTransfer(reference) {
-  const result = await call(`/transfer/verify/${encodeURIComponent(reference)}`);
-  if (result.res.status === 200 && succeeded(result) && result.body.data) return { found: true, data: result.body.data };
-  if (notFoundOrRefused(result)) return { found: false };
-  throw new AppError(502, 'Could not verify the transfer with Paystack', 'PAYSTACK_UNCERTAIN');
-}
-
-// NGN balance in kobo, or null if it can't be read.
-async function fetchBalance() {
-  try {
-    const result = await call('/balance');
-    if (!succeeded(result) || !Array.isArray(result.body.data)) return null;
-    const ngn = result.body.data.find((b) => b.currency === 'NGN');
-    return ngn && Number.isFinite(Number(ngn.balance)) ? Number(ngn.balance) : null;
-  } catch { return null; }
 }
 
 // ---- Webhook signature (W10) -------------------------------------------------------------------------
@@ -229,10 +177,6 @@ module.exports = {
   verifyWebhook,
   listBanks,
   resolveAccount,
-  createRecipient,
-  initiateTransfer,
-  verifyTransfer,
-  fetchBalance,
   assignDedicatedAccount,
   fetchCustomer,
   verifyTransaction,

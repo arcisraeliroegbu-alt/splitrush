@@ -528,12 +528,7 @@ async function processWebhookEvent(event) {
     if (event.event === 'charge.success' && channelOf(data) === DEDICATED_CHANNEL) await processDeposit(String(data.reference || ''));
     else if (ASSIGN_SUCCESS.includes(event.event)) await handleAssignSuccess(data);
     else if (ASSIGN_FAILED.includes(event.event)) await handleAssignFailed(data);
-    // Withdrawals (design/WITHDRAWALS.md §7): matched by our reference and re-verified with Paystack
-    // before anything changes. An unclear verify throws, so the event is retried.
-    else if (['transfer.success', 'transfer.failed', 'transfer.reversed'].includes(event.event)) {
-      await require('./withdrawalService').handleTransferEvent(data, 'webhook');
-    }
-    // Anything else (e.g. Pay with Transfer) is only recorded.
+    // Anything else (e.g. Pay with Transfer, transfer.* events: withdrawals are paid by hand) is only recorded.
     await db.query(`UPDATE webhook_events SET processing_status='processed', processed_at=now(), last_error=NULL WHERE id=$1`, [ins.rows[0].id]);
   } catch (error) {
     await db.query(`UPDATE webhook_events SET processing_status='failed', last_error=$2 WHERE id=$1`,

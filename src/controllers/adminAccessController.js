@@ -23,6 +23,3 @@ exports.resolveHeldDeposit = asyncHandler(async (req, res) =>
   res.json(await heldTransfers.resolveDeposit(req.user.id, req.params.id, req.body.action, req.body.note)));
 exports.resolveHeldPaystackDeposit = asyncHandler(async (req, res) =>
   res.json(await heldTransfers.resolvePaystackDeposit(req.user.id, req.params.id, req.body.action, req.body.note)));
-// Large-withdrawal review (design/WITHDRAWALS.md §5.7): approve sends with the original reference.
-exports.reviewWithdrawal = asyncHandler(async (req, res) =>
-  res.json(await require('../services/withdrawalService').review(req.user.id, req.params.id, req.body.action, req.body.note)));

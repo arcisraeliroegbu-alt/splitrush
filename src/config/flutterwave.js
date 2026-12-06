@@ -61,25 +61,6 @@ async function verifyByTransactionId(transactionId) {
 
 // Refunds are credited to the SplitRush wallet (agreed rule), so no provider refund call exists here.
 
-// Bank transfer for an admin-approved withdrawal. Only used when PAYOUTS_ENABLED=true (custody confirmed).
-// A 4xx answer is an explicit refusal (nothing was created): TRANSFER_REJECTED. Any other failure leaves
-// the outcome unknown (TRANSFER_UNCERTAIN) and must never be retried blindly.
-async function createTransfer({ reference, amount, currency, beneficiary, accountBank, accountNumber, beneficiaryName, narration }) {
-  const payload = beneficiary
-    ? { reference, amount, currency, beneficiary, narration }
-    : { reference, amount, currency, account_bank: accountBank, account_number: accountNumber, beneficiary_name: beneficiaryName, narration };
-  let res;
-  let body;
-  try {
-    ({ res, body } = await call('/transfers', { method: 'POST', body: JSON.stringify(payload) }));
-  } catch (e) {
-    throw new AppError(502, e.message, 'TRANSFER_UNCERTAIN');
-  }
-  if (res.ok && body.status === 'success' && body.data) return body.data;
-  const rejected = res.status >= 400 && res.status < 500;
-  throw new AppError(502, body.message || 'Flutterwave could not create the transfer', rejected ? 'TRANSFER_REJECTED' : 'TRANSFER_UNCERTAIN');
-}
-
 // Nigerian banks for withdrawal accounts (GET /v3/banks/:country, "Get all banks").
 async function getBanks(country = 'NG') {
   const { res, body } = await call(`/banks/${encodeURIComponent(country)}`);
@@ -271,7 +252,6 @@ module.exports = {
   initializePayment,
   verifyByReference,
   verifyByTransactionId,
-  createTransfer,
   getBanks,
   createDynamicVirtualAccount,
   createPayoutSubaccount,

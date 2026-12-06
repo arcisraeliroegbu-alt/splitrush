@@ -96,13 +96,6 @@ router.post('/held-paystack-deposits/:id/resolve', id, notOwn('paystack_deposit'
 router.post('/contact-messages/:id/status', id, notOwn('contact_message'),
   validate(z.object({ status: z.enum(['new', 'handled']) }).strict()),
   asyncHandler(async (req, res) => res.json(await contactService.setStatus(req.user.id, req.params.id, req.body.status))));
-// Large withdrawals (design/WITHDRAWALS.md §5.7): approve sends with the original reference; reject
-// returns the money once. A reason is required to reject. Never your own withdrawal.
-router.post('/withdrawals/:id/review', id, notOwn('withdrawal'), validate(z.object({
-  action: z.enum(['approve', 'reject']),
-  note: z.string().trim().max(1000).optional(),
-}).strict().refine((b) => b.action === 'approve' || (b.note && b.note.length >= 10), { message: 'Give a reason (at least 10 characters) when rejecting', path: ['note'] })),
-access.reviewWithdrawal);
 // Payout accounts whose bank name didn't match the member's name (design/SETTINGS.md S1).
 // Payout account reviews (design/WITHDRAWALS.md §4D.5): approve, reject with a listed reason, or ask
 // for more information. Admin role (router.use above), CSRF (app-wide), never your own account.

@@ -15,7 +15,6 @@
 const crypto = require('crypto');
 const db = require('../config/database');
 const C = require('../config/constants');
-const paystack = require('../config/paystack');
 const { getSetting } = require('../config/settings');
 const pins = require('./pinService');
 const { notify, notifyAdmins } = require('./notificationService');
@@ -89,9 +88,6 @@ function accountProblem(a) {
   if (!a) return new AppError(404, 'Add a payout account first.', 'NO_PAYOUT_ACCOUNT');
   if (a.status === 'pending_review') return new AppError(403, "Your payout account is being reviewed. You can withdraw once it's approved.", 'PAYOUT_ACCOUNT_NOT_VERIFIED');
   if (a.status !== 'verified') return new AppError(403, 'Please add a bank account in your own name.', 'PAYOUT_ACCOUNT_NOT_VERIFIED');
-  if (a.bank_provider !== 'paystack' || !a.recipient_code) {
-    return new AppError(409, 'Please add your bank account again so we can send withdrawals to it.', 'PAYOUT_ACCOUNT_NEEDS_UPDATE');
-  }
   if (a.on_hold) {
     return new AppError(403, `For your security, withdrawals to your new account are available from ${lagosDateTime(a.withdrawals_enabled_at)}.`, 'ACCOUNT_COOLING_OFF');
   }
@@ -300,9 +296,7 @@ async function request(user, { amount, source, pin }, idempotencyKey) {
     }
     throw error;
   }
-  if (!created.repeated && !created.row.requires_review) {
-    await send(created.row.id, 'api').catch((e) => console.error('[withdrawal] send after request', e.code || e.message));
-  }
+  // Nothing is sent automatically: withdrawals are paid by hand (design/WITHDRAWALS.md v2.0).
   const fresh = await findById(db, created.row.id);
   return { ...publicView(fresh), repeated: created.repeated };
 }
@@ -330,68 +324,6 @@ function publicView(w) {
 }
 
 // ---- Sending (§5.5) ------------------------------------------------------------------------------------
-async function send(withdrawalId, source = 'api') {
-  if (!payoutsEnabled()) return { id: withdrawalId, sent: false, reason: 'payouts_disabled' };
-  const w = await db.withTransaction(async (c) => {
-    const { rows: [row] } = await c.query('SELECT * FROM wallet_withdrawals WHERE id=$1 FOR UPDATE', [withdrawalId]);
-    if (!row || row.provider !== 'paystack' || row.status !== 'pending') return null;
-    if (row.requires_review && row.review_decision !== 'approved') return null;
-    // If the process dies mid-call, the job finds this row after the retry time and verifies first.
-    await c.query(
-      `UPDATE wallet_withdrawals SET attempt_count = attempt_count + 1, next_attempt_at = now() + make_interval(secs => $2), updated_at = now() WHERE id=$1`,
-      [row.id, C.WITHDRAWAL_RETRY_UNCERTAIN_MS / 1000]);
-    return row;
-  });
-  if (!w) return { id: withdrawalId, sent: false };
-  const r = await paystack.initiateTransfer({ amount: Number(w.net_amount), recipient: w.recipient_code, reference: w.reference, reason: 'SplitRush withdrawal' });
-  if (r.outcome === 'ok') {
-    await adopt(w.id, r.data, source, { fromInitiate: true });
-    return { id: w.id, sent: true };
-  }
-  if (r.outcome === 'refused' && /balance is not enough/i.test(r.message)) {
-    // W5-A: keep the money reserved, keep 'pending', retry later with the SAME reference.
-    await db.withTransaction(async (c) => {
-      await c.query(
-        `UPDATE wallet_withdrawals SET next_attempt_at = now() + make_interval(secs => $2), initiation_uncertain = false, updated_at = now() WHERE id=$1`,
-        [w.id, C.WITHDRAWAL_RETRY_LOW_BALANCE_MS / 1000]);
-      await alertOnce(c, w.id, 'paystack_balance_low', 'The Paystack balance is too low to send withdrawals. Top it up; waiting withdrawals are retried automatically.');
-    });
-    return { id: w.id, sent: false, reason: 'low_balance' };
-  }
-  if (r.outcome === 'refused') {
-    // A duplicate reference or anything unclear: does Paystack already have this transfer? Adopt it.
-    let v;
-    try { v = await paystack.verifyTransfer(w.reference); } catch { v = null; }
-    if (v && v.found) { await adopt(w.id, v.data, source); return { id: w.id, sent: true }; }
-    if (!v) { await markUncertain(w.id); return { id: w.id, sent: false, reason: 'uncertain' }; }
-    const badDetails = /bank code|account|recipient/i.test(r.message);
-    await db.withTransaction(async (c) => {
-      const { rows: [row] } = await c.query('SELECT * FROM wallet_withdrawals WHERE id=$1 FOR UPDATE', [w.id]);
-      await transition(c, row, 'failed', {
-        source, reason: badDetails ? 'Bank details could not be used' : 'Paystack refused the transfer',
-        userNote: badDetails ? 'Please check your payout account in Settings.' : null,
-      });
-    });
-    return { id: w.id, sent: false, reason: 'refused' };
-  }
-  await markUncertain(w.id);                     // timeout / 5xx: unknown; the job decides, same reference
-  return { id: w.id, sent: false, reason: 'uncertain' };
-}
-
-async function markUncertain(id) {
-  await db.query(
-    `UPDATE wallet_withdrawals SET initiation_uncertain = true, next_attempt_at = now() + make_interval(secs => $2), updated_at = now()
-      WHERE id=$1 AND status='pending'`, [id, C.WITHDRAWAL_RETRY_UNCERTAIN_MS / 1000]);
-}
-
-// At most one alert per withdrawal per WITHDRAWAL_ALERT_EVERY_MS (W8: admin bell + email).
-async function alertOnce(c, withdrawalId, type, message) {
-  const { rowCount } = await c.query(
-    `UPDATE wallet_withdrawals SET last_alert_at = now()
-      WHERE id=$1 AND (last_alert_at IS NULL OR last_alert_at < now() - make_interval(secs => $2))`, [withdrawalId, C.WITHDRAWAL_ALERT_EVERY_MS / 1000]);
-  if (rowCount) await notifyAdmins(c, type, message, { withdrawalId });
-}
-
 // ---- State machine (§9) ----------------------------------------------------------------------------------
 const NEXT = {
   pending: ['processing', 'failed', 'rejected'],
@@ -399,10 +331,7 @@ const NEXT = {
   successful: ['reversed'],
   failed: [], reversed: [], rejected: [],
 };
-const FROM_PAYSTACK = {
-  pending: 'processing', received: 'processing', queued: 'processing', otp: 'processing',
-  success: 'successful', failed: 'failed', abandoned: 'failed', blocked: 'failed', rejected: 'rejected', reversed: 'reversed',
-};
+
 
 // The ONLY function that changes a withdrawal's status. `w` must be locked FOR UPDATE by the caller.
 // Returns true if the status changed. Releases money (once) on failed/reversed/rejected.
@@ -463,199 +392,6 @@ async function release(c, w, from, to, reason, userNote) {
   return true;
 }
 
-// Applies Paystack's view of a transfer (from POST /transfer, or GET /transfer/verify after a webhook or
-// in the job). Checks amount, currency and recipient against our row first: a mismatch moves no money.
-async function adopt(withdrawalId, data, source, { fromInitiate = false } = {}) {
-  return db.withTransaction(async (c) => {
-    const { rows: [w] } = await c.query('SELECT * FROM wallet_withdrawals WHERE id=$1 FOR UPDATE', [withdrawalId]);
-    if (!w || w.provider !== 'paystack') return { ignored: true };
-    const paystackStatus = String(data.status || '').toLowerCase();
-    let target = FROM_PAYSTACK[paystackStatus];
-    if (!target) return { ignored: true };
-    // The initiate response (POST /transfer) gives `recipient` as Paystack's numeric id, not our
-    // RCP_ code (seen in test mode), so only verified data (recipient object) is compared.
-    if (!fromInitiate) {
-      const recipient = typeof data.recipient === 'string' ? data.recipient : data.recipient && data.recipient.recipient_code;
-      const mismatch = (data.amount !== undefined && Number(data.amount) !== Number(w.net_amount))
-        || (data.currency && data.currency !== 'NGN')
-        || (data.reference && data.reference !== w.reference)
-        || (recipient && recipient !== w.recipient_code);
-      if (mismatch) {
-        await alertOnce(c, w.id, 'withdrawal_mismatch', 'A Paystack transfer did not match its withdrawal (amount or recipient). Nothing was changed; please check it.');
-        return { mismatch: true };
-      }
-    }
-    // A 200 from POST /transfer is never final, whatever data.status says (§5.5).
-    if (fromInitiate && target !== 'processing') target = 'processing';
-    if (data.transfer_code && !w.transfer_code) {
-      await c.query('UPDATE wallet_withdrawals SET transfer_code=$2, updated_at=now() WHERE id=$1', [w.id, String(data.transfer_code)]);
-    }
-    await c.query('UPDATE wallet_withdrawals SET paystack_status=$2, updated_at=now() WHERE id=$1', [w.id, paystackStatus]);
-    if (paystackStatus === 'otp') {
-      await alertOnce(c, w.id, 'transfer_otp', 'A withdrawal is waiting for a Paystack OTP. Turn off "Confirm transfers before sending" in the Paystack dashboard.');
-    }
-    // A final result for a row we never saw accepted passes through 'processing' first.
-    if (w.status === 'pending' && ['successful', 'reversed'].includes(target)) {
-      await transition(c, w, 'processing', { source, paystackStatus });
-    }
-    const reason = ['failed', 'rejected', 'reversed'].includes(target) ? `Paystack status: ${paystackStatus}` : null;
-    const changed = await transition(c, w, target, { source, paystackStatus, reason });
-    return { changed, status: w.status };
-  });
-}
-
-// transfer.success / transfer.failed / transfer.reversed: the payload is only a hint. Matched by our
-// reference, then re-verified with Paystack before anything changes. An API problem throws (retry later).
-async function handleTransferEvent(data, source = 'webhook') {
-  const reference = data && data.reference ? String(data.reference) : '';
-  if (!/^wd_[a-z0-9_-]{13,47}$/.test(reference)) return { ignored: true };
-  const { rows: [w] } = await db.query(`SELECT id FROM wallet_withdrawals WHERE reference=$1 AND provider='paystack'`, [reference]);
-  if (!w) return { ignored: true };
-  const v = await paystack.verifyTransfer(reference);
-  if (!v.found) return { ignored: true };
-  return adopt(w.id, v.data, source);
-}
-
-// ---- Reconciliation (Part 8, W9: every 10 minutes) -----------------------------------------------------
-// Settles withdrawals whose webhook was late or lost, and sends what is due. Runs under the job's
-// advisory lock (one instance at a time); each row is then locked by send()/adopt() themselves.
-//   pending, never tried            -> send (only while PAYOUTS_ENABLED)
-//   pending, tried before and due   -> Verify Transfer first: adopt Paystack's result, or (not found)
-//                                      send again with the SAME reference (low balance: check first)
-//   processing, quiet for 5 minutes -> Verify Transfer -> final result via transition(); still in
-//                                      progress after 2h -> alert; after 24h -> "stuck" alert
-async function reconcile({ batch = 20 } = {}) {
-  if (!paystack.configured()) return { checked: 0 };
-  const summary = { sent: 0, adopted: 0, alerts: 0, checked: 0 };
-  const { rows: due } = await db.query(
-    `SELECT id, attempt_count, initiation_uncertain FROM wallet_withdrawals
-      WHERE provider='paystack' AND status='pending' AND (NOT requires_review OR review_decision='approved')
-        AND (next_attempt_at IS NULL OR next_attempt_at <= now())
-      ORDER BY created_at LIMIT $1`, [batch]);
-  for (const w of due) {
-    summary.checked += 1;
-    try {
-      if (w.attempt_count === 0 && !w.initiation_uncertain) {
-        if (payoutsEnabled() && (await send(w.id, 'reconcile')).sent) summary.sent += 1;
-        continue;
-      }
-      const { rows: [row] } = await db.query('SELECT * FROM wallet_withdrawals WHERE id=$1', [w.id]);
-      const v = await paystack.verifyTransfer(row.reference);           // throws when unclear: try next run
-      if (v.found) { await adopt(row.id, v.data, 'reconcile'); summary.adopted += 1; continue; }
-      if (!payoutsEnabled()) continue;
-      const balance = await paystack.fetchBalance();
-      if (balance !== null && balance < Number(row.amount)) {              // amount = net + fee
-        await db.withTransaction(async (c) => {
-          await c.query(`UPDATE wallet_withdrawals SET next_attempt_at = now() + make_interval(secs => $2), updated_at = now() WHERE id=$1`,
-            [row.id, C.WITHDRAWAL_RETRY_LOW_BALANCE_MS / 1000]);
-          await alertOnce(c, row.id, 'paystack_balance_low', 'The Paystack balance is too low to send withdrawals. Top it up; waiting withdrawals are retried automatically.');
-        });
-        summary.alerts += 1;
-        continue;
-      }
-      if ((await send(row.id, 'reconcile')).sent) summary.sent += 1;
-    } catch (error) {
-      console.error('[withdrawals] reconcile pending', w.id, error.code || error.message);
-    }
-  }
-  const { rows: inFlight } = await db.query(
-    `SELECT id, reference, created_at FROM wallet_withdrawals
-      WHERE provider='paystack' AND status='processing' AND updated_at < now() - make_interval(secs => $1)
-      ORDER BY updated_at LIMIT $2`, [C.WITHDRAWAL_RECONCILE_AFTER_MS / 1000, batch]);
-  for (const w of inFlight) {
-    summary.checked += 1;
-    try {
-      const v = await paystack.verifyTransfer(w.reference);
-      if (v.found) {
-        const result = await adopt(w.id, v.data, 'reconcile');
-        if (result.changed) { summary.adopted += 1; continue; }
-      }
-      const age = Date.now() - new Date(w.created_at);
-      if (age > C.WITHDRAWAL_ALERT_AFTER_MS) {
-        await db.withTransaction(async (c) => {
-          await c.query('UPDATE wallet_withdrawals SET updated_at = now() WHERE id=$1', [w.id]);
-          await alertOnce(c, w.id, age > C.WITHDRAWAL_STUCK_MS ? 'transfer_stuck' : 'transfer_slow',
-            age > C.WITHDRAWAL_STUCK_MS
-              ? 'A withdrawal has been processing for over 24 hours. Check it in the Paystack dashboard.'
-              : `A withdrawal is still processing after ${Math.round(C.WITHDRAWAL_ALERT_AFTER_MS / C.HOUR)} hours${v.found ? '' : ' and Paystack has no record of it'}.`);
-        });
-        summary.alerts += 1;
-      }
-    } catch (error) {
-      console.error('[withdrawals] reconcile processing', w.id, error.code || error.message);
-    }
-  }
-  return summary;
-}
-
-// ---- Transfer approval URL (W4, design/WITHDRAWALS.md Part 6) --------------------------------------------
-// What Paystack really sends (seen in test mode, 2026-12-05; differs from design/PAYSTACK_REFERENCE.md §7):
-// a signed event { event: 'transferrequest.approval-required', data: { transfers: [ { reference, amount,
-// currency, status: 'received', transfer_code, recipient: { recipientCode, ... } } ], details: { body:
-// <our POST /transfer body> } } }. A flat transfer body (as the reference describes) is also understood.
-// Approve only if EVERY transfer is a withdrawal we created that is still in flight, with the same amount
-// (kobo), currency and recipient. Indexed lookups plus a small update; no outside calls, no emails
-// (Paystack marks slow answers 'blocked'). Anything unclear is refused: the money then comes back.
-const recipientOf = (r) => (typeof r === 'string' ? r : r && (r.recipient_code || r.recipientCode || r.code)) || null;
-function approvalItems(body) {
-  if (body && body.event === 'transferrequest.approval-required' && body.data && Array.isArray(body.data.transfers)) {
-    return { items: body.data.transfers, original: body.data.details && body.data.details.body };
-  }
-  if (body && typeof body.reference === 'string') return { items: [body], original: null };
-  return { items: [], original: null };
-}
-async function approvalCheck(body) {
-  const { items, original } = approvalItems(body);
-  if (!items.length || items.length > 20) return { approved: false, reason: items.length ? 'too many transfers' : 'no transfer in the request' };
-  const seen = [];
-  let reason = null;
-  for (const t of items) {
-    const reference = t && typeof t.reference === 'string' ? t.reference : '';
-    if (!/^wd_[a-z0-9_-]{13,47}$/.test(reference)) { reason = 'unknown reference'; break; }
-    const { rows: [w] } = await db.query(
-      `SELECT id, provider, status, net_amount, recipient_code FROM wallet_withdrawals WHERE reference=$1`, [reference]);
-    if (w) seen.push(w.id);
-    const recipient = recipientOf(t.recipient);
-    if (!w || w.provider !== 'paystack') reason = 'unknown reference';
-    else if (!['pending', 'processing'].includes(w.status)) reason = `withdrawal is ${w.status}`;
-    else if (!Number.isInteger(Number(t.amount)) || Number(t.amount) !== Number(w.net_amount)) reason = 'amount mismatch';
-    else if (t.currency && t.currency !== 'NGN') reason = 'currency mismatch';
-    else if (!recipient || recipient !== w.recipient_code) reason = 'recipient mismatch';
-    // The original request Paystack is about to carry out must say the same (single transfers only).
-    else if (original && items.length === 1 && (original.reference !== reference || Number(original.amount) !== Number(w.net_amount)
-      || recipientOf(original.recipient) !== w.recipient_code)) reason = 'request mismatch';
-    if (reason) break;
-  }
-  const approved = !reason;
-  if (seen.length) {
-    await db.query('UPDATE wallet_withdrawals SET approval_checked_at=now(), approval_result=$2 WHERE id = ANY($1)',
-      [seen, approved ? 'approved' : 'rejected']).catch(() => {});
-  }
-  return { approved, reason: reason || 'matches the withdrawal' };
-}
-
-// ---- Admin review of large withdrawals (§5.7) ----------------------------------------------------------
-async function review(adminId, withdrawalId, action, reason) {
-  const result = await db.withTransaction(async (c) => {
-    const { rows: [w] } = await c.query('SELECT * FROM wallet_withdrawals WHERE id=$1 FOR UPDATE', [withdrawalId]);
-    if (!w || w.provider !== 'paystack') throw new AppError(404, 'Withdrawal not found');
-    if (w.status !== 'pending' || !w.requires_review || w.review_decision) throw new AppError(409, 'This withdrawal is not waiting for review', 'NOT_PENDING');
-    if (action === 'approve') {
-      await c.query(`UPDATE wallet_withdrawals SET review_decision='approved', reviewed_by=$2, reviewed_at=now(), review_note=$3, updated_at=now() WHERE id=$1`,
-        [w.id, adminId, reason || null]);
-      await notify(c, w.user_id, 'withdrawal_approved', `Your withdrawal of ${naira(w.amount)} was approved and is being sent.`, { withdrawalId: w.id });
-    } else {
-      await c.query(`UPDATE wallet_withdrawals SET review_decision='rejected', reviewed_by=$2, reviewed_at=now(), review_note=$3, updated_at=now() WHERE id=$1`,
-        [w.id, adminId, reason]);
-      await transition(c, w, 'rejected', { source: 'admin', reason });
-    }
-    await audit(c, { userId: adminId, action: `withdrawal.review_${action}`, entityType: 'wallet_withdrawal', entityId: w.id, details: { amount: w.amount, reason: reason || null } });
-    return { id: w.id, decision: action };
-  });
-  if (action === 'approve') await send(withdrawalId, 'admin').catch((e) => console.error('[withdrawal] send after approval', e.code || e.message));
-  return result;
-}
-
 // ---- History (§10.3) ------------------------------------------------------------------------------------
 async function list(userId, limit = 50) {
   const { rows } = await db.query(
@@ -665,6 +401,5 @@ async function list(userId, limit = 50) {
 }
 
 module.exports = {
-  transferFee, amountsFor, limits, status, quote, request, send, transition, adopt, handleTransferEvent, approvalCheck, review, list, reconcile,
-  publicView, displayStatus, NEXT, FROM_PAYSTACK, alertOnce,
+  transferFee, amountsFor, limits, status, quote, request, transition, list, publicView, displayStatus, NEXT,
 };

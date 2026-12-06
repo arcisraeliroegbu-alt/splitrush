@@ -297,16 +297,7 @@ async function save(userId, { bankCode, accountNumber }, grantToken) {
   const accountName = await resolveName(bank.code, accountNumber);
   const fp = fingerprint(bank.code, accountNumber);
   const enc = encryptAccountNumber(accountNumber);
-  // The grant is checked (not used up) before Paystack is asked for a recipient, so nobody can create
-  // recipients without confirming it's them; it is consumed inside the transaction below.
-  await reauth.peek(userId, 'payout_account', grantToken);
-  let recipientCode;
-  try {
-    ({ recipientCode } = await paystack.createRecipient({ name: accountName, accountNumber, bankCode: bank.code }));
-  } catch (error) {
-    if (error.code === 'RECIPIENT_REFUSED') throw new AppError(422, RESOLVE_FAILED, 'RECIPIENT_REFUSED');
-    throw new AppError(502, "We couldn't save this account right now. Please try again in a few minutes.", 'PAYSTACK_UNCERTAIN');
-  }
+  // No Paystack transfer recipient: withdrawals are paid by hand (design/WITHDRAWALS.md v2.0).
   return db.withTransaction(async (c) => {
     const user = await legalNameOf(c, userId, true);
     await reauth.consume(c, userId, 'payout_account', grantToken);
@@ -350,11 +341,11 @@ async function save(userId, { bankCode, accountNumber }, grantToken) {
       `INSERT INTO withdrawal_accounts(user_id, bank_name, bank_code, account_number, account_name, verified,
               account_last4, account_number_enc, account_number_nonce, account_number_tag, account_number_key_version,
               status, name_matched, is_active, withdrawals_enabled_at, account_fingerprint, review_flags, replaces_account_id,
-              bank_provider, recipient_code)
-       VALUES ($1,$2,$3,NULL,$4,true,$5,$6,$7,$8,$9,$10,$11,$12, now() + make_interval(secs => $13),$14,$15,$16,'paystack',$17)
+              bank_provider)
+       VALUES ($1,$2,$3,NULL,$4,true,$5,$6,$7,$8,$9,$10,$11,$12, now() + make_interval(secs => $13),$14,$15,$16,'paystack')
        RETURNING *`,
       [userId, bank.name, bank.code, accountName, enc.last4, enc.enc, enc.nonce, enc.tag, enc.keyVersion,
-        status, matched, !waitsForReview, holdSecs, fp, flags, waitsForReview ? current.id : null, recipientCode]);
+        status, matched, !waitsForReview, holdSecs, fp, flags, waitsForReview ? current.id : null]);
     const saved = view(row);
     await audit(c, {
       userId, action: isChange ? 'payout_account.changed' : 'payout_account.added', entityType: 'withdrawal_account', entityId: row.id,
