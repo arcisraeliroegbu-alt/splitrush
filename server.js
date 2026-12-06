@@ -17,6 +17,12 @@ if (provider === 'paystack') {
     if (!process.env[k]) { console.error(`Missing required env var for PAYMENT_PROVIDER=paystack: ${k}`); process.exit(1); }
   });
 }
+// Printing email codes in the terminal is for local development only (src/utils/devCodes.js).
+if (process.env.DEV_SHOW_EMAIL_CODES === 'true' && process.env.NODE_ENV === 'production') {
+  console.error('DEV_SHOW_EMAIL_CODES must not be true in production');
+  process.exit(1);
+}
+if (process.env.DEV_SHOW_EMAIL_CODES === 'true') console.warn('[dev] DEV_SHOW_EMAIL_CODES is on: email codes that cannot be sent are printed here.');
 if (!process.env.APP_URL && !process.env.APP_BASE_URL) {
   console.error('Missing required env var: APP_URL');
   process.exit(1);

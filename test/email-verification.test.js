@@ -179,3 +179,28 @@ it('Google sign-ups (verified by Google) and verified members are never stopped;
   const page = await call('GET', '/home/verify-email?next=https%3A%2F%2Fevil.example', { cookie: cookieFor(old) });
   assert.ok(page.text.includes('data-next="/home"'));
 });
+
+it('development only: with DEV_SHOW_EMAIL_CODES a code that can\'t be emailed is printed in the terminal and still works; never in production', async () => {
+  const devCodes = require('../src/utils/devCodes');
+  const printed = [];
+  const originalWarn = console.warn;
+  failSending = true;
+  process.env.DEV_SHOW_EMAIL_CODES = 'true';
+  console.warn = (line) => { printed.push(String(line)); };
+  let u;
+  try {
+    u = await signUp();
+    assert.equal(u.res.body.emailVerificationSent, true);
+    const line = printed.find((l) => l.includes(u.email));
+    assert.match(line, /^\[dev\] Email verification code for .+: \d{6} /);
+    const code = line.match(/: (\d{6}) /)[1];
+    assert.equal((await call('POST', '/api/auth/email-verification', { cookie: u.cookie, body: { code } })).status, 200);
+    process.env.NODE_ENV = 'production';
+    assert.equal(devCodes.enabled(), false, 'never in production');
+  } finally {
+    failSending = false;
+    console.warn = originalWarn;
+    delete process.env.DEV_SHOW_EMAIL_CODES;
+    process.env.NODE_ENV = 'development';
+  }
+});

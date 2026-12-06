@@ -18,6 +18,7 @@ const db = require('../config/database');
 const C = require('../config/constants');
 const { AppError } = require('../utils/errors');
 const { WRONG_PASSWORD } = require('../utils/confirmPassword');
+const devCodes = require('../utils/devCodes');
 
 const PURPOSES = ['payout_account', 'legal_name', 'pin_set', 'pin_reset'];
 const COOKIE = 'reauth';
@@ -46,7 +47,7 @@ async function sendCode(userId, purpose, emailService = require('./emailService'
   if (await methodFor(userId, purpose) !== 'email_code' && purpose !== 'pin_reset') {
     throw new AppError(409, 'Enter your password to confirm it\'s you.', 'USE_PASSWORD');
   }
-  if (!emailService.isConfigured()) throw new AppError(503, 'We can\'t send codes right now. Please try again later.', 'EMAIL_UNAVAILABLE');
+  if (!emailService.isConfigured() && !devCodes.enabled()) throw new AppError(503, 'We can\'t send codes right now. Please try again later.', 'EMAIL_UNAVAILABLE');
   const code = String(crypto.randomInt(0, 1000000)).padStart(6, '0');
   const user = await db.withTransaction(async (c) => {
     const { rows: [u] } = await c.query('SELECT id, email, first_name, full_name FROM users WHERE id=$1 FOR UPDATE', [userId]);
@@ -64,8 +65,14 @@ async function sendCode(userId, purpose, emailService = require('./emailService'
   });
   const name = user.first_name || String(user.full_name || '').split(/\s+/)[0] || 'there';
   try {
+    if (!emailService.isConfigured()) throw new Error('email not configured');
     await emailService.sendConfirmationCode(user.email, name, code);
   } catch (error) {
+    if (devCodes.enabled()) {                 // local development only: keep the code, show it in the terminal
+      devCodes.show(`"Confirm it's you" (${purpose})`, user.email, code);
+      return { method: 'email_code', email: maskEmail(user.email), resendAfterSeconds: C.REAUTH_CODE_GAP_MS / 1000, devShown: true,
+        message: `We couldn't email ${maskEmail(user.email)}, so (development only) the code is in the server terminal. It expires in 10 minutes.` };
+    }
     await db.query('UPDATE reauth_codes SET used_at = now() WHERE user_id=$1 AND purpose=$2 AND used_at IS NULL', [userId, purpose]);
     console.error('Confirmation code delivery failed:', error.message);
     throw new AppError(503, 'We couldn\'t send the code. Please try again later.', 'EMAIL_SEND_FAILED');

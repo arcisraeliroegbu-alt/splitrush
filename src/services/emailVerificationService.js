@@ -10,6 +10,7 @@ const db = require('../config/database');
 const C = require('../config/constants');
 const { AppError } = require('../utils/errors');
 const { audit } = require('../utils/audit');
+const devCodes = require('../utils/devCodes');
 
 const CODE_MS = 10 * 60 * 1000;
 const MAX_ATTEMPTS = 5;
@@ -36,7 +37,7 @@ async function status(userId) {
 
 // Sends (or re-sends) a code. Throws CODE_TOO_SOON / RATE_LIMITED / EMAIL_UNAVAILABLE.
 async function sendCode(userId, emailService = require('./emailService')) {
-  if (!emailService.isConfigured()) throw new AppError(503, "We can't send emails right now. Please try again later or contact support.", 'EMAIL_UNAVAILABLE');
+  if (!emailService.isConfigured() && !devCodes.enabled()) throw new AppError(503, "We can't send emails right now. Please try again later or contact support.", 'EMAIL_UNAVAILABLE');
   const code = String(crypto.randomInt(0, 1000000)).padStart(6, '0');
   const user = await db.withTransaction(async (c) => {
     const { rows: [u] } = await c.query('SELECT id, email, first_name, full_name, email_verified FROM users WHERE id=$1 FOR UPDATE', [userId]);
@@ -53,8 +54,14 @@ async function sendCode(userId, emailService = require('./emailService')) {
     return { ...u, codeId: inserted.id };
   });
   try {
+    if (!emailService.isConfigured()) throw new Error('email not configured');
     await emailService.sendEmailVerificationCode(user.email, firstName(user), code);
   } catch (error) {
+    if (devCodes.enabled()) {                 // local development only: keep the code, show it in the terminal
+      devCodes.show('Email verification', user.email, code);
+      return { email: maskEmail(user.email), resendAfterSeconds: C.REAUTH_CODE_GAP_MS / 1000, devShown: true,
+        message: `We couldn't email ${maskEmail(user.email)}, so (development only) the code is in the server terminal. It expires in 10 minutes.` };
+    }
     // A code that never reached the member doesn't count towards the 60-second wait or the hourly limit.
     await db.query('DELETE FROM email_verification_codes WHERE id=$1', [user.codeId]);
     console.error('Email verification code delivery failed:', error.message);
