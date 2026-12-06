@@ -80,10 +80,8 @@
 .settings-links { display: flex; flex-wrap: wrap; gap: 8px 20px; font-size: .9375rem; font-weight: 500; }
 .settings-links a { display: inline-block; padding: 6px 0; }
 
-/* Dialogs: payout account step label and bank list */
+/* Dialogs: step label */
 .settings-step { margin: -8px 0 16px; color: var(--gray-500); font-size: .875rem; font-weight: 600; }
-.settings-dialog select[size] { min-height: 180px; padding: 6px; }
-.settings-dialog select[size] option { padding: 8px 10px; border-radius: 8px; }
 .settings-dialog [hidden] { display: none !important; }
 .settings-dialog .share-input { font-size: 16px; }     /* no zoom on iOS */
 .settings-dialog .settings-pin { max-width: 200px; letter-spacing: .4em; font-variant-numeric: tabular-nums; }

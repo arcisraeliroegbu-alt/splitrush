@@ -6,7 +6,7 @@
 //   confirmIt(form, purpose, method)     "Confirm it's you": password and/or emailed code -> a grant
 //                                        (HttpOnly cookie set by the server; nothing is kept here)
 //   wireConfirmBlocks(scope)             Send-code buttons and code fields inside [data-confirm-block]
-//   bankPicker(select, search, onError)  the server's bank list with a search box
+//   bankPicker({input,list,value}, onError)  bank search field with an overlay dropdown
 // Nothing sensitive is stored: PINs, passwords, codes and account numbers stay in the open form only.
 (() => {
   const csrfToken = () => document.cookie.split('; ').find((row) => row.startsWith('csrf_token='))?.split('=')[1] || '';
@@ -131,31 +131,100 @@
     });
   }
 
-  // The bank list comes from our server (cached there); filtered as the user types.
-  function bankPicker(select, search, onError) {
+  // Bank field: a search box with an overlay dropdown (combobox). The bank list comes from our server
+  // (cached there). Typing filters it; choosing a bank fills the box with its name, closes the list and
+  // sets the hidden `value` input (the form's bankCode), firing 'change' on it so the account lookup runs.
+  // The list floats over the form (absolutely positioned), so nothing below it moves.
+  //   bankPicker({ input, list, value }, onError) -> { load(), reset() }
+  const MAX_SHOWN = 50;
+  function bankPicker({ input, list, value }, onError) {
     let banks = null;
-    function render() {
-      const query = search.value.trim().toLowerCase();
-      const current = select.value;
-      const shown = (banks || []).filter((b) => b.name.toLowerCase().includes(query));
-      select.replaceChildren(...shown.map((b) => new Option(b.name, b.code, false, b.code === current)));
-      if (!shown.length) select.append(new Option('No bank matches your search', ''));
-      // Searching only filters; when exactly one bank is left, choose it (and tell listeners).
-      if (query && shown.length === 1 && select.value !== shown[0].code) {
-        select.value = shown[0].code;
-        select.dispatchEvent(new Event('change', { bubbles: true }));
-      }
+    let shown = [];
+    let active = -1;
+    const chosenName = () => (banks || []).find((b) => b.code === value.value)?.name || '';
+    function setValue(code) {
+      if (value.value === code) return;
+      value.value = code;
+      value.dispatchEvent(new Event('change', { bubbles: true }));
     }
-    search.addEventListener('input', render);
+    function close() {
+      list.hidden = true;
+      input.setAttribute('aria-expanded', 'false');
+      input.removeAttribute('aria-activedescendant');
+      active = -1;
+    }
+    function highlight(index) {
+      active = index;
+      list.querySelectorAll('[role="option"]').forEach((li, i) => li.setAttribute('aria-selected', String(i === index)));
+      const li = list.children[index];
+      if (li && li.id) { input.setAttribute('aria-activedescendant', li.id); li.scrollIntoView({ block: 'nearest' }); }
+    }
+    function render() {
+      const query = input.value.trim().toLowerCase();
+      if (!banks) {
+        list.replaceChildren(Object.assign(document.createElement('li'), { className: 'bank-combo__empty', textContent: 'Loading banks…' }));
+      } else {
+        const all = banks.filter((b) => b.name.toLowerCase().includes(query));
+        shown = all.slice(0, MAX_SHOWN);
+        const items = shown.map((b, i) => {
+          const li = document.createElement('li');
+          li.id = `${list.id}-opt-${i}`;
+          li.className = 'bank-combo__option';
+          li.setAttribute('role', 'option');
+          li.setAttribute('aria-selected', 'false');
+          li.dataset.code = b.code;
+          li.textContent = b.name;
+          return li;
+        });
+        if (!shown.length) items.push(Object.assign(document.createElement('li'), { className: 'bank-combo__empty', textContent: 'No bank matches your search' }));
+        else if (all.length > shown.length) items.push(Object.assign(document.createElement('li'), { className: 'bank-combo__empty', textContent: 'Keep typing to see more banks' }));
+        list.replaceChildren(...items);
+      }
+      active = -1;
+      list.hidden = false;
+      input.setAttribute('aria-expanded', 'true');
+    }
+    function choose(index) {
+      const bank = shown[index];
+      if (!bank) return;
+      input.value = bank.name;
+      setValue(bank.code);
+      close();
+    }
+    // Opens when the member clicks or types (not when the step focuses the field for them).
+    input.addEventListener('click', () => { if (list.hidden) { input.select(); render(); } });
+    input.addEventListener('input', () => {
+      if (value.value && input.value !== chosenName()) setValue('');      // editing the name clears the choice
+      render();
+    });
+    input.addEventListener('keydown', (event) => {
+      if (event.key === 'ArrowDown') { event.preventDefault(); if (list.hidden) render(); highlight(Math.min(active + 1, shown.length - 1)); } else if (event.key === 'ArrowUp') { event.preventDefault(); highlight(Math.max(active - 1, 0)); } else if (event.key === 'Enter' && !list.hidden) {
+        event.preventDefault();                                            // never submit the form from here
+        choose(active >= 0 ? active : (shown.length === 1 ? 0 : -1));
+      } else if (event.key === 'Escape' && !list.hidden) {
+        event.preventDefault(); event.stopPropagation();                   // close the list, not the dialog
+        close();
+      } else if (event.key === 'Tab') close();
+    });
+    // mousedown (not click) so the choice lands before the input loses focus.
+    list.addEventListener('mousedown', (event) => {
+      const li = event.target.closest('[role="option"]');
+      if (!li) return;
+      event.preventDefault();
+      choose(shown.findIndex((b) => b.code === li.dataset.code));
+    });
+    input.addEventListener('blur', () => {
+      close();
+      if (value.value) input.value = chosenName();                         // show the chosen bank again
+    });
     return {
       async load() {
-        if (banks) { render(); return; }
-        try { banks = await api('/api/wallet/banks'); render(); } catch {
-          select.replaceChildren(new Option('Banks could not be loaded', ''));
+        if (banks) return;
+        try { banks = await api('/api/wallet/banks'); if (!list.hidden) render(); } catch {
           if (onError) onError("We couldn't load the bank list. Close this and try again.");
         }
       },
-      reset() { search.value = ''; render(); },
+      reset() { input.value = ''; setValue(''); close(); },
     };
   }
 

@@ -79,11 +79,13 @@
     <%# Account 4: bank details; the name comes from the bank and can't be edited %>
     <form class="share-form" data-ww-view="bank" hidden novalidate>
       <div class="share-field">
-        <label class="share-label" for="ww-bank-search">Bank</label>
-        <input class="share-input" id="ww-bank-search" type="search" placeholder="Search banks" autocomplete="off" aria-controls="ww-bank" data-ww-bank-search>
-        <select class="share-input" id="ww-bank" name="bankCode" size="6" aria-label="Choose your bank" aria-describedby="ww-bank-err" data-ww-bank-select required>
-          <option value="">Loading banks…</option>
-        </select>
+        <label class="share-label" for="ww-bank">Bank</label>
+        <div class="bank-combo">
+          <input class="share-input bank-combo__input" id="ww-bank" type="text" role="combobox" aria-autocomplete="list" aria-expanded="false"
+                 aria-controls="ww-bank-list" aria-describedby="ww-bank-err" autocomplete="off" spellcheck="false" placeholder="Search for your bank" data-ww-bank-input>
+          <ul class="bank-combo__list" id="ww-bank-list" role="listbox" aria-label="Banks" hidden data-ww-bank-list></ul>
+          <input type="hidden" name="bankCode" data-ww-bank-value>
+        </div>
         <p class="share-error" id="ww-bank-err" data-field-error="bankCode"></p>
       </div>
       <div class="share-field">

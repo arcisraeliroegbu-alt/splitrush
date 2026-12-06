@@ -319,7 +319,9 @@
   const mismatch = $('[data-ww-name-mismatch]');
   const looking = $('[data-ww-looking]');
   const submitAccount = $('[data-ww-submit-account]');
-  const banks = bankPicker($('[data-ww-bank-select]'), $('[data-ww-bank-search]'), (message) => { bankForm.querySelector('[data-form-error]').textContent = message; });
+  const bankInput = $('[data-ww-bank-input]');
+  const banks = bankPicker({ input: bankInput, list: $('[data-ww-bank-list]'), value: $('[data-ww-bank-value]') },
+    (message) => { bankForm.querySelector('[data-form-error]').textContent = message; });
   let lookup = 0;
   let resolved = null;
   function resetName() {
@@ -337,7 +339,7 @@
     if (!bankCode) {
       // Searching only filters the list: say so instead of doing nothing (no focus move while typing).
       bankForm.querySelector('[data-field-error="bankCode"]').textContent = 'Choose your bank from the list.';
-      bankForm.bankCode.setAttribute('aria-invalid', 'true');
+      bankInput.setAttribute('aria-invalid', 'true');
       return;
     }
     const mine = ++lookup;

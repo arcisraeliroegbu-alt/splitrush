@@ -82,3 +82,13 @@
 
 /* Earnings lists below the wallet */
 .earn-row__note { font-weight: 600; }
+
+/* Bank field: search box with an overlay dropdown. The list is absolutely positioned, so opening it,
+   filtering or choosing a bank never moves the Account number field or anything else. */
+.bank-combo { position: relative; }
+.bank-combo__input { width: 100%; }
+.bank-combo__list { position: absolute; top: calc(100% + 6px); left: 0; right: 0; z-index: 30; max-height: min(264px, 45vh); margin: 0; padding: 6px; overflow-y: auto; border: 1px solid var(--gray-100); border-radius: 12px; background: var(--white); box-shadow: 0 12px 32px rgba(17, 17, 18, .16); list-style: none; }
+.bank-combo__list[hidden] { display: none; }
+.bank-combo__option { padding: 11px 12px; border-radius: 8px; color: var(--gray-900); font-size: .9375rem; cursor: pointer; overflow-wrap: anywhere; }
+.bank-combo__option:hover, .bank-combo__option[aria-selected="true"] { background: var(--gray-50); }
+.bank-combo__empty { padding: 11px 12px; color: var(--gray-500); font-size: .875rem; }
