@@ -9,6 +9,7 @@ const path = require('path');
 const crypto = require('crypto');
 require('dotenv').config({ path: path.join(__dirname, '..', '.env') });
 process.env.PAYMENT_PROVIDER = 'flutterwave';
+delete process.env.DEV_SHOW_EMAIL_CODES;           // a local .env switch must not change these tests
 const { Client } = require('pg');
 
 const ADMIN_URL = process.env.TEST_DATABASE_ADMIN_URL || process.env.DATABASE_URL;
