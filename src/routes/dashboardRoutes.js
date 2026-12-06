@@ -69,6 +69,20 @@ router.get('/wallet-setup', authenticate, asyncHandler(async (req, res) => {
   });
 }));
 
+// Verify your email (owner decision, 2026-12-06): a password sign-up enters the 6-digit code emailed to
+// them before using SplitRush; every other signed-in page redirects here until then. `next` is only a
+// SplitRush page (or a listing being joined), never taken as-is from elsewhere.
+router.get('/verify-email', authenticate, asyncHandler(async (req, res) => {
+  const requested = String(req.query.next || '');
+  const next = isSafeReturnPath(requested) || JOIN_RETURN.test(requested) ? requested : '/home';
+  if (req.user.email_verified) return res.redirect(next);
+  const status = await require('../services/emailVerificationService').status(req.user.id);
+  res.set('Cache-Control', 'private, no-store');
+  return res.render('pages/verify-email', {
+    title: 'SplitRush | Verify your email', user: req.user, next, status, noindex: true, pageCss: ['dashboard', 'share', 'settings'], pageJs: ['verify-email'],
+  });
+}));
+
 // Report a Problem (design/FOOTER.md §17, owner decision: no new report system). Access problems use
 // the existing per-subscription report/case flow, so this page lists the signed-in user's OWN joined
 // subscriptions that can still be reported (live, or ended within the case window); payment,

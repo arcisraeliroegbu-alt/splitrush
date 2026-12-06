@@ -21,7 +21,7 @@ const SHARED = {
   'create-account': {
     q: 'How do I create a SplitRush account?',
     a: (f, site) => `<p>Choose Create account, then either sign up with your name, email address, phone number and a password (${f.passwordMin} to ${f.passwordMax} characters, not your email or username), or choose Continue with Google. You accept the ${link('/terms', 'Terms')} and ${link('/privacy', 'Privacy Policy')} when you sign up.</p>
-      <p>We email you a link to verify your email address.${paystack(site) ? ' If you sign up with Google, we may ask for your phone number afterwards so we can open your wallet account.' : ''}</p>`,
+      <p>If you sign up with an email and password, we email you a 6-digit code; enter it to verify your email before you continue (it expires in 10 minutes, and you can ask for a new one). Google sign-ups don't need a code, because Google has already confirmed the address.${paystack(site) ? ' If you sign up with Google, we may ask for your phone number afterwards so we can open your wallet account.' : ''}</p>`,
   },
 };
 

@@ -2,7 +2,7 @@ const router = require('express').Router();
 const authenticate = require('../middleware/authenticate');
 const pages = require('../controllers/adminPageController');
 const oversight = require('../controllers/adminOversightPageController');
-const { loginUrlFor } = require('../utils/returnPath');
+const { loginUrlFor, verifyUrlFor } = require('../utils/returnPath');
 
 function requireAdminPage(req, res, next) {
   authenticate(req, res, (error) => {
@@ -10,6 +10,7 @@ function requireAdminPage(req, res, next) {
       if (error.status === 401) return res.redirect(loginUrlFor(req.originalUrl));
       return next(error);
     }
+    if (!req.user.email_verified) return res.redirect(verifyUrlFor(req.originalUrl));
     if (req.user.role !== 'admin') return res.redirect('/home');
     next();
   });

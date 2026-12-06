@@ -66,7 +66,9 @@ async function withAuthMocks(overrides, callback) {
   }
 }
 
-test('verification emails contain a raw expiring token while PostgreSQL stores only its hash', async () => {
+// New sign-ups verify with a 6-digit code (test/email-verification.test.js). Links sent before that
+// change still work once: only the token's hash is stored, and expired or used links are refused.
+test('older verification links still verify once while PostgreSQL stores only their hash', async () => {
   const state = {
     hash: null,
     verified: false,
@@ -116,17 +118,10 @@ test('verification emails contain a raw expiring token while PostgreSQL stores o
       welcomeCount += 1;
     },
   }, async () => {
-    const sent = await invoke(authController.resendVerification, { user: { id: 'user-id' } });
-    assert.equal(sent.statusCode, 202);
-    assert.equal(sent.body.emailVerificationSent, true);
-
-    const link = new URL(verificationEmail.url);
-    const token = link.searchParams.get('token');
-    assert.equal(verificationEmail.to, 'member@example.com');
-    assert.equal(link.pathname, '/verify-email');
-    assert.match(token, /^[a-f0-9]{64}$/);
-    assert.equal(state.hash, hashToken(token));
+    const token = crypto.randomBytes(32).toString('hex');      // a link emailed before codes replaced them
+    state.hash = hashToken(token);
     assert.notEqual(state.hash, token);
+    assert.equal(verificationEmail, undefined, 'no new links are sent');
 
     const verified = await invoke(authController.verifyEmail, { query: { token } });
     assert.equal(verified.view, 'pages/email-verification');

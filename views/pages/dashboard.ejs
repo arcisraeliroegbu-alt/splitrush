@@ -3,19 +3,6 @@
   <%- include('../partials/dashboard-header', { user, active: 'home' }) %>
 
   <main class="container dashboard-container" data-user-id="<%= user.id %>">
-    <% if (!user.email_verified) { %>
-      <aside class="dashboard-verification" data-verification-banner aria-labelledby="verification-title">
-        <div>
-          <h2 id="verification-title">Verify your email</h2>
-          <p>Verify <%= user.email %> to help protect your account.</p>
-        </div>
-        <div class="dashboard-verification__actions">
-          <button class="button" type="button" data-resend-verification>Resend verification email</button>
-          <button class="dashboard-verification__dismiss" type="button" data-dismiss-verification>Dismiss</button>
-        </div>
-        <p class="dashboard-status" data-verification-status role="status" aria-live="polite"></p>
-      </aside>
-    <% } %>
     <h1 class="sr">Home</h1>
     <% const tasks = locals.sharerTasks || {}; const taskParts = [
          [tasks.deliveries, 'seat waiting for access', 'seats waiting for access'],

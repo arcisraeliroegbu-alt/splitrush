@@ -1,0 +1,25 @@
+<%#
+  Verify your email (owner decision, 2026-12-06). A password sign-up enters the 6-digit code emailed at
+  sign-up before using SplitRush; every other signed-in page and API redirects or refuses until then.
+  public/js/verify-email.js sends codes (POST /api/auth/email-verification/code) and checks them
+  (POST /api/auth/email-verification). The address is shown masked.
+%>
+<%- include('../partials/head') %>
+<main class="auth-page">
+  <section class="auth-page__card" aria-labelledby="verify-email-title">
+    <a class="auth-page__logo" href="/home">Split<b>Rush</b></a>
+    <h1 class="auth-page__title" id="verify-email-title">Verify your email</h1>
+    <p class="auth-page__sub" data-verify-sent><% if (status.codeSent) { %>We sent a 6-digit code to <strong><%= status.email %></strong>. Enter it below to continue. It expires in 10 minutes.<% } else { %>We'll send a 6-digit code to <strong><%= status.email %></strong>. Enter it below to continue.<% } %></p>
+    <form class="auth__form" data-verify-form data-next="<%= next %>" data-code-sent="<%= status.codeSent ? 'true' : 'false' %>" data-resend-after="<%= status.resendAfterSeconds %>" novalidate>
+      <div class="auth__field">
+        <label for="verify-code">Verification code</label>
+        <input id="verify-code" name="code" inputmode="numeric" maxlength="6" autocomplete="one-time-code" aria-describedby="verify-status" required>
+      </div>
+      <button class="button auth__submit" type="submit">Verify email</button>
+      <p class="auth-page__message" id="verify-status" data-verify-status role="status" aria-live="polite"></p>
+    </form>
+    <p class="auth-page__sub">Didn't get it? Check your spam folder, then <button class="sub-link-btn" type="button" data-verify-resend disabled>send a new code</button>.</p>
+    <button class="auth-page__back sub-link-btn" type="button" data-verify-signout>Sign out</button>
+  </section>
+</main>
+<%- include('../partials/scripts', { pageJs: locals.pageJs }) %>

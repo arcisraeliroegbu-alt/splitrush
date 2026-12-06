@@ -13,6 +13,11 @@
       headers: { Accept: 'application/json', ...(options.headers || {}) },
     });
     const body = await response.json().catch(() => null);
+    // Signed in but the email isn't verified yet: go and verify, then come back here.
+    if (response.status === 403 && body && body.code === 'EMAIL_NOT_VERIFIED') {
+      const here = window.location.pathname + window.location.search;
+      window.location.assign(`/home/verify-email?next=${encodeURIComponent(here)}`);
+    }
     const message = body && (
       typeof body.message === 'string'
         ? body.message

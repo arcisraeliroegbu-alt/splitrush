@@ -81,6 +81,10 @@ async function sendConfirmationCode(to, name, code) {
   return send(to, templates.confirmationCode({ name, code }));
 }
 
+async function sendEmailVerificationCode(to, name, code) {
+  return send(to, templates.emailVerificationCode({ name, code }));
+}
+
 module.exports = {
-  isConfigured, sendPasswordReset, sendVerification, sendWelcome, sendNotification, sendEmailChange, sendSecurityAlert, sendConfirmationCode,
+  isConfigured, sendPasswordReset, sendVerification, sendWelcome, sendNotification, sendEmailChange, sendSecurityAlert, sendConfirmationCode, sendEmailVerificationCode,
 };

@@ -26,6 +26,14 @@ const loginLimiter = createLimiter({
 const resetLimiter = createLimiter({ windowMs: 60 * 60 * 1000, limit: 5 });
 const googleLimiter = createLimiter({ windowMs: 15 * 60 * 1000, limit: 10 });
 const resendLimiter = createLimiter({ windowMs: 60 * 60 * 1000, limit: 3 });
+// Email verification by code: per signed-in user (the service also allows 3 codes an hour, 60 s apart,
+// and 5 tries per code).
+const perUser = (windowMs, limit) => rateLimit({
+  windowMs, limit, standardHeaders: true, legacyHeaders: false, keyGenerator: (req) => req.user.id,
+  handler: (_req, res) => res.status(429).json({ error: 'Too many attempts. Please wait a few minutes and try again.', code: 'RATE_LIMITED' }),
+});
+const codeSendLimiter = perUser(60 * 60 * 1000, 6);
+const codeCheckLimiter = perUser(15 * 60 * 1000, 10);
 
 const registerSchema = z.object({
   firstName: z.string({ required_error: 'Enter your first name', invalid_type_error: 'Enter a valid first name' })
@@ -65,5 +73,10 @@ router.get('/google', googleLimiter, c.googleStart);
 router.get('/google/callback', googleLimiter, c.googleCallback);
 router.post('/logout', c.logout);
 router.post('/resend-verification', authenticate, resendLimiter, c.resendVerification);
+router.get('/email-verification', authenticate, c.emailVerificationStatus);
+router.post('/email-verification/code', authenticate, codeSendLimiter, c.sendEmailVerificationCode);
+router.post('/email-verification', authenticate, codeCheckLimiter, validate(z.object({
+  code: z.string().trim().regex(/^\d{6}$/, 'Enter the 6-digit code from the email'),
+}).strict()), c.verifyEmailCode);
 router.get('/me', authenticate, c.me);
 module.exports = router;

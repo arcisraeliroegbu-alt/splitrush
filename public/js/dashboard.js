@@ -19,9 +19,6 @@
   const walletAccount = document.querySelector('[data-wallet-account]');
   const walletUnavailable = document.querySelector('[data-wallet-unavailable]');
   const walletUnavailableMessage = document.querySelector('[data-wallet-unavailable-message]');
-  const verificationBanner = document.querySelector('[data-verification-banner]');
-  const resendVerificationButton = document.querySelector('[data-resend-verification]');
-  const verificationStatus = document.querySelector('[data-verification-status]');
   const fundButton = document.querySelector('[data-fund-wallet]');
   let offers = [];
   let wallet = null;
@@ -198,28 +195,6 @@
     if (event.target === walletDialog) walletDialog.close();
   });
 
-  if (resendVerificationButton) {
-    resendVerificationButton.addEventListener('click', async () => {
-      resendVerificationButton.disabled = true;
-      verificationStatus.textContent = 'Sending verification email…';
-      try {
-        const response = await requestJson('/api/auth/resend-verification', {
-          method: 'POST',
-          headers: { 'X-CSRF-Token': csrfToken() },
-        });
-        verificationStatus.textContent = response.message;
-        if (response.alreadyVerified) verificationBanner.remove();
-        resendVerificationButton.disabled = response.emailVerificationSent !== false;
-      } catch (error) {
-        verificationStatus.textContent = error.message;
-        resendVerificationButton.disabled = false;
-      }
-    });
-  }
-  const dismissVerificationButton = document.querySelector('[data-dismiss-verification]');
-  if (dismissVerificationButton) {
-    dismissVerificationButton.addEventListener('click', () => verificationBanner.remove());
-  }
 
   loadDashboard();
 })();

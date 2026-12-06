@@ -171,4 +171,22 @@ ${message}
 If you didn't ask for this code, contact support.` };
 }
 
-module.exports = { verification, passwordReset, welcome, notification, emailChange, securityAlert, confirmationCode };
+// Email verification code (owner decision, 2026-12-06): sent to a new password sign-up's address.
+function emailVerificationCode({ name, code }) {
+  const message = `Your SplitRush verification code is ${code}. Enter it on SplitRush to verify your email address. It expires in 10 minutes. Never share this code with anyone, including SplitRush staff.`;
+  const html = layout({
+    title: 'Verify your email address',
+    preheader: 'Your 6-digit code to verify your email.',
+    content: `<p style="font-size:16px;line-height:1.6">Hi ${escapeHtml(name || 'there')},</p>
+      <p style="font-size:30px;font-weight:700;letter-spacing:6px;margin:20px 0">${escapeHtml(code)}</p>
+      <p style="font-size:16px;line-height:1.6">${escapeHtml(message)}</p>
+      <p style="font-size:13px;line-height:1.6;color:${BRAND.muted}">If you didn't create a SplitRush account, you can ignore this email.</p>`,
+  });
+  return { subject: 'Your SplitRush verification code', html, text: `Hi ${name || 'there'},
+
+${message}
+
+If you didn't create a SplitRush account, you can ignore this email.` };
+}
+
+module.exports = { verification, passwordReset, welcome, notification, emailChange, securityAlert, confirmationCode, emailVerificationCode };

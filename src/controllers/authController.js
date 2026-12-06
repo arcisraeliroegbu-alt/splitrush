@@ -14,6 +14,7 @@ const C = require('../config/constants');
 const passwordPolicy = require('../utils/passwordPolicy');
 const cooldown = require('../services/securityCooldown');
 const reauth = require('../services/reauthService');
+const emailVerification = require('../services/emailVerificationService');
 
 const sha256 = (value) => crypto.createHash('sha256').update(value).digest('hex');
 const sessionLifetime = 8 * 60 * 60 * 1000;
@@ -57,30 +58,7 @@ function setSessionCookie(res, user) {
   });
 }
 
-function verificationUrl(token) {
-  const url = new URL('/verify-email', appBaseUrl());
-  url.searchParams.set('token', token);
-  return url.toString();
-}
-
-async function sendVerificationEmail(email, token, name) {
-  if (!appBaseUrl()) {
-    console.warn('APP_URL is not configured; email verification delivery is unavailable.');
-    return false;
-  }
-  if (!emailService.isConfigured()) {
-    console.warn('Resend email delivery is not configured; account creation will continue.');
-    return false;
-  }
-  try {
-    await emailService.sendVerification(email, verificationUrl(token), name);
-    return true;
-  } catch (error) {
-    console.error('Email verification delivery failed:', error);
-    return false;
-  }
-}
-
+// Older verification links (sent before codes replaced them) still work through verifyEmail below.
 async function sendWelcomeEmail(email, name) {
   if (!appBaseUrl()) {
     console.warn('APP_URL is not configured; welcome email delivery is unavailable.');
@@ -108,17 +86,15 @@ exports.register = asyncHandler(async (req, res) => {
   const { email, password, phone, firstName, lastName, username } = req.body;
   const fullName = `${firstName} ${lastName}`.trim();
   const hash = await bcrypt.hash(password, 12);
-  const verifyToken = crypto.randomBytes(32).toString('hex');
   let user;
 
   try {
     user = await db.withTransaction(async (client) => {
       const { rows: [created] } = await client.query(
-        `INSERT INTO users(email, username, first_name, last_name, full_name, phone, password_hash, role,
-                           email_verification_hash, email_verification_expires_at, terms_version, terms_accepted_at)
-         VALUES (lower($1), lower($2), $3, $4, $5, $6, $7, 'user', $8, now() + interval '24 hours', $9, now())
+        `INSERT INTO users(email, username, first_name, last_name, full_name, phone, password_hash, role, terms_version, terms_accepted_at)
+         VALUES (lower($1), lower($2), $3, $4, $5, $6, $7, 'user', $8, now())
          RETURNING id, email, role, token_version`,
-        [email, username, firstName, lastName, fullName, phone, hash, sha256(verifyToken), C.TERMS_VERSION],
+        [email, username, firstName, lastName, fullName, phone, hash, C.TERMS_VERSION],
       );
       await client.query('INSERT INTO owner_profiles(user_id) VALUES ($1)', [created.id]);
       await client.query(
@@ -144,7 +120,13 @@ exports.register = asyncHandler(async (req, res) => {
   }
 
   paystackFunding.kick(user.paystackAccountId);     // never delays or fails the signup
-  const emailVerificationSent = await sendVerificationEmail(user.email, verifyToken, firstName);
+  // A 6-digit code to verify the address (owner decision, 2026-12-06); the member enters it on
+  // /home/verify-email before using SplitRush. A delivery problem never fails the sign-up: the page
+  // lets them ask for a new code.
+  let emailVerificationSent = false;
+  try { await emailVerification.sendCode(user.id); emailVerificationSent = true; } catch (error) {
+    console.warn('Sign-up verification code not sent:', error.code || error.message);
+  }
   setSessionCookie(res, user);
   res.status(201).json({
     id: user.id,
@@ -222,31 +204,19 @@ exports.login = asyncHandler(async (req, res) => {
   });
 });
 
+// Email verification by code: status for the page, (re)send a code, and check a code.
+exports.emailVerificationStatus = asyncHandler(async (req, res) => res.json(await emailVerification.status(req.user.id)));
+exports.sendEmailVerificationCode = asyncHandler(async (req, res) => res.status(202).json(await emailVerification.sendCode(req.user.id)));
+exports.verifyEmailCode = asyncHandler(async (req, res) => res.json(await emailVerification.verify(req.user.id, req.body.code)));
+// Older clients: "resend verification" now sends a new code.
 exports.resendVerification = asyncHandler(async (req, res) => {
-  const token = crypto.randomBytes(32).toString('hex');
-  const { rows: [user] } = await db.query(
-    `UPDATE users
-        SET email_verification_hash = $2,
-            email_verification_expires_at = now() + interval '24 hours',
-            updated_at = now()
-      WHERE id = $1 AND email_verified = false
-      RETURNING email, first_name, full_name`,
-    [req.user.id, sha256(token)],
-  );
-  if (!user) return res.json({
-    message: 'Your email address is already verified.',
-    alreadyVerified: true,
-    emailVerificationSent: false,
-  });
-
-  const name = user.first_name || String(user.full_name || '').split(/\s+/)[0] || 'there';
-  const sent = await sendVerificationEmail(user.email, token, name);
-  res.status(202).json({
-    message: sent
-      ? 'A new verification email has been sent.'
-      : 'Email delivery is unavailable. Please contact support to verify your account.',
-    emailVerificationSent: sent,
-  });
+  try {
+    const sent = await emailVerification.sendCode(req.user.id);
+    return res.status(202).json({ ...sent, emailVerificationSent: true });
+  } catch (error) {
+    if (error.code === 'ALREADY_VERIFIED') return res.json({ message: error.message, alreadyVerified: true, emailVerificationSent: false });
+    throw error;
+  }
 });
 
 exports.requestPasswordReset = asyncHandler(async (req, res) => {

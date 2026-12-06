@@ -99,12 +99,6 @@
       try { reloadWith((await api('/api/settings/email/cancel', 'POST', {})).message); } catch (error) { toast(error.message, true); }
     }));
   }
-  const resend = root.querySelector('[data-resend-verification]');
-  if (resend) {
-    resend.addEventListener('click', () => busy(resend, async () => {
-      try { toast((await api('/api/auth/resend-verification', 'POST', {})).message); } catch (error) { toast(error.message, true); }
-    }));
-  }
   // Google-only accounts: the existing "forgot password" email adds a password.
   const addPassword = root.querySelector('[data-add-password]');
   if (addPassword) {

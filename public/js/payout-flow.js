@@ -31,6 +31,9 @@
       throw Object.assign(new Error(GENERIC), { code: 'NETWORK' });
     }
     const data = await response.json().catch(() => null);
+    if (response.status === 403 && data && data.code === 'EMAIL_NOT_VERIFIED') {
+      window.location.assign(`/home/verify-email?next=${encodeURIComponent(window.location.pathname)}`);
+    }
     if (response.status === 401) {
       window.location.assign(`/?auth=login&next=${encodeURIComponent(window.location.pathname)}`);
       throw Object.assign(new Error('Please sign in again.'), { code: 'SIGNED_OUT' });

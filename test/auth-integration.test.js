@@ -173,9 +173,19 @@ test('signed-in pages send a signed-out visitor to login and back; the API still
   const api = await call('GET', '/api/memberships');
   assert.equal(api.status, 401);
   assert.equal(api.body.error, 'Authentication required');
-  // A signed-in visitor still gets the page.
+  // A signed-in visitor whose email isn't verified yet is sent to verify it first (and back afterwards);
+  // the API refuses with EMAIL_NOT_VERIFIED, except the /api/auth routes.
   const email = `pages-${uid()}@example.com`;
   const account = await register(email, 'pages-password-1');
+  const gated = await call('GET', '/home/subs', { cookie: account.cookie.pair });
+  assert.equal(gated.status, 302);
+  assert.equal(gated.headers.get('location'), '/home/verify-email?next=%2Fhome%2Fsubs');
+  assert.equal((await call('GET', '/home/verify-email', { cookie: account.cookie.pair })).status, 200);
+  const blocked = await call('GET', '/api/memberships', { cookie: account.cookie.pair });
+  assert.deepEqual([blocked.status, blocked.body.code], [403, 'EMAIL_NOT_VERIFIED']);
+  assert.equal((await call('GET', '/api/auth/me', { cookie: account.cookie.pair })).status, 200);
+  // Once verified, the page opens.
+  await db.query('UPDATE users SET email_verified = true WHERE lower(email) = lower($1)', [email]);
   assert.equal((await call('GET', '/home/subs', { cookie: account.cookie.pair })).status, 200);
 });
 

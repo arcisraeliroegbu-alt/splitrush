@@ -10,4 +10,10 @@ function loginUrlFor(originalUrl) {
   return isSafeReturnPath(originalUrl) ? `/?auth=login&next=${encodeURIComponent(originalUrl)}` : '/?auth=login';
 }
 
-module.exports = { SAFE_RETURN_PATH, isSafeReturnPath, loginUrlFor };
+// The "Verify your email" page for a page request, with the page to return to afterwards.
+function verifyUrlFor(originalUrl) {
+  return isSafeReturnPath(originalUrl) && !originalUrl.startsWith('/home/verify-email')
+    ? `/home/verify-email?next=${encodeURIComponent(originalUrl)}` : '/home/verify-email';
+}
+
+module.exports = { SAFE_RETURN_PATH, isSafeReturnPath, loginUrlFor, verifyUrlFor };
