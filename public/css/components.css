@@ -1,3 +1,6 @@
+/* Type weight (owner decision, 2026-12-06): semibold is the heaviest weight anywhere. Elements the
+   browser makes bold by default follow it too; :where() keeps this easy for any rule to override. */
+:where(b, strong, th, h4, h5, h6) { font-weight: 600; }
 /* Buttons (DESIGN.md §5.2): primary = brand fill, secondary = outline. Uppercase labels. */
 .button {
   display: inline-flex;
@@ -9,7 +12,7 @@
   border-radius: var(--r-btn);
   background: var(--brand-600);
   color: var(--white);
-  font: 700 15px/1 var(--font);
+  font: 600 15px/1 var(--font);
   letter-spacing: 0.04em;
   text-transform: uppercase;
   text-decoration: none;
@@ -65,7 +68,7 @@
   align-items: center;
   flex: none;
   color: var(--black);
-  font: 800 24px var(--font);
+  font: 600 24px var(--font);
   letter-spacing: -0.03em;
   line-height: 0;
   text-decoration: none;
@@ -349,7 +352,7 @@
 .wallet-funding__step:disabled { opacity: .4; cursor: not-allowed; }
 .wallet-funding__step:focus-visible { outline: 3px solid var(--brand-200); outline-offset: 2px; }
 .wallet-funding__step svg { width: 26px; height: 26px; fill: none; stroke: currentColor; stroke-width: 2.6; stroke-linecap: round; }
-.wallet-funding__amount { display: flex; align-items: center; justify-content: center; min-width: 0; color: var(--ink-900); font: 800 clamp(2.5rem, 9vw, 3.5rem)/1 var(--font); letter-spacing: -.04em; }
+.wallet-funding__amount { display: flex; align-items: center; justify-content: center; min-width: 0; color: var(--ink-900); font: 600 clamp(2.5rem, 9vw, 3.5rem)/1 var(--font); letter-spacing: -.04em; }
 .wallet-funding__amount input {
   width: 5ch; min-width: 2ch; max-width: 7ch; padding: 0; border: 0; outline: 0; background: none;
   margin-left: .04em; color: inherit; font: inherit; letter-spacing: inherit; text-align: left; font-variant-numeric: tabular-nums;
@@ -362,14 +365,14 @@
 .wallet-funding__presets { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin-top: 4px; }
 .wallet-funding__presets button {
   min-width: 84px; height: 48px; padding: 0 18px; border: 0; border-radius: var(--r-pill);
-  background: var(--gray-50); color: var(--ink-900); font: 700 .9375rem var(--font); cursor: pointer;
+  background: var(--gray-50); color: var(--ink-900); font: 600 .9375rem var(--font); cursor: pointer;
   transition: background-color .15s ease-out, color .15s ease-out;
 }
 .wallet-funding__presets button:hover { background: #ECECEC; }
 .wallet-funding__presets button[aria-pressed="true"] { background: var(--brand-600); color: var(--white); }
 .wallet-funding__presets button:focus-visible { outline: 3px solid var(--brand-200); outline-offset: 2px; }
 .wallet-funding__submit { min-width: 220px; margin-top: 18px; }
-.wallet-funding__resume { justify-self: center; padding: 0; border: 0; background: none; color: var(--brand-600); font: 700 .9375rem var(--font); text-decoration: underline; cursor: pointer; }
+.wallet-funding__resume { justify-self: center; padding: 0; border: 0; background: none; color: var(--brand-600); font: 600 .9375rem var(--font); text-decoration: underline; cursor: pointer; }
 .wallet-funding__status { color: var(--gray-500); font-size: .875rem; line-height: 1.5; }
 .wallet-funding__status:empty { display: none; }
 .wallet-funding__status[data-state="success"] { color: var(--success-700); }
@@ -386,10 +389,10 @@
 .wallet-funding__dedicated dl > div { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 0; border-top: 1px solid var(--gray-300); }
 .wallet-funding__dedicated dl > div:first-child { border-top: 0; }
 .wallet-funding__dedicated dt { color: var(--gray-500); font-size: .8125rem; }
-.wallet-funding__dedicated dd { font-weight: 700; font-size: .9375rem; text-align: right; overflow-wrap: anywhere; }
+.wallet-funding__dedicated dd { font-weight: 600; font-size: .9375rem; text-align: right; overflow-wrap: anywhere; }
 .wallet-funding dd button {
   margin-left: 6px; padding: 4px 10px; border: 0; border-radius: var(--r-pill);
-  background: var(--white); color: var(--brand-600); font: 700 .75rem var(--font); cursor: pointer;
+  background: var(--white); color: var(--brand-600); font: 600 .75rem var(--font); cursor: pointer;
 }
 
 /* Modals: the amount step on Home and the transfer step everywhere */
@@ -475,32 +478,32 @@
 .join-step__label{margin:0 0 8px;font-size:.9375rem}
 
 .join-hero{display:flex;align-items:center;gap:14px;margin-top:6px}
-.join-hero__logo{display:grid;place-items:center;flex:none;width:64px;height:64px;overflow:hidden;border:1px solid var(--line);border-radius:18px;background:var(--gray-50);color:var(--magenta-dark);font:800 1.5rem var(--fd)}
+.join-hero__logo{display:grid;place-items:center;flex:none;width:64px;height:64px;overflow:hidden;border:1px solid var(--line);border-radius:18px;background:var(--gray-50);color:var(--magenta-dark);font:600 1.5rem var(--fd)}
 .join-hero__logo img{width:100%;height:100%;padding:8px;object-fit:contain}
 .join-hero__text{min-width:0}
 .join-hero__text p{margin-top:2px;font-size:.875rem}
 .join-hero__price{margin-top:4px!important;color:var(--ink)!important}
-.join-hero__price strong{font:800 1.125rem var(--fd)}
+.join-hero__price strong{font:600 1.125rem var(--fd)}
 .join-hero__price span{color:var(--ink-soft);font-size:.875rem}
 .join-desc{margin-top:16px}
 .join-desc__text{font-size:.9375rem;line-height:1.55}
 .join-desc__text.is-clamped{display:-webkit-box;overflow:hidden;-webkit-line-clamp:2;-webkit-box-orient:vertical}
-.join-link{margin-top:2px;padding:0;border:0;background:none;color:var(--ink);font:700 .875rem var(--fb);cursor:pointer}
+.join-link{margin-top:2px;padding:0;border:0;background:none;color:var(--ink);font:600 .875rem var(--fb);cursor:pointer}
 .join-link:hover{color:var(--magenta-dark)}
 .join-savings{display:flex;align-items:flex-start;gap:12px;margin-top:16px;padding:14px 16px;border-radius:16px;background:var(--gray-50)}
 .join-savings svg{flex:none;width:24px;height:24px;fill:var(--success-700);stroke:#fff;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .join-savings strong{display:block;color:var(--success-700);font-size:.9375rem}
 .join-savings span{color:var(--success-700);font-size:.8125rem}
 .join-host{display:flex;align-items:center;gap:8px;margin-top:16px}
-.join-host__avatar{display:grid;place-items:center;flex:none;width:32px;height:32px;border-radius:50%;background:var(--gray-50);color:var(--magenta-dark);font-weight:800;font-size:.875rem}
+.join-host__avatar{display:grid;place-items:center;flex:none;width:32px;height:32px;border-radius:50%;background:var(--gray-50);color:var(--magenta-dark);font-weight:600;font-size:.875rem}
 .join-host__name{font-weight:600;font-size:.9375rem}
 .join-host__badge svg{width:18px;height:18px;fill:var(--magenta-dark)}
 .join-host__badge .tick{fill:none;stroke:#fff;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .join-stats{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 16px;margin-top:16px;padding:16px;border:1px solid var(--line);border-radius:16px}
 .join-stats dt{color:var(--ink-soft);font-size:.8125rem}
-.join-stats dd{margin-top:2px;font-weight:700;font-size:.9375rem}
+.join-stats dd{margin-top:2px;font-weight:600;font-size:.9375rem}
 .join-capacity{margin-top:16px}
-.join-capacity p{margin-bottom:8px;color:var(--magenta-dark);font-size:.875rem;font-weight:700}
+.join-capacity p{margin-bottom:8px;color:var(--magenta-dark);font-size:.875rem;font-weight:600}
 .join-capacity p.is-urgent{color:var(--danger-700)}
 .join-capacity__bar{height:6px;overflow:hidden;border-radius:var(--pill);background:#E4E6EA}
 .join-capacity__bar span{display:block;height:100%;border-radius:inherit;background:var(--brand-500);transition:width .4s ease}
@@ -508,10 +511,10 @@
 .join-members h4{margin:0 0 8px;font-size:.9375rem}
 .join-members__row{display:flex;align-items:center;gap:10px;color:var(--ink-soft);font-size:.875rem}
 .join-members__avatars{display:flex;padding-left:6px}
-.join-members__avatars span{display:grid;place-items:center;width:30px;height:30px;margin-left:-6px;border:2px solid #fff;border-radius:50%;background:var(--gray-50);color:var(--magenta-dark);font-size:.75rem;font-weight:800}
+.join-members__avatars span{display:grid;place-items:center;width:30px;height:30px;margin-left:-6px;border:2px solid #fff;border-radius:50%;background:var(--gray-50);color:var(--magenta-dark);font-size:.75rem;font-weight:600}
 .join-members__avatars span:nth-child(2n){background:var(--success-100);color:var(--success-700)}
 .join-rules{margin-top:16px;padding:12px 14px;border:1px solid var(--line);border-radius:14px}
-.join-rules summary{font-size:.875rem;font-weight:700;cursor:pointer}
+.join-rules summary{font-size:.875rem;font-weight:600;cursor:pointer}
 .join-rules ul{display:grid;gap:6px;margin-top:10px;padding-left:18px;list-style:disc}
 .join-rules li{color:var(--ink-soft);font-size:.84rem;line-height:1.5}
 .join-notice{margin-top:16px;padding:12px 14px;border-radius:14px;background:var(--warning-100);color:var(--warning-700)!important;font-size:.875rem!important;font-weight:600}
@@ -519,9 +522,9 @@
 .join-summary{display:grid;gap:12px;padding:16px;border-radius:16px;background:var(--gray-50)}
 .join-summary>div{display:flex;justify-content:space-between;gap:16px;font-size:.9375rem}
 .join-summary dt{color:var(--ink-soft)}
-.join-summary dd{font-weight:700;text-align:right}
+.join-summary dd{font-weight:600;text-align:right}
 .join-summary__total{padding-top:12px;border-top:1px solid var(--gray-300)}
-.join-summary__total dt,.join-summary__total dd{color:var(--ink);font:800 1.0625rem var(--fd)}
+.join-summary__total dt,.join-summary__total dd{color:var(--ink);font:600 1.0625rem var(--fd)}
 .join-terms{display:flex;align-items:flex-start;gap:10px;margin-top:18px;color:var(--ink-soft);font-size:.84rem;line-height:1.5;cursor:pointer}
 .join-terms input{flex:none;width:20px;height:20px;margin-top:1px;accent-color:var(--magenta-dark)}
 
@@ -540,19 +543,19 @@
 .join-method__text span.is-error{color:var(--danger-700);font-weight:600}
 .join-method__radio{flex:none;width:20px;height:20px;border:2px solid var(--gray-300);border-radius:50%;transition:border var(--ease)}
 .join-method.is-selected .join-method__radio{border:6px solid var(--brand-600)}
-.join-chip{flex:none;padding:6px 12px;border:0;border-radius:var(--pill);background:var(--brand-600);color:#fff;font:700 .75rem var(--fb);cursor:pointer}
+.join-chip{flex:none;padding:6px 12px;border:0;border-radius:var(--pill);background:var(--brand-600);color:#fff;font:600 .75rem var(--fb);cursor:pointer}
 .join-chip:hover{background:var(--brand-700)}
 .join-hint{margin-top:12px;color:var(--ink-soft);font-size:.84rem!important;line-height:1.5}
 
 .join-timer{display:grid;justify-items:center;gap:2px;margin:14px 0 16px;text-align:center}
 .join-timer span{color:var(--ink-soft);font-size:.8125rem}
-.join-timer strong{font:800 2rem var(--fd);letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.join-timer strong{font:600 2rem var(--fd);letter-spacing:-.02em;font-variant-numeric:tabular-nums}
 .join-timer.is-expired strong{color:var(--danger-700)}
 .join-account{display:grid;gap:0;padding:4px 16px;border-radius:16px;background:var(--gray-50)}
 .join-account>div{display:grid;grid-template-columns:1fr auto;align-items:center;gap:2px 12px;padding:12px 0;border-top:1px solid var(--gray-300)}
 .join-account>div:first-child{border-top:0}
 .join-account dt{grid-column:1;color:var(--ink-soft);font-size:.8125rem}
-.join-account dd{grid-column:1;font-weight:700;font-size:.9375rem;overflow-wrap:anywhere}
+.join-account dd{grid-column:1;font-weight:600;font-size:.9375rem;overflow-wrap:anywhere}
 .join-copy{grid-column:2;grid-row:1/span 2;display:grid;place-items:center;width:36px;height:36px;padding:0;border:0;border-radius:10px;background:#fff;color:var(--magenta-dark);cursor:pointer}
 .join-copy svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .join-copy.is-copied{background:var(--gray-50);color:var(--success-700)}
@@ -594,7 +597,7 @@
   display: inline-flex; align-items: center; justify-content: center; gap: 8px;
   height: 56px; padding: 0 40px; border-radius: var(--r-btn);
   border: 2px solid var(--brand-600);
-  font: 700 15px/1 var(--font); letter-spacing: .04em; text-transform: uppercase; white-space: nowrap;
+  font: 600 15px/1 var(--font); letter-spacing: .04em; text-transform: uppercase; white-space: nowrap;
   transition: background-color .15s ease-out, border-color .15s ease-out;
   text-decoration: none; cursor: pointer;
 }
@@ -618,7 +621,7 @@
   display: grid; place-items: center; flex-shrink: 0;
   width: 64px; height: 64px; border-radius: 16px;
   background: var(--tile, var(--black)); color: var(--white);
-  font-size: 28px; font-weight: 800; letter-spacing: -.03em;
+  font-size: 28px; font-weight: 600; letter-spacing: -.03em;
 }
 
 /* Plan card (DESIGN.md §5.6) */
@@ -649,7 +652,7 @@
 .price { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-top: 20px; border-top: 1px solid var(--gray-100); }
 .price__main { display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px 6px; min-width: 0; white-space: nowrap; }
 .price__main > *, .price__off { flex-shrink: 0; }
-.price strong { font-size: 36px; font-weight: 800; letter-spacing: -.04em; line-height: 1; font-variant-numeric: tabular-nums; padding-right: .06em; }
+.price strong { font-size: 36px; font-weight: 600; letter-spacing: -.04em; line-height: 1; font-variant-numeric: tabular-nums; padding-right: .06em; }
 .price__per, .price s { font-size: 15px; line-height: 1; color: var(--gray-500); font-variant-numeric: tabular-nums; }
 .price__per { margin-left: 2px; }
 .price s { margin-left: 4px; }
@@ -658,7 +661,7 @@
   display: inline-flex; align-items: center; gap: 5px;
   padding: 5px 10px 5px 8px; border-radius: var(--r-pill);
   background: var(--deal-100); color: var(--deal-700);
-  font-size: 13px; font-weight: 700; font-style: normal;
+  font-size: 13px; font-weight: 600; font-style: normal;
 }
 .ico-tag { width: 14px; height: 14px; fill: none; stroke: var(--deal-500); stroke-width: 2.4; stroke-linejoin: round; }
 .ico-tag circle { fill: var(--deal-500); stroke: none; }
@@ -671,7 +674,7 @@
 .seats__fill { display: block; height: 100%; border-radius: 999px; background: var(--brand-500); }
 .seat { width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--brand-500); background: var(--white); }
 .seat.is-taken { border-color: var(--ink-900); background: var(--ink-900); }
-.hot { display: inline-flex; align-items: center; gap: 4px; font-size: 13px; font-weight: 700; color: var(--deal-700); white-space: nowrap; }
+.hot { display: inline-flex; align-items: center; gap: 4px; font-size: 13px; font-weight: 600; color: var(--deal-700); white-space: nowrap; }
 .ico-flame { width: 15px; height: 15px; fill: var(--deal-500); transform-origin: 50% 90%; animation: flicker 1.8s ease-in-out infinite; }
 @keyframes flicker { 0%, 100% { transform: scale(1); } 50% { transform: scale(1.12) rotate(-4deg); } }
 
@@ -717,7 +720,7 @@
   height: 64px; padding: 0 28px;
   border: 0; border-radius: var(--r-pill);
   background: var(--white); font-family: var(--font); cursor: pointer;
-  font-size: clamp(20px, 2.2vw, 28px); font-weight: 700; letter-spacing: -.02em; color: var(--ink-800);
+  font-size: clamp(20px, 2.2vw, 28px); font-weight: 600; letter-spacing: -.02em; color: var(--ink-800);
   transition: background-color .15s ease-out, color .15s ease-out, border-color .15s ease-out;
 }
 .chip svg { width: 28px; height: 28px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
@@ -777,6 +780,6 @@
 /* Join modal: invite email (invite-based plans) */
 .join-invite[hidden]{display:none!important}
 .join-invite{display:grid;gap:6px;margin-top:18px}
-.join-invite label{color:var(--gray-900);font-size:.875rem;font-weight:700}
+.join-invite label{color:var(--gray-900);font-size:.875rem;font-weight:600}
 .join-invite input{width:100%;min-height:48px;padding:0 14px;border:1px solid var(--gray-300);border-radius:var(--r-input);background:var(--white);color:var(--gray-900);font:1rem var(--font)}
 .join-invite input:focus{border-color:var(--brand-600);outline:0;box-shadow:0 0 0 3px var(--brand-200)}

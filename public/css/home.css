@@ -34,9 +34,9 @@ svg { display: block; }
 :focus-visible { outline: 3px solid var(--brand-200); outline-offset: 2px; }
 
 /* ---------- Type ---------- */
-h1 { font-size: var(--fs-display); font-weight: 800; line-height: 1.04; letter-spacing: -0.04em; text-wrap: balance; }
-h2 { font-size: var(--fs-h2); font-weight: 700; line-height: 1.08; letter-spacing: -0.035em; text-wrap: balance; }
-h3 { font-size: var(--fs-h3); font-weight: 700; line-height: 1.2; letter-spacing: -0.02em; }
+h1 { font-size: var(--fs-display); font-weight: 600; line-height: 1.04; letter-spacing: -0.04em; text-wrap: balance; }
+h2 { font-size: var(--fs-h2); font-weight: 600; line-height: 1.08; letter-spacing: -0.035em; text-wrap: balance; }
+h3 { font-size: var(--fs-h3); font-weight: 600; line-height: 1.2; letter-spacing: -0.02em; }
 .lead { font-size: var(--fs-lead); line-height: 1.5; }
 .section-head { text-align: center; max-width: 900px; margin: 0 auto 56px; }
 .section-head .lead { max-width: 640px; margin: 20px auto 0; }
@@ -46,7 +46,7 @@ h3 { font-size: var(--fs-h3); font-weight: 700; line-height: 1.2; letter-spacing
 
 
 /* ---------- Logo ---------- */
-.logo { display: inline-flex; align-items: center; gap: 10px; font-size: 24px; font-weight: 800; letter-spacing: -.03em; }
+.logo { display: inline-flex; align-items: center; gap: 10px; font-size: 24px; font-weight: 600; letter-spacing: -.03em; }
 /* .logo svg size and colours: components.css (shared with inner pages) */
 
 /* ---------- Nav (§5.1) ---------- */
@@ -67,7 +67,7 @@ h3 { font-size: var(--fs-h3); font-weight: 700; line-height: 1.2; letter-spacing
 .nav__links a:hover { background: var(--gray-50); color: var(--brand-600); }
 @media (max-width: 960px) { .nav__links { display: none; } }
 .nav__actions { margin-left: auto; display: flex; align-items: center; flex-shrink: 0; }
-.nav__signin { font: 700 15px/1 var(--font); letter-spacing: .04em; text-transform: uppercase; padding: 0 8px; }
+.nav__signin { font: 600 15px/1 var(--font); letter-spacing: .04em; text-transform: uppercase; padding: 0 8px; }
 .nav__signin:hover { color: var(--brand-600); }
 
 /* Search icon in the nav */
@@ -166,7 +166,7 @@ h3 { font-size: var(--fs-h3); font-weight: 700; line-height: 1.2; letter-spacing
   display: grid; place-items: center;
   width: 44px; height: 44px; border-radius: 50%;
   background: var(--brand-100); color: var(--brand-700);
-  font-size: 17px; font-weight: 700;
+  font-size: 17px; font-weight: 600;
 }
 .step h3 { margin: 28px 0 10px; font-size: 24px; }
 .step p { color: var(--gray-500); }
@@ -206,7 +206,7 @@ input[type="range"]::-moz-range-thumb { width: 16px; height: 16px; border-radius
 .calc__seats .seat { width: 22px; height: 22px; }
 .calc__result { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; padding-top: 20px; border-top: 1px solid var(--gray-100); }
 .calc__result span { display: block; font-size: 14px; color: var(--gray-500); }
-.calc__result strong { font-size: 26px; font-weight: 800; letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
+.calc__result strong { font-size: 26px; font-weight: 600; letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
 #calc-earn { color: var(--brand-600); }
 .calc__note { margin-top: 12px; font-size: 14px; color: var(--gray-500); }
 
@@ -218,7 +218,7 @@ input[type="range"]::-moz-range-thumb { width: 16px; height: 16px; border-radius
 .faq summary {
   display: flex; justify-content: space-between; align-items: center; gap: 24px;
   padding: 28px 0; cursor: pointer; list-style: none;
-  font-size: 22px; font-weight: 700; letter-spacing: -.02em;
+  font-size: 22px; font-weight: 600; letter-spacing: -.02em;
 }
 .faq summary::-webkit-details-marker { display: none; }
 .faq summary:hover { color: var(--brand-600); }

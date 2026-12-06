@@ -73,26 +73,26 @@ White text is **not** readable on `#F01DD8`, so text, borders behind text and bu
 
 ## 3. Typography
 
-**Font:** Geist (Google Fonts), weights 400–800.
+**Font:** Geist (Google Fonts), weights 400–600. **Semibold (600) is the heaviest weight used anywhere** (owner decision, 2026-12-06): never 700/800/bold, including `<strong>`, headings, buttons and prices.
 
 ```html
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&display=swap" rel="stylesheet">
 ```
 `--font: "Geist", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;`
 
 | Role | Size | Weight | Line-height | Tracking |
 |---|---|---|---|---|
-| Display (H1) | `clamp(40px, 6vw, 72px)` | 800 | 1.04 | -0.04em |
-| H2 | `clamp(34px, 4.6vw, 56px)` | 700 | 1.08 | -0.035em |
-| H3 | `clamp(22px, 2.2vw, 28px)` | 700 | 1.2 | -0.02em |
+| Display (H1) | `clamp(40px, 6vw, 72px)` | 600 | 1.04 | -0.04em |
+| H2 | `clamp(34px, 4.6vw, 56px)` | 600 | 1.08 | -0.035em |
+| H3 | `clamp(22px, 2.2vw, 28px)` | 600 | 1.2 | -0.02em |
 | Lead | `clamp(17px, 1.5vw, 20px)` | 400 | 1.5 | 0 |
 | Body | `clamp(16px, 1.3vw, 18px)` | 400 | 1.55 | 0 |
-| Button / LOG IN | 15px | 700 | 1 | +0.04em, **UPPERCASE** |
+| Button / LOG IN | 15px | 600 | 1 | +0.04em, **UPPERCASE** |
 | Nav link | 16px | 500 | — | 0 |
-| Card title | 20px | 700 | 1.2 | -0.02em |
-| Card price | 36px (28 / 24 on narrow cards) | 800 | 1 | -0.04em, tabular numbers |
+| Card title | 20px | 600 | 1.2 | -0.02em |
+| Card price | 36px (28 / 24 on narrow cards) | 600 | 1 | -0.04em, tabular numbers |
 | Badge | 12–14px | 500–600 | 1 | 0, sentence case |
 | Small / meta | 13–15px | 400–600 | — | 0 |
 

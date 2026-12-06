@@ -32,7 +32,7 @@
 .info-prose li + li { margin-top: 6px; }
 .info-prose a:not(.btn), .info-callout a, .faq a, .info-cta p a { color: var(--link); text-decoration: underline; text-underline-offset: 2px; }
 .info-prose a:not(.btn):hover, .info-callout a:hover, .faq a:hover, .info-cta p a:hover { color: var(--brand-700); }
-.info-prose strong { font-weight: 700; }
+.info-prose strong { font-weight: 600; }
 
 /* Callout: a soft panel with normal (not grey) text */
 .info-callout { margin-top: 20px; padding: 20px 24px; border-radius: var(--r-card); background: var(--gray-50); color: var(--gray-900); }
@@ -42,7 +42,7 @@
 /* Definition table (payments and earnings) */
 .info-table { width: 100%; margin-top: 16px; border-collapse: collapse; }
 .info-table th, .info-table td { padding: 14px 12px 14px 0; border-bottom: 1px solid var(--rule); text-align: left; vertical-align: top; }
-.info-table th { width: 32%; font-weight: 700; }
+.info-table th { width: 32%; font-weight: 600; }
 .info-table th, .info-table td { overflow-wrap: anywhere; }       /* long cookie names must not widen the page */
 .info-table code { font-size: 0.9em; word-break: break-all; }
 
@@ -61,7 +61,7 @@
 .help-card:focus-visible { outline: 3px solid var(--brand-200); outline-offset: 2px; }
 .help-card__icon { display: grid; place-items: center; flex: none; width: 52px; height: 52px; margin-bottom: 8px; border-radius: 50%; background: var(--white); color: var(--black); }
 .help-icon { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-.help-card__title { color: var(--black); font-size: 20px; font-weight: 700; line-height: 1.25; letter-spacing: -0.02em; text-wrap: balance; }
+.help-card__title { color: var(--black); font-size: 20px; font-weight: 600; line-height: 1.25; letter-spacing: -0.02em; text-wrap: balance; }
 .help-card__sub { max-width: 240px; color: var(--gray-900); font-size: 16px; line-height: 1.55; }
 @media (max-width: 960px) { .help-cards > li { flex-basis: calc((100% - 24px) / 2); } }
 @media (max-width: 560px) { .help-cards { gap: 16px; } .help-cards > li { flex-basis: 100%; } .help-card { min-height: 0; } }

@@ -14,7 +14,7 @@
 .share-form, .share-panel { display: grid; gap: 20px; }
 .share-field { display: grid; gap: 8px; min-width: 0; }
 .share-fieldset { display: grid; gap: 12px; min-width: 0; margin: 0; padding: 0; border: 0; }
-.share-label { color: var(--gray-900); font-size: .875rem; font-weight: 700; }
+.share-label { color: var(--gray-900); font-size: .875rem; font-weight: 600; }
 .share-input {
   width: 100%; min-height: 50px; padding: 0 14px;
   border: 1px solid var(--gray-300); border-radius: var(--r-input);
@@ -44,14 +44,14 @@ select.share-input { cursor: pointer; }
 .share-options .join-method:has(input:checked) .join-method__radio { border: 6px solid var(--brand-600); }
 .share-options .join-method.is-disabled { background: var(--gray-50); border-style: dashed; }
 .share-agree { margin-top: 0; color: var(--gray-900); }
-.share-agree strong { font-weight: 700; }
+.share-agree strong { font-weight: 600; }
 
 /* Price step */
 .share-recover { padding: 24px 28px; }
 .share-recover .dashboard-wallet__balance { font-size: clamp(2rem, 6vw, 2.75rem); }
 .share-notice { padding: 16px; border-radius: var(--r-card); background: var(--gray-50); color: var(--gray-900); font-size: .875rem; line-height: 1.5; }
 .share-notice p { color: var(--gray-900); }
-.share-notice__title { margin-bottom: 2px; font-weight: 700; }
+.share-notice__title { margin-bottom: 2px; font-weight: 600; }
 .share-facts { padding: 14px 16px; }
 
 /* Review */
@@ -62,7 +62,7 @@ select.share-input { cursor: pointer; }
 .share-review__row { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; padding: 16px 20px; border: 1px solid var(--gray-100); border-radius: var(--r-card); }
 .share-review__row h3 { margin-bottom: 4px; font-size: 1rem; }
 .share-review__row p { color: var(--gray-500); font-size: .875rem; line-height: 1.5; overflow-wrap: anywhere; }
-.share-review__edit { flex: none; padding: 0; border: 0; background: none; color: var(--brand-600); font: 700 15px/1 var(--font); letter-spacing: .04em; text-transform: uppercase; cursor: pointer; }
+.share-review__edit { flex: none; padding: 0; border: 0; background: none; color: var(--brand-600); font: 600 15px/1 var(--font); letter-spacing: .04em; text-transform: uppercase; cursor: pointer; }
 .share-review__edit:hover { color: var(--brand-700); }
 
 .share-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; margin-top: 12px; }
@@ -85,14 +85,14 @@ select.share-input { cursor: pointer; }
 .share-listing__head .tile { width: 52px; height: 52px; border-radius: 14px; font-size: 22px; }
 .share-listing__name { display: grid; justify-items: start; gap: 6px; min-width: 0; }
 .share-listing__name h2 { font-size: 1.25rem; line-height: 1.2; letter-spacing: -.02em; overflow-wrap: anywhere; }
-.share-listing__price strong { color: var(--black); font-size: 2rem; font-weight: 800; letter-spacing: -.04em; font-variant-numeric: tabular-nums; }
+.share-listing__price strong { color: var(--black); font-size: 2rem; font-weight: 600; letter-spacing: -.04em; font-variant-numeric: tabular-nums; }
 .share-listing__price span { color: var(--gray-500); font-size: .875rem; }
 .share-listing__actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .share-btn-sm { min-height: 40px; padding: 8px 18px; font-size: 13px; }
 .share-people { display: grid; gap: 10px; padding-top: 16px; border-top: 1px solid var(--gray-100); }
 .share-people h3 { font-size: 1rem; }
 .share-person { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
-.share-person__avatar { display: grid; place-items: center; flex: none; width: 40px; height: 40px; border-radius: 50%; background: var(--gray-50); color: var(--gray-900); font-weight: 700; }
+.share-person__avatar { display: grid; place-items: center; flex: none; width: 40px; height: 40px; border-radius: 50%; background: var(--gray-50); color: var(--gray-900); font-weight: 600; }
 .share-person__info { display: grid; flex: 1; gap: 2px; min-width: 160px; font-size: .875rem; }
 .share-person__info span { color: var(--gray-500); overflow-wrap: anywhere; }
 .share-person__actions { display: flex; flex-wrap: wrap; gap: 8px; }
@@ -125,7 +125,7 @@ select.share-input { cursor: pointer; }
 .share-plan__methods span { padding: 2px 8px; border-radius: var(--r-pill); background: var(--gray-50); color: var(--gray-900); font-size: .75rem; font-weight: 600; }
 .share-recover__sub { margin-top: 6px; color: rgba(255,255,255,.88); font-size: .875rem; }
 .share-profit__head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
-.share-profit__value { color: var(--brand-600); font-size: 1.5rem; font-weight: 800; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+.share-profit__value { color: var(--brand-600); font-size: 1.5rem; font-weight: 600; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
 .share-range { width: 100%; height: 28px; margin: 0; accent-color: var(--brand-600); cursor: pointer; }
 .share-range:focus-visible { outline: 3px solid var(--brand-200); outline-offset: 2px; border-radius: var(--r-pill); }
 .share-range__ends { display: flex; justify-content: space-between; color: var(--gray-500); font-size: .8125rem; font-weight: 600; }
@@ -147,14 +147,14 @@ select.share-input { cursor: pointer; }
 /* Password method: login details panel (blue, white fields with icons, lock badge on the top edge) */
 .share-vault { position: relative; gap: 18px; margin-top: 30px; padding: 44px clamp(18px, 4vw, 36px) clamp(24px, 4vw, 32px); border-radius: var(--r-card); background: var(--brand-600); color: var(--white); text-align: center; }
 .share-vault[hidden] { display: none !important; }
-.share-vault__title { float: left; width: 100%; padding: 0; color: var(--white); font-size: clamp(1.125rem, 2.4vw, 1.375rem); font-weight: 700; letter-spacing: -.01em; }
+.share-vault__title { float: left; width: 100%; padding: 0; color: var(--white); font-size: clamp(1.125rem, 2.4vw, 1.375rem); font-weight: 600; letter-spacing: -.01em; }
 .share-vault__title + * { clear: both; }
 .share-vault__badge { position: absolute; top: 0; left: 50%; display: grid; place-items: center; width: 104px; height: 52px; border: 2px solid var(--brand-600); border-radius: var(--r-pill); background: var(--white); color: var(--brand-600); transform: translate(-50%, -50%); }
 .share-vault__badge svg { width: 64px; height: 32px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
 .share-vault__text { color: rgba(255, 255, 255, .9); font-size: .9375rem; font-weight: 500; line-height: 1.6; }
 .share-vault__grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; text-align: left; }
 .share-vault .share-field { align-content: start; text-align: left; }
-.share-vault__label { color: var(--white); font-size: .9375rem; font-weight: 700; }
+.share-vault__label { color: var(--white); font-size: .9375rem; font-weight: 600; }
 .share-vault__input { position: relative; }
 .share-vault .share-input { min-height: 56px; border: 0; border-radius: 10px; background: var(--white); }
 .share-vault__input .share-input { padding-right: 52px; }

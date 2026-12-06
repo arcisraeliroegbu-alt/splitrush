@@ -24,7 +24,7 @@ function layout({ preheader, title, content }) {
     <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:${BRAND.background};padding:32px 12px">
       <tr><td align="center">
         <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="max-width:560px;background:#fff;border-radius:16px;overflow:hidden">
-          <tr><td style="padding:22px 28px;background:${BRAND.ink};color:#fff;font-size:22px;font-weight:700">Split<span style="color:${BRAND.accent}">Rush</span></td></tr>
+          <tr><td style="padding:22px 28px;background:${BRAND.ink};color:#fff;font-size:22px;font-weight:600">Split<span style="color:${BRAND.accent}">Rush</span></td></tr>
           <tr><td style="padding:30px 28px">
             <h1 style="margin:0 0 16px;font-size:24px;line-height:1.3">${escapeHtml(title)}</h1>
             ${content}
@@ -45,7 +45,7 @@ function actionEmail({ title, preheader, greeting, message, buttonText, url, exp
     content: `<p style="font-size:16px;line-height:1.6">Hi ${escapeHtml(greeting)},</p>
       <p style="font-size:16px;line-height:1.6">${escapeHtml(message)}</p>
       <p style="margin:26px 0">
-        <a href="${safeUrl}" style="display:inline-block;padding:13px 20px;border-radius:999px;background:${BRAND.accent};color:${BRAND.ink};font-weight:700;text-decoration:none">${escapeHtml(buttonText)}</a>
+        <a href="${safeUrl}" style="display:inline-block;padding:13px 20px;border-radius:999px;background:${BRAND.accent};color:${BRAND.ink};font-weight:600;text-decoration:none">${escapeHtml(buttonText)}</a>
       </p>
       <p style="font-size:13px;line-height:1.6;color:${BRAND.muted}">${escapeHtml(expiry)} If you did not request this, you can ignore this email.</p>
       <p style="font-size:12px;line-height:1.6;color:${BRAND.muted};word-break:break-all">If the button does not work, copy this link:<br>${safeUrl}</p>`,
@@ -89,7 +89,7 @@ function welcome({ name, url }) {
       preheader: 'Your account is ready. Explore subscriptions on SplitRush.',
       content: `<p style="font-size:16px;line-height:1.6">Hi ${escapeHtml(greeting)},</p>
         <p style="font-size:16px;line-height:1.6">Your email is verified and your SplitRush account is ready. Find a subscription to join or share one with others.</p>
-        <p style="margin:26px 0"><a href="${escapeHtml(url)}" style="display:inline-block;padding:13px 20px;border-radius:999px;background:${BRAND.accent};color:${BRAND.ink};font-weight:700;text-decoration:none">Explore SplitRush</a></p>`,
+        <p style="margin:26px 0"><a href="${escapeHtml(url)}" style="display:inline-block;padding:13px 20px;border-radius:999px;background:${BRAND.accent};color:${BRAND.ink};font-weight:600;text-decoration:none">Explore SplitRush</a></p>`,
     }),
     text: `Welcome to SplitRush\n\nHi ${greeting},\n\nYour email is verified and your SplitRush account is ready. Find a subscription to join or share one with others.\n\nExplore SplitRush: ${url}`,
   };
@@ -105,7 +105,7 @@ function notification({ name, message, url }) {
     content: `<p style="font-size:16px;line-height:1.6">Hi ${escapeHtml(name)},</p>
       <p style="font-size:16px;line-height:1.6">${escapeHtml(message)}</p>
       <p style="margin:26px 0">
-        <a href="${safeUrl}" style="display:inline-block;padding:13px 20px;border-radius:999px;background:${BRAND.accent};color:${BRAND.ink};font-weight:700;text-decoration:none">Open SplitRush</a>
+        <a href="${safeUrl}" style="display:inline-block;padding:13px 20px;border-radius:999px;background:${BRAND.accent};color:${BRAND.ink};font-weight:600;text-decoration:none">Open SplitRush</a>
       </p>
       <p style="font-size:12px;line-height:1.6;color:${BRAND.muted}">We will never email you passwords or login details. They are only shown inside SplitRush.</p>`,
   });
@@ -146,7 +146,7 @@ function securityAlert({ name, message, url }) {
       <p style="font-size:16px;line-height:1.6">${escapeHtml(message)}</p>
       <p style="font-size:16px;line-height:1.6">If this wasn't you, secure your account and contact support.</p>
       <p style="margin:26px 0">
-        <a href="${safeUrl}" style="display:inline-block;padding:13px 20px;border-radius:999px;background:${BRAND.accent};color:${BRAND.ink};font-weight:700;text-decoration:none">Contact support</a>
+        <a href="${safeUrl}" style="display:inline-block;padding:13px 20px;border-radius:999px;background:${BRAND.accent};color:${BRAND.ink};font-weight:600;text-decoration:none">Contact support</a>
       </p>`,
   });
   const text = `Security alert\n\nHi ${name || 'there'},\n\n${message}\n\nIf this wasn't you, secure your account and contact support: ${url}`;
@@ -160,7 +160,7 @@ function confirmationCode({ name, code }) {
     title: 'Your confirmation code',
     preheader: "Use this code to confirm it's you.",
     content: `<p style="font-size:16px;line-height:1.6">Hi ${escapeHtml(name || 'there')},</p>
-      <p style="font-size:30px;font-weight:700;letter-spacing:6px;margin:20px 0">${escapeHtml(code)}</p>
+      <p style="font-size:30px;font-weight:600;letter-spacing:6px;margin:20px 0">${escapeHtml(code)}</p>
       <p style="font-size:16px;line-height:1.6">${escapeHtml(message)}</p>
       <p style="font-size:13px;line-height:1.6;color:${BRAND.muted}">If you didn't ask for this code, someone may be trying to use your account. Change your password or contact support.</p>`,
   });
@@ -178,7 +178,7 @@ function emailVerificationCode({ name, code }) {
     title: 'Verify your email address',
     preheader: 'Your 6-digit code to verify your email.',
     content: `<p style="font-size:16px;line-height:1.6">Hi ${escapeHtml(name || 'there')},</p>
-      <p style="font-size:30px;font-weight:700;letter-spacing:6px;margin:20px 0">${escapeHtml(code)}</p>
+      <p style="font-size:30px;font-weight:600;letter-spacing:6px;margin:20px 0">${escapeHtml(code)}</p>
       <p style="font-size:16px;line-height:1.6">${escapeHtml(message)}</p>
       <p style="font-size:13px;line-height:1.6;color:${BRAND.muted}">If you didn't create a SplitRush account, you can ignore this email.</p>`,
   });
