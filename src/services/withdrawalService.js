@@ -291,7 +291,7 @@ async function request(user, { amount, source, pin }, idempotencyKey) {
       return { row, repeated: false };
     });
   } catch (error) {
-    if (error.code === '23505' && error.constraint === 'wallet_withdrawals_one_inflight') {
+    if (error.code === '23505' && error.constraint === 'wallet_withdrawals_one_open') {
       throw new AppError(409, 'You already have a withdrawal in progress. You can make another once it\'s complete.', 'WITHDRAWAL_IN_PROGRESS');
     }
     if (error.code === '23505' && /idempotency/.test(error.constraint || '')) {

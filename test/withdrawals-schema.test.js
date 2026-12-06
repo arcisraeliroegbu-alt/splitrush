@@ -1,6 +1,7 @@
-// Migration 018 (design/WITHDRAWALS.md): the database itself enforces one in-flight withdrawal per user
-// (W6), the shape of a Paystack withdrawal (kobo amounts, net + fee = amount, reference format), money
-// movements at most once per withdrawal (release-once, §7.6) and an append-only status history.
+// Migrations 018 + 019 (design/WITHDRAWALS.md v2.0, manual payouts): the database itself enforces one
+// open withdrawal per user, the shape of a manual withdrawal (no fee, bank snapshot, a bank reference
+// once paid, a reason when rejected or failed), the shape of older Paystack rows kept as history, money
+// movements at most once per withdrawal and an append-only status history.
 // Runs against a THROWAWAY PostgreSQL database built from db/schema.sql (dropped afterwards).
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -26,7 +27,7 @@ test.before(async () => {
   await c.connect();
   await c.query(fs.readFileSync(path.join(__dirname, '..', 'db', 'schema.sql'), 'utf8'));
   // Running the migration again on a built schema changes nothing.
-  await c.query(fs.readFileSync(path.join(__dirname, '..', 'db', 'migrations', '018_paystack_withdrawals.sql'), 'utf8'));
+  await c.query(fs.readFileSync(path.join(__dirname, '..', 'db', 'migrations', '019_manual_withdrawals.sql'), 'utf8'));
 });
 test.after(async () => {
   if (c) await c.end();
@@ -40,8 +41,8 @@ async function setup() {
   const { rows: [u] } = await c.query(`INSERT INTO users(email,full_name,role) VALUES ($1,'Ada Okafor','user') RETURNING id`, [`w-${crypto.randomBytes(3).toString('hex')}@example.com`]);
   const { rows: [w] } = await c.query('INSERT INTO wallets(user_id) VALUES ($1) RETURNING id', [u.id]);
   const { rows: [a] } = await c.query(
-    `INSERT INTO withdrawal_accounts(user_id,bank_name,bank_code,account_number,account_name,bank_provider,recipient_code)
-     VALUES ($1,'Zenith Bank','057','1000000001','ADA OKAFOR','paystack','RCP_test') RETURNING id`, [u.id]);
+    `INSERT INTO withdrawal_accounts(user_id,bank_name,bank_code,account_number,account_name,bank_provider)
+     VALUES ($1,'Zenith Bank','057','1000000001','ADA OKAFOR','paystack') RETURNING id`, [u.id]);
   return { userId: u.id, walletId: w.id, accountId: a.id };
 }
 const ref = () => `wd_${crypto.randomUUID()}`;
@@ -54,37 +55,74 @@ async function insert(s, extra = {}) {
   return r.id;
 }
 
-it('one pending/processing withdrawal per user (W6); finished ones don\'t count', async () => {
+async function manual(s, extra = {}) {
+  const v = { amount: 500000, fee: 0, net: 500000, status: 'requested', bankName: 'Opay', last4: '6256', bankReference: null, rejectReason: null,
+    failureReason: null, failureReference: null, ...extra };
+  const { rows: [r] } = await c.query(
+    `INSERT INTO wallet_withdrawals(user_id,wallet_id,withdrawal_account_id,amount,fee,net_amount,status,reference,idempotency_key,provider,source,
+            bank_name,bank_code,account_name,account_last4,bank_reference,reject_reason,failure_reason,failure_reference)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,'manual','earnings',$10,'999992','IROEGBU EJIKE ISRAEL',$11,$12,$13,$14,$15) RETURNING id`,
+    [s.userId, s.walletId, s.accountId, v.amount, v.fee, v.net, v.status, ref(), crypto.randomUUID(), v.bankName, v.last4,
+      v.bankReference, v.rejectReason, v.failureReason, v.failureReference]);
+  return r.id;
+}
+
+it('one open withdrawal per user (requested, or an older pending/processing); finished ones don\'t count', async () => {
   const s = await setup();
-  const first = await insert(s);
-  await assert.rejects(insert(s), /wallet_withdrawals_one_inflight/);
-  await c.query(`UPDATE wallet_withdrawals SET status='processing' WHERE id=$1`, [first]);
-  await assert.rejects(insert(s), /wallet_withdrawals_one_inflight/);
-  await c.query(`UPDATE wallet_withdrawals SET status='successful' WHERE id=$1`, [first]);
-  await insert(s);
+  const first = await manual(s);
+  await assert.rejects(manual(s), /wallet_withdrawals_one_open/);
+  await assert.rejects(insert(s), /wallet_withdrawals_one_open/, 'an old in-flight Paystack row counts too');
+  await c.query(`UPDATE wallet_withdrawals SET status='completed', bank_reference='BANKREF123' WHERE id=$1`, [first]);
+  await manual(s);
 });
 
-it('a Paystack withdrawal must add up and use a valid reference and status', async () => {
+it('a manual withdrawal has no fee, a bank snapshot, a reference once paid and a reason when rejected or failed', async () => {
+  const s = await setup();
+  await assert.rejects(manual(s, { fee: 1000, net: 499000 }), /wallet_withdrawals_manual_shape/, 'no fee (M4 = A)');
+  await assert.rejects(manual(s, { bankName: null }), /wallet_withdrawals_manual_shape/, 'bank snapshot required');
+  await assert.rejects(manual(s, { last4: '62a6' }), /wallet_withdrawals_manual_shape/, 'last 4 digits');
+  await assert.rejects(manual(s, { status: 'pending' }), /wallet_withdrawals_manual_shape/, 'only manual statuses');
+  await assert.rejects(manual(s, { status: 'completed' }), /wallet_withdrawals_manual_shape/, 'completed needs the bank reference');
+  await assert.rejects(manual(s, { status: 'completed', bankReference: '   ' }), /wallet_withdrawals_manual_shape/, 'not blank');
+  await assert.rejects(manual(s, { status: 'rejected' }), /wallet_withdrawals_manual_shape/, 'rejected needs a reason');
+  await assert.rejects(manual(s, { status: 'failed', bankReference: 'B1' }), /wallet_withdrawals_manual_shape/, 'failed needs reason and reversal reference');
+  await manual(s, { status: 'rejected', rejectReason: 'Bank account issue' });
+  await manual(s, { status: 'failed', bankReference: 'B1', failureReason: 'Bank returned it', failureReference: 'REV1' });
+  await assert.rejects(c.query(
+    `UPDATE wallet_withdrawals SET provider='stripe' WHERE user_id=$1`, [s.userId]), /wallet_withdrawals_provider_check/);
+});
+
+it('older Paystack rows keep their own shape; payout accounts no longer need a recipient code', async () => {
   const s = await setup();
   await assert.rejects(insert(s, { net: 990000 }), /wallet_withdrawals_paystack_shape/, 'net + fee must equal amount');
-  await assert.rejects(insert(s, { reference: 'WD-UPPER-case-reference-1234' }), /wallet_withdrawals_paystack_shape/, 'lowercase reference only');
-  await assert.rejects(insert(s, { reference: 'wd_short' }), /wallet_withdrawals_paystack_shape/, '16–50 characters');
-  await assert.rejects(insert(s, { status: 'pending_review' }), /wallet_withdrawals_paystack_shape/, 'old Flutterwave statuses are not allowed');
-  await assert.rejects(insert(s, { recipient: null }), /wallet_withdrawals_paystack_shape/, 'recipient snapshot required');
-  await assert.rejects(c.query(
-    `INSERT INTO withdrawal_accounts(user_id,bank_name,bank_code,account_number,account_name,bank_provider) VALUES ($1,'X','057','1000000002','A B','paystack')`, [s.userId]),
-  /withdrawal_accounts_paystack_recipient/, 'a Paystack payout account needs its recipient code');
+  await assert.rejects(insert(s, { status: 'requested' }), /wallet_withdrawals_paystack_shape/, 'manual statuses are not Paystack statuses');
+  await c.query(
+    `INSERT INTO withdrawal_accounts(user_id,bank_name,bank_code,account_number,account_name,bank_provider) VALUES ($1,'X','057','1000000002','A B','paystack')`, [s.userId]);
+});
+
+it('one waiting replacement account per user; deactivated history does not count', async () => {
+  const s = await setup();
+  await c.query(`UPDATE withdrawal_accounts SET is_active=true, status='verified', account_last4='0001', withdrawals_enabled_at=now() WHERE id=$1`, [s.accountId]);
+  const waiting = (status = 'verified') => c.query(
+    `INSERT INTO withdrawal_accounts(user_id,bank_name,bank_code,account_number,account_name,status,is_active,replaces_account_id,withdrawals_enabled_at,account_last4)
+     VALUES ($1,'Opay','999992','8078676256','A B',$2,false,$3, now() + interval '24 hours','6256') RETURNING id`, [s.userId, status, s.accountId]);
+  const { rows: [w1] } = await waiting();
+  await assert.rejects(waiting('pending_review'), /withdrawal_accounts_one_waiting/);
+  await c.query(`UPDATE withdrawal_accounts SET deactivated_at=now(), status='rejected' WHERE id=$1`, [w1.id]);
+  await waiting('pending_review');
 });
 
 it('each money movement of a withdrawal is recorded at most once (release-once)', async () => {
   const s = await setup();
-  const id = await insert(s);
+  const id = await manual(s);
   const entry = (type) => c.query(
     `INSERT INTO financial_ledger(transaction_type,reference_type,reference_id,debit_account,credit_account,amount) VALUES ($1,'wallet_withdrawal',$2,'a','b',1000000)`, [type, id]);
   await entry('withdrawal_release');
   await assert.rejects(entry('withdrawal_release'), /financial_ledger_withdrawal_once/);
   await entry('withdrawal_reserve');
   await assert.rejects(entry('withdrawal_reserve'), /financial_ledger_withdrawal_once/);
+  await entry('withdrawal_failed_return');
+  await assert.rejects(entry('withdrawal_failed_return'), /financial_ledger_withdrawal_once/);
 });
 
 it('status history is append-only', async () => {
