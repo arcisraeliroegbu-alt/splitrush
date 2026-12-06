@@ -149,13 +149,12 @@ it('dedicated-account deposits still arrive on the same route with the new signa
 it('withdrawals are paid by hand: transfer events are only recorded and change no money; the approval URL is gone', async () => {
   const { u, w } = await sentWithdrawal();
   const before = await earningsOf(u.id);
-  const ev = { event: 'transfer.success', data: { id: 990001, reference: w.reference, amount: w.netKobo, currency: 'NGN', status: 'success' } };
+  const ev = { event: 'transfer.success', data: { id: 990001, reference: w.reference, amount: w.payoutKobo, currency: 'NGN', status: 'success' } };
   assert.equal((await hook(ev)).status, 200);
   assert.equal((await eventRow('transfer.success', '990001')).processing_status, 'processed');
-  assert.equal(await statusOf(w.id), (await db.query('SELECT status FROM wallet_withdrawals WHERE id=$1', [w.id])).rows[0].status);
-  assert.notEqual(await statusOf(w.id), 'successful');
+  assert.equal(await statusOf(w.id), 'requested', "only the owner's approval completes a withdrawal");
   assert.equal(await earningsOf(u.id), before);
   assert.ok(!fake.state.calls.some((c) => c.path.startsWith('/transfer')), 'Paystack transfers are never called');
   const raw = JSON.stringify({ event: 'transferrequest.approval-required', data: { transfers: [] } });
-  assert.equal((await post('/api/webhooks/paystack/transfer-approval', raw, { 'Paystack-Signature': newHeader(raw) })).status, 404);
+  assert.ok([403, 404].includes((await post('/api/webhooks/paystack/transfer-approval', raw, { 'Paystack-Signature': newHeader(raw) })).status), 'no approval URL any more');
 });

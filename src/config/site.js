@@ -12,6 +12,9 @@ const SITE = {
   paymentsLine: 'Payments are processed by Paystack and Flutterwave.',   // D7 (plain text, no logos)
   minimumAge: 18,                    // D11
   legalLastUpdated: null,            // set to the real publication date when the reviewed legal pages go live
+  // M1 (design/WITHDRAWALS.md v2.0): the payout time promised to members. Withdrawals are paid by hand
+  // by the owner; only promise what is met every day, weekends included.
+  payoutTimeText: 'within 24 hours',
 };
 
 // D2: the support mailbox. Hidden while SUPPORT_EMAIL is unset or not a plain email address.

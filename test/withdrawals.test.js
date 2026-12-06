@@ -1,8 +1,8 @@
-// Withdrawals through Paystack Transfers (design/WITHDRAWALS.md Parts 4A, 5, 9, 12, 14): fees, the
-// Withdraw window's status and quote, the request rules (PIN, cooldown, account, limits, W6, balance,
-// idempotency, races), sending (every Paystack outcome, never a new reference), the state machine with
-// release-exactly-once, large-withdrawal review and authorisation. Paystack is faked
-// (test/helpers/fakePaystack.js); failed/reversed results are simulated. Runs the real app against a
+// Manual withdrawals (design/WITHDRAWALS.md v2.0 §7, §8, §11): the wallet/Withdraw status and its reasons,
+// the review quote (no fee), the request rules (PIN, cooldown, account and its 24h wait, limits, one open
+// request, debts, balance, idempotency, races), and the admin side (approve with a bank reference, reject
+// with a reason, mark failed, each moving money exactly once; CSV export). Nothing is ever sent to
+// Paystack; its bank list and name lookup are faked (test/helpers/fakePaystack.js). Runs the real app against a
 // THROWAWAY PostgreSQL database built from db/schema.sql (dropped afterwards).
 const test = require('node:test');
 const assert = require('node:assert/strict');
@@ -73,8 +73,7 @@ const walletOf = async (u) => (await db.query('SELECT * FROM wallets WHERE user_
 const row = async (id) => (await db.query('SELECT * FROM wallet_withdrawals WHERE id=$1', [id])).rows[0];
 const ledgerOf = async (id) => (await db.query(`SELECT transaction_type, debit_account, credit_account, amount FROM financial_ledger WHERE reference_id=$1 ORDER BY id`, [id])).rows;
 const notesOf = async (userId, type) => (await db.query('SELECT message FROM notifications WHERE user_id=$1 AND type=$2 ORDER BY created_at', [userId, type])).rows.map((r) => r.message);
-const withPayouts = async (fn) => { process.env.PAYOUTS_ENABLED = 'true'; try { return await fn(); } finally { process.env.PAYOUTS_ENABLED = 'false'; } };
-const finish = (id) => db.query(`UPDATE wallet_withdrawals SET status='successful' WHERE id=$1`, [id]);   // test shortcut (W6 allows one at a time)
+const finish = (id) => db.query(`UPDATE wallet_withdrawals SET status='completed', bank_reference='TEST-REF' WHERE id=$1`, [id]);   // test shortcut (one open request at a time)
 
 test.before(async () => {
   if (!available) return;
@@ -90,7 +89,7 @@ test.before(async () => {
   await schema.end();
   Object.assign(process.env, {
     JWT_SECRET: 'test-jwt-secret', FLW_SECRET_KEY: 'test-secret', FLW_SECRET_HASH: 'test-hash', APP_URL: 'http://localhost',
-    WALLET_CHECKOUT_ENABLED: 'true', PAYOUTS_ENABLED: 'false', RUN_JOBS: 'false',
+    WALLET_CHECKOUT_ENABLED: 'true', PAYOUTS_ENABLED: 'true', RUN_JOBS: 'false',
     SUBSCRIPTION_CREDENTIALS_KEY: crypto.randomBytes(32).toString('base64'), SUBSCRIPTION_CREDENTIALS_KEY_VERSION: '1',
     PAYOUT_FINGERPRINT_KEY: crypto.randomBytes(32).toString('hex'),
   });
@@ -121,67 +120,56 @@ test.after(async () => {
 });
 const it = (name, fn) => test(name, async (t) => { if (!available) return t.skip('PostgreSQL not available'); fake.reset(); await fn(); });
 
-// ---- Fees (W2) --------------------------------------------------------------------------------------------
-test('fee: Paystack bands plus stamp duty; the member receives the most possible and never pays more than asked', () => {
-  const s = require('../src/services/withdrawalService');
-  assert.equal(s.transferFee(500000), 1000);                     // ₦5,000 -> ₦10
-  assert.equal(s.transferFee(500100), 2500);                     // ₦5,001 -> ₦25
-  assert.equal(s.transferFee(1000000), 7500);                    // ₦10,000 -> ₦25 + ₦50 stamp duty
-  assert.equal(s.transferFee(5000100), 10000);                   // > ₦50,000 -> ₦50 + ₦50
-  assert.deepEqual(s.amountsFor(500000), { net: 499000, fee: 1000, debit: 500000 });
-  assert.deepEqual(s.amountsFor(1000000), { net: 997500, fee: 2500, debit: 1000000 });   // ₦9,975 sent: no stamp duty
-  assert.deepEqual(s.amountsFor(6000000), { net: 5990000, fee: 10000, debit: 6000000 });
-  for (let requested = 500000; requested <= 6000000; requested += 2700) {
-    const a = s.amountsFor(requested);
-    assert.equal(a.net + a.fee, a.debit);
-    assert.equal(a.fee, s.transferFee(a.net));
-    assert.ok(a.debit <= requested && requested - a.debit < 5000, `${requested}: debit ${a.debit}`);
-    for (let more = a.net + 1; more <= a.net + 60; more += 1) assert.ok(more + s.transferFee(more) > requested, `${requested}: a larger net ${more} fits`);
-  }
-});
-
-// ---- Status and quote --------------------------------------------------------------------------------------
-it('the Withdraw window status shows available vs pending, the account, PIN state, limits and why it is blocked', async () => {
+// ---- Status (§4) and quote (§7 Screen B) ---------------------------------------------------------------------
+it('status: balances in kobo (pending and frozen apart), the account, and the first reason the Withdraw button is disabled', async () => {
   const u = await makeUser({ earnings: 1250000 });
-  await db.query('UPDATE wallets SET pending_balance=400000 WHERE user_id=$1', [u.id]);
+  await db.query('UPDATE wallets SET pending_balance=400000, reserved_balance=100000 WHERE user_id=$1', [u.id]);
   let s = await svc.status(u.id);
   assert.equal(s.availableBalanceKobo, 1250000);
   assert.equal(s.pendingEarningsKobo, 400000);
-  assert.equal(s.payoutAccount, null);
-  assert.equal(s.hasPin, false);
-  assert.deepEqual(s.limits, { minKobo: 500000, maxKobo: 50000000, remainingTodayKobo: 50000000, reviewAboveKobo: 20000000 });
+  assert.equal(s.frozenKobo, 100000, 'frozen = money set aside for requested withdrawals (+ earnings held by a case)');
+  assert.deepEqual(s.limits, { minKobo: 500000, maxKobo: 20000000, remainingTodayKobo: 20000000 });
+  assert.deepEqual([s.feeKobo, s.payoutTimeText, s.accountWaitHours, s.confirmMethod], [0, 'within 24 hours', 24, 'email_code']);
+  assert.deepEqual([s.canWithdraw, s.blockReason, s.blockReasonText], [false, 'no_account', 'Add a bank account to withdraw.']);
   await account(u, { hold: true });
   s = await svc.status(u.id);
-  assert.equal(s.blockReason, 'payout_change');
-  assert.ok(s.blockedUntil > new Date());
-  await db.query(`UPDATE users SET withdrawals_blocked_until = now() + interval '72 hours' WHERE id=$1`, [u.id]);
-  s = await svc.status(u.id);
-  assert.equal(s.blockReason, 'security_change');
-  assert.ok(new Date(s.blockedUntil) - Date.now() > 70 * 3600000, 'the later of hold and cooldown');
-  assert.ok(!JSON.stringify(s).includes('RCP_') && !JSON.stringify(s).includes('1000000001'), 'no recipient code or full number');
+  assert.equal(s.blockReason, 'account_waiting');
+  assert.match(s.blockReasonText, /^Your new bank account will be usable from /);
+  await db.query(`UPDATE withdrawal_accounts SET withdrawals_enabled_at = now() - interval '1 minute' WHERE user_id=$1`, [u.id]);
+  assert.equal((await svc.status(u.id)).canWithdraw, true);
+  await db.query(`UPDATE users SET withdrawals_blocked_until = now() + interval '3 hours' WHERE id=$1`, [u.id]);
+  assert.equal((await svc.status(u.id)).blockReason, 'security_change');
+  await db.query('UPDATE users SET withdrawals_blocked_until = NULL WHERE id=$1', [u.id]);
+  process.env.PAYOUTS_ENABLED = 'false';
+  try {
+    s = await svc.status(u.id);
+    assert.deepEqual([s.blockReason, s.requestsOpen], ['paused', false]);
+  } finally { process.env.PAYOUTS_ENABLED = 'true'; }
+  const low = await makeUser({ earnings: 400000 });
+  await account(low);
+  assert.deepEqual([(await svc.status(low.id)).blockReason, (await svc.status(low.id)).blockReasonText], ['below_minimum', 'The minimum withdrawal is ₦5,000.00.']);
+  // (The debt block is covered end to end in access-payouts-integration.test.js.)
+  assert.ok(!JSON.stringify(s).includes('1000000001'), 'never the full account number');
 });
 
-it('quote: server-side debit, fee and amount received; limits and balance give the spec\'s messages', async () => {
+it('quote: no fee (SplitRush pays it), the member receives the full amount; limits and balance give the spec\'s messages', async () => {
   const { u } = await ready();
   const q = await svc.quote(u.id, { amount: 10000, source: 'earnings' });
-  assert.deepEqual([q.debitKobo, q.feeKobo, q.netKobo, q.requiresReview], [1000000, 2500, 997500, false]);
+  assert.deepEqual([q.amountKobo, q.feeKobo, q.payoutKobo, q.payoutTimeText], [1000000, 0, 1000000, 'within 24 hours']);
   assert.deepEqual(q.destination, { bankName: 'Zenith Bank', maskedNumber: '******0001', accountName: 'ADA OKAFOR' });
-  await assert.rejects(svc.quote(u.id, { amount: 4999, source: 'earnings' }), { message: 'The minimum withdrawal is ₦5,000.' });
-  await assert.rejects(svc.quote(u.id, { amount: 600000, source: 'earnings' }), /most you can withdraw at once is ₦500,000/);
-  await assert.rejects(svc.quote(u.id, { amount: 100001, source: 'earnings' }), { message: 'You can withdraw up to ₦100,000 right now.' });
+  await assert.rejects(svc.quote(u.id, { amount: 4999, source: 'earnings' }), { message: 'The minimum withdrawal is ₦5,000.00.' });
+  await assert.rejects(svc.quote(u.id, { amount: 200001, source: 'earnings' }), /most you can withdraw at once is ₦200,000\.00/);
+  await assert.rejects(svc.quote(u.id, { amount: 100001, source: 'earnings' }), { message: 'You can withdraw up to ₦100,000.00 right now.' });
   await assert.rejects(svc.quote(u.id, { amount: 10.5, source: 'earnings' }), /whole naira/);
-  const big = await makeUser({ earnings: 30000000 });
-  await account(big);
-  assert.equal((await svc.quote(big.id, { amount: 250000, source: 'earnings' })).requiresReview, true, 'above ₦200,000: reviewed first');
 });
 
-// ---- Request ----------------------------------------------------------------------------------------------
-it('a request reserves the money atomically, records it everywhere and is idempotent', async () => {
+// ---- Request (§7) ---------------------------------------------------------------------------------------------
+it('a request moves the money from Available to Frozen at once, snapshots the bank details, records everything and is idempotent', async () => {
+  const admin = await makeUser({ role: 'admin' });
   const { u, a } = await ready();
   const key = crypto.randomUUID();
   const w = await ask(u, 10000, { key });
-  assert.equal(w.status, 'pending');
-  assert.equal(w.displayStatus, 'processing');
+  assert.deepEqual([w.status, w.displayStatus, w.feeKobo, w.payoutKobo], ['requested', 'requested', 0, 1000000]);
   assert.match(w.reference, /^wd_[0-9a-f-]{36}$/);
   const again = await ask(u, 10000, { key });
   assert.equal(again.id, w.id);
@@ -189,35 +177,40 @@ it('a request reserves the money atomically, records it everywhere and is idempo
   const wallet = await walletOf(u);
   assert.equal(wallet.earnings_balance, 10000000 - 1000000);
   assert.equal(wallet.reserved_balance, 1000000);
+  assert.equal((await svc.status(u.id)).frozenKobo, 1000000);
   const r = await row(w.id);
-  assert.deepEqual([r.amount, r.fee, r.net_amount, r.recipient_code, r.provider, r.withdrawal_account_id], [1000000, 2500, 997500, a.recipient_code, 'paystack', a.id]);
-  assert.deepEqual((await ledgerOf(w.id)).map((l) => l.transaction_type), ['withdrawal_reserve']);
-  const hist = (await db.query('SELECT from_status, to_status, source FROM withdrawal_status_history WHERE withdrawal_id=$1', [w.id])).rows;
-  assert.deepEqual(hist, [{ from_status: null, to_status: 'pending', source: 'api' }]);
-  assert.match((await notesOf(u.id, 'withdrawal_requested'))[0], /^₦10,000 withdrawal to Zenith Bank \*\*\*\*\*\*0001 requested\. If this wasn't you, change your password and contact support now\.$/);
-  assert.equal(fake.state.calls.filter((c) => c.path === '/transfer').length, 0, 'transfers are off: nothing sent');
+  assert.deepEqual([r.provider, r.amount, r.fee, r.net_amount, r.withdrawal_account_id, r.bank_name, r.bank_code, r.account_name, r.account_last4],
+    ['manual', 1000000, 0, 1000000, a.id, 'Zenith Bank', '057', 'ADA OKAFOR', '0001']);
+  assert.deepEqual((await ledgerOf(w.id)).map((l) => [l.transaction_type, l.amount]), [['withdrawal_reserve', 1000000]]);
+  const hist = (await db.query('SELECT from_status, to_status, source, changed_by FROM withdrawal_status_history WHERE withdrawal_id=$1', [w.id])).rows;
+  assert.deepEqual(hist, [{ from_status: null, to_status: 'requested', source: 'api', changed_by: u.id }]);
+  assert.equal((await notesOf(u.id, 'withdrawal_requested'))[0],
+    "Withdrawal of ₦10,000.00 to Zenith Bank ******0001 requested. Withdrawals are paid within 24 hours. If this wasn't you, contact support now.");
+  assert.equal((await notesOf(admin.id, 'withdrawal_to_pay')).length, 1, 'the owner is told');
+  assert.ok(!fake.state.calls.some((c) => c.path.startsWith('/transfer')), 'nothing is sent to Paystack');
 });
 
-it('request checks: admin, PIN, cooldown, account, amount, limits, one at a time, debts and balance', async () => {
+it('request checks: admin, paused, PIN, cooldown, account (review, 24h wait), amount, limits, one at a time, debts and balance', async () => {
   const admin = await makeUser({ role: 'admin', earnings: 10000000 });
   await assert.rejects(ask(admin, 10000), { code: 'ADMIN_NO_WITHDRAW' });
   const { u } = await ready();
   await assert.rejects(svc.request(u, { amount: 10000, source: 'earnings', pin: PIN }, 'not-a-uuid'), { code: 'IDEMPOTENCY_KEY' });
+  process.env.PAYOUTS_ENABLED = 'false';
+  try { await assert.rejects(ask(u, 10000), { code: 'WITHDRAWALS_PAUSED' }); } finally { process.env.PAYOUTS_ENABLED = 'true'; }
   await assert.rejects(ask(u, 10000, { pin: '1111' }), { code: 'PIN_WRONG', message: 'Incorrect PIN. You have 4 attempts left.' });
   await db.query(`UPDATE users SET withdrawals_blocked_until = now() + interval '1 hour' WHERE id=$1`, [u.id]);
   await assert.rejects(ask(u, 10000), { code: 'SECURITY_COOLDOWN' });
   await db.query('UPDATE users SET withdrawals_blocked_until = NULL WHERE id=$1', [u.id]);
   await assert.rejects(ask(u, 4000), { code: 'BELOW_MINIMUM' });
-  await assert.rejects(ask(u, 600000), { code: 'ABOVE_MAXIMUM' });
+  await assert.rejects(ask(u, 200001), { code: 'ABOVE_MAXIMUM' });
   const first = await ask(u, 10000);
   await assert.rejects(ask(u, 10000), { code: 'WITHDRAWAL_IN_PROGRESS' });
   await finish(first.id);
-  // Daily limit (W3), lowered through the admin setting for this check.
   const settings = require('../src/config/settings');
   await settings.setSetting('daily_withdrawal_limit', 1500000, null);
   try {
-    await assert.rejects(ask(u, 10000), { code: 'DAILY_LIMIT', message: 'You can withdraw up to ₦5,000 more today.' });
-  } finally { await settings.setSetting('daily_withdrawal_limit', 50000000, null); }
+    await assert.rejects(ask(u, 10000), { code: 'DAILY_LIMIT', message: 'You can withdraw up to ₦5,000.00 more today.' });
+  } finally { await settings.setSetting('daily_withdrawal_limit', 20000000, null); }
   const noAccount = await makeUser({ earnings: 1000000 });
   await givePin(noAccount);
   await assert.rejects(ask(noAccount, 6000), { code: 'NO_PAYOUT_ACCOUNT' });
@@ -225,23 +218,24 @@ it('request checks: admin, PIN, cooldown, account, amount, limits, one at a time
   await givePin(review);
   await account(review, { status: 'pending_review' });
   await assert.rejects(ask(review, 6000), { code: 'PAYOUT_ACCOUNT_NOT_VERIFIED' });
-  const held = await makeUser({ earnings: 1000000 });
-  await givePin(held);
-  await account(held, { hold: true });
-  await assert.rejects(ask(held, 6000), { code: 'ACCOUNT_COOLING_OFF' });
+  const waiting = await makeUser({ earnings: 1000000 });
+  await givePin(waiting);
+  await account(waiting, { hold: true });
+  await assert.rejects(ask(waiting, 6000), { code: 'ACCOUNT_COOLING_OFF' });
+  // An older (Flutterwave-era) verified account works: no Paystack recipient is needed any more.
   const old = await makeUser({ earnings: 1000000 });
   await givePin(old);
   await db.query(`INSERT INTO withdrawal_accounts(user_id,bank_name,bank_code,account_number,account_name,verified,account_last4,status,is_active,withdrawals_enabled_at)
                   VALUES ($1,'Old Bank','044','1234567890','ADA OKAFOR',true,'7890','verified',true, now() - interval '1 day')`, [old.id]);
-  await assert.rejects(ask(old, 6000), { code: 'PAYOUT_ACCOUNT_NEEDS_UPDATE' }, 'a Flutterwave-era account must be added again');
+  assert.equal((await ask(old, 6000)).status, 'requested');
   const poor = await makeUser({ earnings: 600000 });
   await givePin(poor);
   await account(poor);
-  await assert.rejects(ask(poor, 7000), { code: 'INSUFFICIENT_FUNDS', message: 'You can withdraw up to ₦6,000 right now.' });
+  await assert.rejects(ask(poor, 7000), { code: 'INSUFFICIENT_FUNDS', message: 'You can withdraw up to ₦6,000.00 right now.' });
   await assert.rejects(ask(poor, 6000, { source: 'spending' }), { code: 'INSUFFICIENT_FUNDS' }, 'Spending is a separate balance');
 });
 
-it('two requests at the same moment: only one succeeds and the balance never goes negative', async () => {
+it('two requests at the same moment (or a double click): only one succeeds and the balance never goes negative', async () => {
   const { u } = await ready();
   await db.query('UPDATE wallets SET earnings_balance=1500000 WHERE user_id=$1', [u.id]);
   const results = await Promise.allSettled([ask(u, 10000), ask(u, 10000), ask(u, 10000)]);
@@ -250,22 +244,25 @@ it('two requests at the same moment: only one succeeds and the balance never goe
   const w = await walletOf(u);
   assert.equal(w.earnings_balance, 500000);
   assert.equal(w.reserved_balance, 1000000);
+  const v = await ready();
+  const key = crypto.randomUUID();
+  const twice = await Promise.all([ask(v.u, 10000, { key }), ask(v.u, 10000, { key })]);
+  assert.equal(twice[0].id, twice[1].id, 'a double click with one idempotency key is one request');
 });
 
-it('through the API: CSRF, sign-in and strict bodies (the browser can\'t send fees, recipients or accounts)', async () => {
+it('through the API: CSRF, sign-in and strict bodies (the browser can\'t send fees, balances or accounts)', async () => {
   const { u } = await ready();
   const key = crypto.randomUUID();
   assert.equal((await api(null, 'POST', '/api/wallet/withdrawals', { amount: 10000, source: 'earnings', pin: PIN }, { headers: { 'Idempotency-Key': key } })).status, 401);
   assert.equal((await api(u, 'POST', '/api/wallet/withdrawals', { amount: 10000, source: 'earnings', pin: PIN }, { csrf: false, headers: { 'Idempotency-Key': key } })).status, 403);
-  // (5 confirms per hour per user, so the tampering checks use a second member)
   const t = await ready();
-  for (const extra of [{ fee: 0 }, { recipient: 'RCP_evil' }, { accountId: crypto.randomUUID() }, { userId: crypto.randomUUID() }]) {
+  for (const extra of [{ fee: 0 }, { payout: 1 }, { accountId: crypto.randomUUID() }, { userId: crypto.randomUUID() }]) {
     const res = await api(t.u, 'POST', '/api/wallet/withdrawals', { amount: 10000, source: 'earnings', pin: PIN, ...extra }, { headers: { 'Idempotency-Key': crypto.randomUUID() } });
     assert.equal(res.status, 400, JSON.stringify(extra));
   }
   const ok = await api(u, 'POST', '/api/wallet/withdrawals', { amount: 10000, source: 'earnings', pin: PIN }, { headers: { 'Idempotency-Key': key } });
   assert.equal(ok.status, 201);
-  assert.ok(!ok.text.includes('RCP_') && !ok.text.includes(PIN), 'no recipient code or PIN in the response');
+  assert.ok(!ok.text.includes(PIN) && !ok.text.includes('1000000001'), 'no PIN or full number in the response');
   const repeat = await api(u, 'POST', '/api/wallet/withdrawals', { amount: 10000, source: 'earnings', pin: PIN }, { headers: { 'Idempotency-Key': key } });
   assert.equal(repeat.status, 200);
   assert.equal(repeat.body.id, ok.body.id);
@@ -273,8 +270,95 @@ it('through the API: CSRF, sign-in and strict bodies (the browser can\'t send fe
   assert.deepEqual((await api(other, 'GET', '/api/wallet/withdrawals')).body, [], 'never another member\'s withdrawals');
   assert.equal((await api(u, 'GET', '/api/wallet/withdrawals')).body[0].destination, 'Zenith Bank ******0001');
   const st = await api(u, 'GET', '/api/wallet/withdraw/status');
-  assert.equal(st.body.inflightWithdrawal, true);
-  assert.equal(st.body.blockReason, 'inflight');
+  assert.deepEqual([st.body.blockReason, st.body.openWithdrawal.amountKobo], ['open_request', 1000000]);
+});
+
+// ---- Admin (§8) -----------------------------------------------------------------------------------------------
+it('admin approve: needs the bank reference; Frozen goes down once; member told; a second approve does nothing', async () => {
+  const adminA = await makeUser({ role: 'admin' });
+  const { u } = await ready();
+  const w = await ask(u, 10000);
+  const url = `/api/admin/withdrawals/${w.id}/approve`;
+  assert.equal((await api(u, 'POST', url, { bankReference: 'NIP-123456' })).status, 403, 'members can\'t');
+  assert.equal((await api(adminA, 'POST', url, {})).status, 400, 'reference required');
+  assert.equal((await api(adminA, 'POST', url, { bankReference: '  ' })).status, 400);
+  const ok = await api(adminA, 'POST', url, { bankReference: 'NIP-123456', note: 'Paid from GTB' });
+  assert.deepEqual(ok.body, { id: w.id, changed: true, status: 'completed' });
+  const again = await api(adminA, 'POST', url, { bankReference: 'NIP-999' });
+  assert.deepEqual(again.body, { id: w.id, changed: false }, 'a second click does nothing');
+  const r = await row(w.id);
+  assert.deepEqual([r.status, r.bank_reference, r.reviewed_by], ['completed', 'NIP-123456', adminA.id]);
+  const wallet = await walletOf(u);
+  assert.deepEqual([wallet.earnings_balance, wallet.reserved_balance], [9000000, 0]);
+  assert.deepEqual((await ledgerOf(w.id)).map((l) => l.transaction_type), ['withdrawal_reserve', 'withdrawal_sent']);
+  assert.equal((await notesOf(u.id, 'withdrawal_paid'))[0], '₦10,000.00 has been sent to your Zenith Bank account ******0001. Reference: NIP-123456.');
+  assert.equal((await db.query(`SELECT 1 FROM audit_logs WHERE user_id=$1 AND action='withdrawal.approved' AND entity_id=$2`, [adminA.id, w.id])).rowCount, 1);
+  const hist = (await db.query('SELECT to_status, changed_by FROM withdrawal_status_history WHERE withdrawal_id=$1 ORDER BY id', [w.id])).rows;
+  assert.deepEqual(hist.map((h) => h.to_status), ['requested', 'completed']);
+  const mine = (await api(u, 'GET', '/api/wallet/withdrawals')).body[0];
+  assert.deepEqual([mine.displayStatus, mine.bankReference], ['completed', 'NIP-123456']);
+});
+
+it('admin reject: a listed reason; the money goes back to Available exactly once; member told why', async () => {
+  const adminA = await makeUser({ role: 'admin' });
+  const { u } = await ready();
+  const w = await ask(u, 10000);
+  const url = `/api/admin/withdrawals/${w.id}/reject`;
+  assert.equal((await api(adminA, 'POST', url, { reason: 'Because' })).status, 400, 'only listed reasons');
+  assert.equal((await api(adminA, 'POST', url, { reason: 'Other' })).body.code, 'NOTE_REQUIRED');
+  const results = await Promise.all([api(adminA, 'POST', url, { reason: 'Bank account issue' }), api(adminA, 'POST', url, { reason: 'Bank account issue' })]);
+  assert.deepEqual(results.map((x) => x.body.changed).sort(), [false, true], 'two clicks at once: one decision');
+  const wallet = await walletOf(u);
+  assert.deepEqual([wallet.earnings_balance, wallet.reserved_balance], [10000000, 0]);
+  assert.deepEqual((await ledgerOf(w.id)).map((l) => l.transaction_type), ['withdrawal_reserve', 'withdrawal_release']);
+  assert.equal((await notesOf(u.id, 'withdrawal_rejected'))[0], "Your withdrawal of ₦10,000.00 wasn't paid: Bank account issue. Your money is back in your Earnings balance.");
+  assert.equal((await api(adminA, 'POST', `/api/admin/withdrawals/${w.id}/approve`, { bankReference: 'NIP-1' })).body.changed, false, 'a rejected one can\'t be approved');
+  assert.equal((await api(u, 'GET', '/api/wallet/withdrawals')).body[0].rejectReason, 'Bank account issue');
+});
+
+it('mark as failed (a payment the bank returned): only from completed; money back once; member told', async () => {
+  const adminA = await makeUser({ role: 'admin' });
+  const { u } = await ready();
+  const w = await ask(u, 10000, { source: 'spending' });
+  const fail = (body) => api(adminA, 'POST', `/api/admin/withdrawals/${w.id}/fail`, body);
+  assert.equal((await fail({ reason: 'Bank returned it', reversalReference: 'REV-1' })).body.changed, false, 'not paid yet: nothing to fail');
+  await api(adminA, 'POST', `/api/admin/withdrawals/${w.id}/approve`, { bankReference: 'NIP-777' });
+  assert.equal((await walletOf(u)).available_balance, 1000000);
+  assert.equal((await fail({ reason: 'Bank' })).status, 400, 'reason and reversal reference required');
+  assert.equal((await fail({ reason: 'Bank returned it', reversalReference: 'REV-1' })).body.changed, true);
+  assert.equal((await fail({ reason: 'Bank returned it', reversalReference: 'REV-1' })).body.changed, false);
+  assert.equal((await walletOf(u)).available_balance, 2000000, 'back in Spending, once');
+  assert.deepEqual((await ledgerOf(w.id)).map((l) => l.transaction_type), ['withdrawal_reserve', 'withdrawal_sent', 'withdrawal_failed_return']);
+  assert.match((await notesOf(u.id, 'withdrawal_failed'))[0], /was returned by the bank\. Your money is back in your Spending balance\.$/);
+});
+
+it('admins never act on their own withdrawal; members can\'t reach admin actions or the CSV', async () => {
+  const adminA = await makeUser({ role: 'admin' });
+  const { u } = await ready();
+  const w = await ask(u, 10000);
+  await db.query('UPDATE users SET role=$2 WHERE id=$1', [u.id, 'admin']);
+  const self = { ...u, role: 'admin' };
+  assert.equal((await api(self, 'POST', `/api/admin/withdrawals/${w.id}/approve`, { bankReference: 'NIP-1' })).body.code, 'SELF_REVIEW');
+  await db.query('UPDATE users SET role=$2 WHERE id=$1', [u.id, 'user']);
+  const member = await makeUser();
+  assert.equal((await api(member, 'GET', '/api/admin/withdrawals/export.csv')).status, 403);
+  assert.equal((await api(null, 'GET', '/api/admin/withdrawals/export.csv')).status, 401);
+  assert.equal((await api(adminA, 'POST', `/api/admin/withdrawals/${w.id}/approve`, { bankReference: 'NIP-1' }, { csrf: false })).status, 403, 'CSRF');
+});
+
+it('CSV export: every requested withdrawal with the FULL account number, spreadsheet-safe, audit-logged', async () => {
+  const adminA = await makeUser({ role: 'admin' });
+  const { u } = await ready();
+  const w = await ask(u, 12345);
+  const res = await api(adminA, 'GET', '/api/admin/withdrawals/export.csv');
+  assert.equal(res.status, 200);
+  const lines = res.text.trim().split('\r\n');
+  assert.equal(lines[0], '"Reference","Name","Bank","Bank code","Account number","Amount (NGN)"');
+  assert.ok(lines.includes(`"${w.reference}","ADA OKAFOR","Zenith Bank","057","1000000001","12345.00"`), 'full number for the bank upload');
+  assert.equal((await db.query(`SELECT 1 FROM audit_logs WHERE user_id=$1 AND action='withdrawal.export'`, [adminA.id])).rowCount, 1);
+  const list = await svc.adminList('requested');
+  assert.equal(list.find((x) => x.id === w.id).accountNumber, '1000000001');
+  assert.match(list.find((x) => x.id === w.id).email, /^a\*\*\*@example\.com$/);
 });
 
 // ---- PIN (Part 4A) ----------------------------------------------------------------------------------------
@@ -300,6 +384,7 @@ it('PIN: weak PINs refused, stored only as a hash, 5 wrong tries lock it (with a
   await assert.rejects(ask(u, 10000, { pin: '1111' }), { code: 'PIN_LOCKED' });
   await assert.rejects(ask(u, 10000), { code: 'PIN_LOCKED' }, 'even the right PIN is refused once locked');
   assert.ok((await notesOf(u.id, 'security_alert')).some((m) => /withdrawal PIN was locked after several wrong attempts/.test(m)));
+  await db.query(`UPDATE withdrawal_accounts SET withdrawals_enabled_at = now() - interval '1 minute' WHERE user_id=$1`, [u.id]);
   assert.equal((await svc.status(u.id)).blockReason, 'pin_locked');
 });
 
@@ -337,27 +422,14 @@ it('a Google-only member resets a locked PIN with an emailed code alone', async 
   assert.equal((await api(u, 'POST', '/api/settings/pin/reset', { pin: '3691', confirmPin: '3691' }, { grant })).status, 200);
 });
 
-it('the payout_account grant from the Withdraw window also covers setting the first PIN (once)', async () => {
+it('the payout_account grant from adding a bank account also covers setting the first PIN (once)', async () => {
   const u = await makeUser();
-  const grant = (await api(u, 'POST', '/api/settings/confirm', { purpose: 'payout_account', password: PASSWORD })).newGrant;
+  await api(u, 'POST', '/api/settings/confirm/code', { purpose: 'payout_account' });
+  const grant = (await api(u, 'POST', '/api/settings/confirm', { purpose: 'payout_account', code: codes.pop().code })).newGrant;
   await db.withTransaction((c) => reauth.consume(c, u.id, 'payout_account', grant));   // used to save the account
   assert.equal((await api(u, 'POST', '/api/settings/pin', { pin: '2580', confirmPin: '2580' }, { grant })).status, 201);
 });
 
-// ---- Sending: every Paystack outcome (§5.5) --------------------------------------------------------------------
-test('the state machine allows only the spec\'s transitions', () => {
-  const { NEXT, FROM_PAYSTACK } = require('../src/services/withdrawalService');
-  assert.deepEqual(NEXT, {
-    pending: ['processing', 'failed', 'rejected'], processing: ['successful', 'failed', 'reversed', 'rejected'],
-    successful: ['reversed'], failed: [], reversed: [], rejected: [],
-  });
-  assert.deepEqual(FROM_PAYSTACK, {
-    pending: 'processing', received: 'processing', queued: 'processing', otp: 'processing', success: 'successful',
-    failed: 'failed', abandoned: 'failed', blocked: 'failed', rejected: 'rejected', reversed: 'reversed',
-  });
-});
-
-// ---- Large-withdrawal review (§5.7) ------------------------------------------------------------------------
 test('Withdraw window: status tells it which steps to show; pages carry the window and the Settings PIN section', async (t) => {
   if (!available) return t.skip('no PostgreSQL server');
   // A brand-new member: no legal name, no account, no PIN; Google-only accounts confirm with a code.
@@ -369,7 +441,7 @@ test('Withdraw window: status tells it which steps to show; pages carry the wind
   assert.equal(s.payoutAccount, null);
   assert.equal(s.rejectedAccount, null);
   assert.equal(s.hasPin, false);
-  assert.equal(typeof s.changeHoldHours, 'number');
+  assert.equal(s.accountWaitHours, 24);
 
   // An account an admin turned down is reported (with its reason) while there is no active account.
   const turned = await makeUser();

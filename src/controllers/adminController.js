@@ -22,7 +22,7 @@ exports.dashboard = asyncHandler(async (req, res) => {
       (SELECT count(*) FROM refunds WHERE status = 'pending_admin') AS pending_refunds,
       (SELECT COALESCE(sum(owner_amount),0) FROM protected_funds WHERE status IN ('protected','disputed','refund_pending','partially_refunded','on_hold')) AS protected_funds,
       (SELECT COALESCE(sum(owner_amount),0) FROM protected_funds WHERE status = 'eligible') AS eligible_earnings,
-      (SELECT count(*) FROM wallet_withdrawals WHERE provider = 'paystack' AND status = 'pending' AND requires_review AND review_decision IS NULL) AS pending_payouts,
+      (SELECT count(*) FROM wallet_withdrawals WHERE provider = 'manual' AND status = 'requested') AS pending_payouts,
       (SELECT count(*) FROM payments WHERE needs_manual_review) AS manual_reconciliation_queue,
       (SELECT count(*) FROM risk_flags WHERE status = 'open') AS open_risk_flags`, [C.OPEN_DISPUTE]);
   res.json(m);

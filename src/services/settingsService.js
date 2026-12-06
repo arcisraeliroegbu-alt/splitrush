@@ -35,7 +35,8 @@ function maskPhone(phone) {
 
 // Everything the Settings page shows. No hashes, tokens, provider ids or full bank numbers.
 async function overview(userId) {
-  const [{ rows: [u] }, { rows: [google] }, { rows: [pending] }, payout, payoutChange, { rows: [verified] }] = await Promise.all([
+  await payoutAccounts.activateDue(userId);                       // a replacement whose 24h have passed takes over
+  const [{ rows: [u] }, { rows: [google] }, { rows: [pending] }, payout, payoutChange, { rows: [verified] }, payoutRejected] = await Promise.all([
     db.query(
       `SELECT id, email, username, first_name, last_name, full_name, phone, role, email_verified, created_at,
               email_reminders_enabled, password_hash IS NOT NULL AS has_password, legal_name,
@@ -48,6 +49,7 @@ async function overview(userId) {
     payoutAccounts.activeAccount(userId),
     payoutAccounts.pendingChange(userId),
     db.query(`SELECT 1 FROM withdrawal_accounts WHERE user_id=$1 AND status='verified' AND is_active LIMIT 1`, [userId]),
+    payoutAccounts.lastRejected(userId),
   ]);
   const hasGoogle = Boolean(google);
   const signInMethod = u.has_password && hasGoogle ? 'both' : (hasGoogle ? 'google' : 'password');
@@ -69,6 +71,8 @@ async function overview(userId) {
     emailReminders: u.email_reminders_enabled,
     payoutAccount: payout,
     payoutChange,
+    payoutRejected,
+    accountWaitHours: Math.round(C.NEW_ACCOUNT_WAIT_MS / C.HOUR),
     // Legal name (Part 4D): private; editable until a verified payout account exists (W14 = A).
     legalName: u.legal_name,
     legalNameLocked: Boolean(verified),

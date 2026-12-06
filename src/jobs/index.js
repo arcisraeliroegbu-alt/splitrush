@@ -16,6 +16,7 @@ const jobs = [
   ['escalateUnresolved', '*/15 * * * *', require('./escalateUnresolved')],
   ['sendNotificationEmails', '* * * * *', require('./sendNotificationEmails')],
   ['evaluateFundsRelease', '0 * * * *', require('./evaluateFundsRelease')],
+  ['payoutAccountSwitch', '*/10 * * * *', require('./payoutAccountSwitch')],   // WITHDRAWALS v2.0 §5
   ['recalculateTiers', '0 3 * * *', { run: () => trust.recalculateAll(db) }],
 ];
 

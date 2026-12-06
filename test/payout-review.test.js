@@ -77,11 +77,33 @@ async function makeUser({ first = 'Ada', last = 'Okafor', role = 'user', passwor
   return u;
 }
 const reload = async (u) => ({ ...u, ...(await db.query('SELECT token_version FROM users WHERE id=$1', [u.id])).rows[0] });
+// Payout accounts always confirm with an emailed code (WITHDRAWALS.md v2.0 §5); other purposes use the
+// password. Earlier codes of this user are backdated so the 60-second gap and the hourly limit (tested
+// on their own) don't block test setup.
 const grantFor = async (u, purpose, password = PASSWORD) => {
+  if (purpose === 'payout_account') {
+    await db.query(`UPDATE reauth_codes SET created_at = created_at - interval '2 hours' WHERE user_id=$1`, [u.id]);
+    const sent = await api(u, 'POST', '/api/settings/confirm/code', { purpose });
+    assert.equal(sent.status, 200, `send code: ${sent.text}`);
+    const res = await api(u, 'POST', '/api/settings/confirm', { purpose, code: codes.pop().code });
+    assert.equal(res.status, 200, `confirm ${purpose}: ${res.text}`);
+    return res.newGrant;
+  }
   const res = await api(u, 'POST', '/api/settings/confirm', { purpose, password });
   assert.equal(res.status, 200, `confirm ${purpose}: ${res.text}`);
   return res.newGrant;
 };
+// The full confirm response for a payout account (emailed code), to check the grant cookie itself.
+async function confirmPayout(u) {
+  await db.query(`UPDATE reauth_codes SET created_at = created_at - interval '2 hours' WHERE user_id=$1`, [u.id]);
+  await api(u, 'POST', '/api/settings/confirm/code', { purpose: 'payout_account' });
+  return api(u, 'POST', '/api/settings/confirm', { purpose: 'payout_account', code: codes.pop().code });
+}
+// Every new account waits 24h (M6); tests that need a usable account end that wait here.
+async function makeUsable(userId) {
+  await db.query(`UPDATE withdrawal_accounts SET withdrawals_enabled_at = now() - interval '1 minute' WHERE user_id=$1 AND deactivated_at IS NULL`, [userId]);
+  await payout.activateDue(userId);
+}
 async function savePayout(u, accountNumber, bankCode = '044') {
   const grant = await grantFor(u, 'payout_account');
   return api(u, 'POST', '/api/settings/payout-account', { bankCode, accountNumber }, { grant });
@@ -111,7 +133,7 @@ test.before(async () => {
   await schema.end();
   Object.assign(process.env, {
     JWT_SECRET: 'test-jwt-secret', FLW_SECRET_KEY: 'test-secret', FLW_SECRET_HASH: 'test-hash', APP_URL: 'http://localhost',
-    WALLET_CHECKOUT_ENABLED: 'true', PAYOUTS_ENABLED: 'false', RUN_JOBS: 'false',
+    WALLET_CHECKOUT_ENABLED: 'true', PAYOUTS_ENABLED: 'true', RUN_JOBS: 'false',
     SUBSCRIPTION_CREDENTIALS_KEY: crypto.randomBytes(32).toString('base64'), SUBSCRIPTION_CREDENTIALS_KEY_VERSION: '1',
     PAYOUT_FINGERPRINT_KEY: crypto.randomBytes(32).toString('hex'),
   });
@@ -274,7 +296,7 @@ it('a business-looking bank name goes to review', async () => {
 });
 
 // ---- Part 4D: admin review -------------------------------------------------------------------------------
-it('admin approve: first account verified and withdrawable immediately; user told; decision recorded', async () => {
+it('admin approve: first account verified, usable 24h after it was added; user told; decision recorded', async () => {
   const adminA = await makeUser({ first: 'Admin', last: 'One', role: 'admin' });
   const u = await makeUser();
   await savePayout(u, acct('TUNDE BAKARE'));                                                // mismatch -> review
@@ -288,42 +310,62 @@ it('admin approve: first account verified and withdrawable immediately; user tol
   assert.equal(after.reviewed_by, adminA.id);
   assert.ok(after.reviewed_at);
   assert.equal(after.review_note, 'Checked the bank app screenshot.');
-  assert.equal((await withdraw(u)).status, 'pending', 'first account: no hold, withdrawal accepted straight away');
-  assert.match((await notes(u.id, 'payout_account_reviewed'))[0], /^Your payout account has been approved/);
+  await assert.rejects(() => withdraw(u), (e) => e.code === 'ACCOUNT_COOLING_OFF', 'still inside its 24h');
+  assert.match((await notes(u.id, 'payout_account_reviewed'))[0], /^Your payout account has been approved .*You can use it from/);
+  await makeUsable(u.id);
+  assert.equal((await withdraw(u)).status, 'requested', 'usable once its 24h have passed');
   assert.equal((await db.query(`SELECT 1 FROM audit_logs WHERE user_id=$1 AND action='payout_account.review_approve' AND entity_id=$2`, [adminA.id, row.id])).rowCount, 1);
 });
 
-it('a change waits for review while the old account stays active; approval swaps them and the 48h hold counts from when it was added', async () => {
+it('every new account waits 24h; a change waits while the old account keeps working, then takes over; approval never restarts the clock', async () => {
   const adminA = await makeUser({ first: 'Admin', last: 'Two', role: 'admin' });
   const u = await makeUser();
-  assert.equal((await savePayout(u, acct('ADA OKAFOR'))).body.account.status, 'verified');
+  const first = await savePayout(u, acct('ADA OKAFOR'));
+  assert.equal(first.body.result, 'added');
+  assert.match(first.body.message, /^You'll be able to use this account from /);
   const old = await activeRow(u.id);
-  assert.ok(new Date(old.withdrawals_enabled_at) <= new Date(), 'first account: no hold');
-  const newNumber = acct('TUNDE BAKARE');
-  const change = await savePayout(u, newNumber, '058');                                       // mismatch -> waits
-  assert.equal(change.body.pendingChange.status, 'pending_review');
-  assert.match(change.body.message, /Your current account stays in use until then\.$/);
+  const wait = (new Date(old.withdrawals_enabled_at) - new Date(old.created_at)) / 3600000;
+  assert.ok(wait > 23.99 && wait < 24.01, `first account waits 24h too (${wait}h)`);
+  await assert.rejects(() => withdraw(u), (e) => e.code === 'ACCOUNT_COOLING_OFF');
+  await makeUsable(u.id);
+
+  // A verified change waits; the old account stays active and receives withdrawals meanwhile.
+  const verifiedChange = await savePayout(u, acct('ADA OKAFOR'), '058');
+  assert.equal(verifiedChange.body.pendingChange.status, 'verified');
+  assert.match(verifiedChange.body.message, /Your current account stays in use until then\.$/);
   assert.equal((await activeRow(u.id)).id, old.id, 'old account still active');
+  // A newer change replaces the waiting one (one waiting replacement at a time).
+  const newNumber = acct('TUNDE BAKARE');
+  const change = await savePayout(u, newNumber, '058');                                       // mismatch -> waits for review
+  assert.equal(change.body.result, 'review');
+  assert.equal(change.body.pendingChange.status, 'pending_review');
   const waiting = (await rowsOf(u.id)).find((r) => r.status === 'pending_review');
   assert.equal(waiting.is_active, false);
   assert.equal(waiting.replaces_account_id, old.id);
+  assert.ok((await rowsOf(u.id)).find((r) => r.status === 'verified' && r.deactivated_at && r.review_reason === 'Replaced by a newer account'));
   assert.equal((await api(u, 'GET', '/api/settings')).body.payoutChange.maskedNumber, `******${newNumber.slice(-4)}`);
   const meanwhile = await withdraw(u);
-  assert.equal(meanwhile.status, 'pending', 'the old account still works');
+  assert.equal(meanwhile.status, 'requested', 'the old account still works');
   assert.equal(await accountOf(meanwhile), old.id, 'withdrawals go to the old account, never the waiting one');
-  await db.query(`UPDATE wallet_withdrawals SET status='successful' WHERE id=$1`, [meanwhile.id]);   // finished (W6 allows one at a time)
-  await db.query(`UPDATE withdrawal_accounts SET created_at = now() - interval '10 hours', withdrawals_enabled_at = now() - interval '10 hours' + interval '48 hours' WHERE id=$1`, [waiting.id]);
-  const before = (await db.query('SELECT withdrawals_enabled_at FROM withdrawal_accounts WHERE id=$1', [waiting.id])).rows[0].withdrawals_enabled_at;
+  await db.query(`UPDATE wallet_withdrawals SET status='completed', bank_reference='TEST-REF' WHERE id=$1`, [meanwhile.id]);
+  await db.query(`UPDATE withdrawal_accounts SET created_at = now() - interval '10 hours', withdrawals_enabled_at = now() + interval '14 hours' WHERE id=$1`, [waiting.id]);
   assert.equal((await api(adminA, 'POST', `/api/admin/payout-accounts/${waiting.id}/review`, { decision: 'approve' })).status, 200);
-  const rows = await rowsOf(u.id);
+  let rows = await rowsOf(u.id);
+  assert.equal(rows.find((r) => r.id === waiting.id).status, 'verified');
+  assert.equal(rows.find((r) => r.id === waiting.id).is_active, false, 'approved, but still inside its 24h: not switched yet');
+  assert.equal(rows.find((r) => r.id === old.id).is_active, true);
+  const left = (new Date(rows.find((r) => r.id === waiting.id).withdrawals_enabled_at) - Date.now()) / 3600000;
+  assert.ok(left > 13.9 && left < 14.1, `approval does not restart the 24h (${left}h left)`);
+  // Switch-over once due (here: on read).
+  await db.query(`UPDATE withdrawal_accounts SET withdrawals_enabled_at = now() - interval '1 minute' WHERE id=$1`, [waiting.id]);
+  await api(u, 'GET', '/api/wallet/withdraw/status');
+  rows = await rowsOf(u.id);
+  assert.equal(rows.find((r) => r.id === waiting.id).is_active, true);
   assert.equal(rows.find((r) => r.id === old.id).is_active, false);
-  const swapped = rows.find((r) => r.id === waiting.id);
-  assert.equal(swapped.is_active, true);
-  assert.equal(swapped.status, 'verified');
-  assert.equal(+new Date(swapped.withdrawals_enabled_at), +new Date(before), 'approval does not restart the hold');
-  const holdLeft = (new Date(swapped.withdrawals_enabled_at) - Date.now()) / 3600000;
-  assert.ok(holdLeft > 37.9 && holdLeft < 38.1, `48h from when it was added (${holdLeft}h left)`);
-  await assert.rejects(() => withdraw(u), (e) => e.code === 'ACCOUNT_COOLING_OFF');
+  assert.ok(rows.find((r) => r.id === old.id).deactivated_at, 'old account kept as history');
+  assert.match((await notes(u.id, 'security_alert')).pop(), /is now the account your withdrawals are paid into/);
+  const next = await withdraw(u);
+  assert.equal(await accountOf(next), waiting.id);
 });
 
 it('admin reject: rejected and inactive, the previous verified account stays active, user told the reason', async () => {
@@ -346,6 +388,7 @@ it('admin reject: rejected and inactive, the previous verified account stays act
   assert.equal((await activeRow(u.id)).id, old.id, 'previous verified account remains active');
   const told = (await notes(u.id, 'payout_account_reviewed')).pop();
   assert.match(told, /was not approved: Account belongs to someone else\. Please add a bank account in your own name\./);
+  await makeUsable(u.id);
   const after = await withdraw(u);
   assert.equal(await accountOf(after), old.id, 'a rejected account never receives withdrawals; the old one does');
   assert.equal((await db.query(`SELECT 1 FROM audit_logs WHERE user_id=$1 AND action='payout_account.review_reject'`, [adminA.id])).rowCount, 1);
@@ -396,18 +439,26 @@ it('only admins see or use the review screen; admins never review their own; num
 });
 
 // ---- Part 4C: "Confirm it's you" ----------------------------------------------------------------------
-it('password users confirm with their password; wrong passwords are rejected and limited to 5 per 15 minutes', async () => {
+it('password users confirm with their password (e.g. legal name); wrong passwords limited to 5 per 15 minutes; a payout account always needs an emailed code', async () => {
   const u = await makeUser();
   assert.equal((await api(u, 'GET', '/api/settings/confirm')).body.method, 'password');
   const statuses = [];
-  for (let i = 0; i < 6; i += 1) statuses.push((await api(u, 'POST', '/api/settings/confirm', { purpose: 'payout_account', password: `wrong-${i}` })).status);
+  for (let i = 0; i < 6; i += 1) statuses.push((await api(u, 'POST', '/api/settings/confirm', { purpose: 'legal_name', password: `wrong-${i}` })).status);
   assert.deepEqual(statuses, [403, 403, 403, 403, 403, 429]);
-  assert.equal((await api(u, 'POST', '/api/settings/confirm/code', { purpose: 'payout_account' })).body.code, 'USE_PASSWORD', 'no email codes for password accounts');
+  const v = await makeUser();
+  assert.equal((await api(v, 'POST', '/api/settings/confirm', { purpose: 'payout_account', password: PASSWORD })).status, 403, 'the password alone is not enough for a payout account');
+  codes.length = 0;
+  const sent = await api(v, 'POST', '/api/settings/confirm/code', { purpose: 'payout_account' });
+  assert.equal(sent.status, 200, 'password users get an emailed code for a payout account');
+  assert.match(sent.body.message, /^We sent a 6-digit code to a\*\*\*@example\.com/);
+  assert.equal(sent.body.resendAfterSeconds, 60);
+  assert.equal(codes.pop().to, v.email);
+  assert.equal((await api(v, 'POST', '/api/settings/confirm/code', { purpose: 'payout_account' })).body.code, 'CODE_TOO_SOON', 'Resend waits 60 seconds');
 });
 
 it('the grant cookie is HttpOnly, Secure, SameSite=Strict; bound to user and purpose; single-use; expires; ends at logout', async () => {
   const u = await makeUser();
-  const res = await api(u, 'POST', '/api/settings/confirm', { purpose: 'payout_account', password: PASSWORD });
+  const res = await confirmPayout(u);
   assert.match(res.grantCookie, /HttpOnly/i);
   assert.match(res.grantCookie, /Secure/i);
   assert.match(res.grantCookie, /SameSite=Strict/i);
@@ -483,6 +534,8 @@ it('Google-only users confirm with an emailed code: hashed, 10 minutes, single u
   const c1 = codes.pop().code;
   await db.query(`UPDATE reauth_codes SET expires_at = now() - interval '1 second' WHERE user_id=$1`, [g2.id]);
   assert.equal((await api(g2, 'POST', '/api/settings/confirm', { purpose: 'payout_account', code: c1 })).body.code, 'CODE_EXPIRED', 'expires after 10 minutes');
+  assert.equal((await api(g2, 'POST', '/api/settings/confirm/code', { purpose: 'payout_account' })).body.code, 'CODE_TOO_SOON', '60 seconds between codes');
+  await db.query(`UPDATE reauth_codes SET created_at = created_at - interval '2 minutes' WHERE user_id=$1`, [g2.id]);
   await api(g2, 'POST', '/api/settings/confirm/code', { purpose: 'payout_account' });
   const c2 = codes.pop().code;
   const ok = await api(g2, 'POST', '/api/settings/confirm', { purpose: 'payout_account', code: c2 });
@@ -491,7 +544,9 @@ it('Google-only users confirm with an emailed code: hashed, 10 minutes, single u
   const saved = await api(g2, 'POST', '/api/settings/payout-account', { bankCode: '044', accountNumber: acct('ADA OKAFOR') }, { grant: ok.newGrant });
   assert.equal(saved.status, 201);
   assert.equal(saved.body.account.status, 'verified', 'Google-only user completes the flow with an email code');
+  await db.query(`UPDATE reauth_codes SET created_at = created_at - interval '2 minutes' WHERE user_id=$1`, [g2.id]);
   assert.equal((await api(g2, 'POST', '/api/settings/confirm/code', { purpose: 'legal_name' })).status, 200, 'third code this hour');
+  await db.query(`UPDATE reauth_codes SET created_at = created_at - interval '2 minutes' WHERE user_id=$1`, [g2.id]);
   assert.equal((await api(g2, 'POST', '/api/settings/confirm/code', { purpose: 'payout_account' })).body.code, 'RATE_LIMITED', 'no fourth code within the hour');
 });
 
@@ -499,12 +554,12 @@ it('Google-only users confirm with an emailed code: hashed, 10 minutes, single u
 it('password change, password reset and completed email change pause withdrawals for 24h; both cooldown and hold are enforced', async () => {
   const u = await makeUser();
   assert.equal((await savePayout(u, acct('ADA OKAFOR'))).body.account.status, 'verified');
-  const row = await activeRow(u.id);
+  await makeUsable(u.id);
   await api(u, 'POST', '/api/settings/password', { currentPassword: PASSWORD, newPassword: 'another long password', confirmPassword: 'another long password' });
   await assert.rejects(() => withdraw(u), (e) => e.code === 'SECURITY_COOLDOWN' && /paused until/.test(e.message));
   assert.match((await notes(u.id, 'security_alert')).pop(), /For your protection, withdrawals are paused until/);
   await db.query('UPDATE users SET withdrawals_blocked_until = now() - interval \'1 minute\' WHERE id=$1', [u.id]);
-  assert.equal((await withdraw(u)).status, 'pending', 'allowed once the cooldown is over');
+  assert.equal((await withdraw(u)).status, 'requested', 'allowed once the cooldown is over');
 
   // Email change completed -> cooldown.
   const e = await makeUser();
@@ -523,18 +578,17 @@ it('password change, password reset and completed email change pause withdrawals
   assert.equal((await api(null, 'POST', '/api/auth/password-reset/complete', { token, password: 'a reset password here' })).status, 200);
   assert.ok((await db.query('SELECT withdrawals_blocked_until > now() AS on FROM users WHERE id=$1', [r.id])).rows[0].on);
 
-  // Hold AND cooldown: a changed account during a cooldown fails on whichever comes first.
+  // 24h wait AND cooldown: a new account during a cooldown fails on whichever comes first.
   const h = await makeUser();
   await savePayout(h, acct('ADA OKAFOR'));
-  await savePayout(h, acct('ADA OKAFOR'), '058');
-  const changed = await activeRow(h.id);
+  const fresh = await activeRow(h.id);
   await db.query('UPDATE users SET withdrawals_blocked_until = now() + interval \'1 hour\' WHERE id=$1', [h.id]);
-  // §5.2 order: the cooldown (step 6) is checked before the account hold (step 7); both must pass.
+  // The cooldown is checked before the account's 24h wait; both must pass.
   await assert.rejects(() => withdraw(h), (err) => err.code === 'SECURITY_COOLDOWN');
   await db.query('UPDATE users SET withdrawals_blocked_until = now() - interval \'1 minute\' WHERE id=$1', [h.id]);
   await assert.rejects(() => withdraw(h), (err) => err.code === 'ACCOUNT_COOLING_OFF');
-  await db.query(`UPDATE withdrawal_accounts SET withdrawals_enabled_at = now() - interval '1 minute' WHERE id=$1`, [changed.id]);
-  assert.equal((await withdraw(h)).status, 'pending', 'allowed once both have passed');
+  await db.query(`UPDATE withdrawal_accounts SET withdrawals_enabled_at = now() - interval '1 minute' WHERE id=$1`, [fresh.id]);
+  assert.equal((await withdraw(h)).status, 'requested', 'allowed once both have passed');
 });
 
 // ---- Carried over from the Settings tests ----------------------------------------------------------------
@@ -553,22 +607,19 @@ it('the bank name comes from the bank; failures are blocked with our own message
   assert.equal((await savePayout(u, mine)).body.code, 'SAME_PAYOUT_ACCOUNT');
 });
 
-it("withdrawals are sent to the payout account's Paystack recipient, never with raw bank details", async () => {
+it('payout accounts need no Paystack transfer recipient; a withdrawal is only a request (nothing is sent to Paystack)', async () => {
   const u = await makeUser();
+  fakePaystack.state.calls.length = 0;
   await savePayout(u, acct('ADA OKAFOR'));
   const row = await activeRow(u.id);
-  assert.equal(row.bank_provider, 'paystack');
-  assert.match(row.recipient_code, /^RCP_/);
-  process.env.PAYOUTS_ENABLED = 'true';
-  try {
-    fakePaystack.state.calls.length = 0;
-    const w = await withdraw(u);
-    assert.equal(w.status, 'processing');
-    const transfer = fakePaystack.state.calls.find((c) => c.path === '/transfer');
-    assert.equal(transfer.body.recipient, row.recipient_code);
-    assert.equal(transfer.body.source, 'balance');
-    assert.equal(transfer.body.account_number, undefined, 'no raw account number is sent');
-  } finally { process.env.PAYOUTS_ENABLED = 'false'; }
+  assert.equal(row.bank_provider, 'paystack', 'banks and names come from Paystack');
+  assert.equal(row.recipient_code, null);
+  await makeUsable(u.id);
+  const w = await withdraw(u);
+  assert.equal(w.status, 'requested');
+  const paths = new Set(fakePaystack.state.calls.map((c) => c.path));
+  assert.ok(paths.has('/bank/resolve'));
+  assert.ok([...paths].every((p) => ['/bank', '/bank/resolve'].includes(p)), `only the bank list and the name lookup (${[...paths]})`);
 });
 
 it('saving payout accounts is refused when PAYOUT_FINGERPRINT_KEY is missing', async () => {

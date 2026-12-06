@@ -2,7 +2,10 @@
 // owner, needed for: adding/changing a payout account, changing the legal name, and (once the PIN
 // exists) setting or resetting a withdrawal PIN.
 //   - Method chosen by the SERVER: the SplitRush password if the account has one, otherwise a 6-digit
-//     code emailed to the account's address (Google-only accounts).
+//     code emailed to the account's address (Google-only accounts). Adding or changing a payout account
+//     ALWAYS uses an emailed code (design/WITHDRAWALS.md v2.0 §5, owner decision); a PIN reset on a
+//     password account needs the password AND a code.
+//   - At least 60 seconds between codes (any purpose), on top of the hourly limit.
 //   - Codes: crypto.randomInt, stored as a hash, 10 minutes, single use, 5 wrong tries, 3 sent per hour,
 //     bound to the user AND the purpose.
 //   - Grant: a random token in an HttpOnly, SameSite=Strict cookie (`reauth`), stored only as a hash,
@@ -27,16 +30,20 @@ function assertPurpose(purpose) {
   if (!PURPOSES.includes(purpose)) throw new AppError(422, 'Unknown confirmation purpose', 'BAD_PURPOSE');
 }
 
-async function methodFor(userId, q = db) {
+const CODE_ONLY = ['payout_account'];
+async function methodFor(userId, purpose = null, q = db) {
+  if (CODE_ONLY.includes(purpose)) return 'email_code';
   const { rows: [u] } = await q.query('SELECT password_hash IS NOT NULL AS has_password FROM users WHERE id=$1', [userId]);
   return u && u.has_password ? 'password' : 'email_code';
 }
+const maskEmail = (email) => { const [l, d] = String(email).split('@'); return `${l.slice(0, 1)}***@${d}`; };
 
 // Sends a code to the account's email (Google-only accounts). 3 per hour per user, across purposes.
 async function sendCode(userId, purpose, emailService = require('./emailService')) {
   assertPurpose(purpose);
-  // Password accounts get codes only for a PIN reset, which needs the password AND a code (§4A.4).
-  if (await methodFor(userId) !== 'email_code' && purpose !== 'pin_reset') {
+  // Password accounts get codes only where a code is required: payout accounts, and a PIN reset
+  // (password AND code, §4A.4).
+  if (await methodFor(userId, purpose) !== 'email_code' && purpose !== 'pin_reset') {
     throw new AppError(409, 'Enter your password to confirm it\'s you.', 'USE_PASSWORD');
   }
   if (!emailService.isConfigured()) throw new AppError(503, 'We can\'t send codes right now. Please try again later.', 'EMAIL_UNAVAILABLE');
@@ -46,6 +53,9 @@ async function sendCode(userId, purpose, emailService = require('./emailService'
     const { rows: [recent] } = await c.query(
       `SELECT count(*)::int n FROM reauth_codes WHERE user_id=$1 AND created_at > now() - interval '1 hour'`, [userId]);
     if (recent.n >= MAX_CODES_PER_HOUR) throw new AppError(429, 'Too many codes requested. Please wait a while and try again.', 'RATE_LIMITED');
+    const { rows: [last] } = await c.query(
+      `SELECT 1 FROM reauth_codes WHERE user_id=$1 AND created_at > now() - make_interval(secs => $2) LIMIT 1`, [userId, C.REAUTH_CODE_GAP_MS / 1000]);
+    if (last) throw new AppError(429, 'Please wait a minute before asking for a new code.', 'CODE_TOO_SOON');
     await c.query('UPDATE reauth_codes SET used_at = now() WHERE user_id=$1 AND purpose=$2 AND used_at IS NULL', [userId, purpose]);
     await c.query(
       `INSERT INTO reauth_codes(user_id, purpose, code_hash, expires_at) VALUES ($1,$2,$3, now() + make_interval(secs => $4))`,
@@ -60,7 +70,8 @@ async function sendCode(userId, purpose, emailService = require('./emailService'
     console.error('Confirmation code delivery failed:', error.message);
     throw new AppError(503, 'We couldn\'t send the code. Please try again later.', 'EMAIL_SEND_FAILED');
   }
-  return { method: 'email_code', message: 'We sent a 6-digit code to your email. It expires in 10 minutes.' };
+  return { method: 'email_code', email: maskEmail(user.email), resendAfterSeconds: C.REAUTH_CODE_GAP_MS / 1000,
+    message: `We sent a 6-digit code to ${maskEmail(user.email)}. It expires in 10 minutes.` };
 }
 
 async function checkCode(userId, purpose, code) {
@@ -87,7 +98,7 @@ async function checkCode(userId, purpose, code) {
 async function confirm(userId, purpose, { password, code }) {
   assertPurpose(purpose);
   const { rows: [u] } = await db.query('SELECT password_hash, token_version FROM users WHERE id=$1', [userId]);
-  if (u.password_hash) {
+  if (u.password_hash && !CODE_ONLY.includes(purpose)) {
     const ok = typeof password === 'string' && password.length > 0 && await bcrypt.compare(password, u.password_hash);
     if (!ok) throw new AppError(403, WRONG_PASSWORD, 'WRONG_PASSWORD');
     if (purpose === 'pin_reset' && !(await checkCode(userId, purpose, code))) {

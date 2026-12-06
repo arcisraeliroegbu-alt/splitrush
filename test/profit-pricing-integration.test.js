@@ -95,7 +95,7 @@ test.before(async () => {
   await schema.end();
   Object.assign(process.env, {
     JWT_SECRET: 'test-jwt-secret', FLW_SECRET_KEY: 'test-secret', FLW_SECRET_HASH: 'test-hash', APP_URL: 'http://localhost',
-    WALLET_CHECKOUT_ENABLED: 'true', PAYOUTS_ENABLED: 'false', RUN_JOBS: 'false',
+    WALLET_CHECKOUT_ENABLED: 'true', PAYOUTS_ENABLED: 'true', RUN_JOBS: 'false',
     SUBSCRIPTION_CREDENTIALS_KEY: crypto.randomBytes(32).toString('base64'), SUBSCRIPTION_CREDENTIALS_KEY_VERSION: '1',
   });
   delete process.env.SUBSCRIPTION_CREDENTIALS_OLD_KEYS;
@@ -498,7 +498,7 @@ test('released earnings go to the Earnings balance and are withdrawn only from i
   assert.equal(after.earnings_balance, earning - 500000, 'taken from Earnings');
   assert.equal(after.available_balance, 0);
   const row = (await db.query('SELECT source, status FROM wallet_withdrawals WHERE user_id=$1', [sharer.id])).rows[0];
-  assert.deepEqual(row, { source: 'earnings', status: 'pending' });
+  assert.deepEqual(row, { source: 'earnings', status: 'requested' });
   // Earnings cannot pay for a seat: the joiner checkout only uses Spending.
   const otherPlan = await makePlan(await makeService());
   const other = await makeSharer();

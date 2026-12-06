@@ -96,6 +96,30 @@ router.post('/held-paystack-deposits/:id/resolve', id, notOwn('paystack_deposit'
 router.post('/contact-messages/:id/status', id, notOwn('contact_message'),
   validate(z.object({ status: z.enum(['new', 'handled']) }).strict()),
   asyncHandler(async (req, res) => res.json(await contactService.setStatus(req.user.id, req.params.id, req.body.status))));
+// Withdrawals, paid by hand (design/WITHDRAWALS.md v2.0 §8). Approve after paying, with the bank's
+// transfer reference; reject with a listed reason; mark a paid one as failed once the bank returned it.
+// A second click does nothing (the service only acts from the right status). Never your own withdrawal.
+const withdrawalsSvc = require('../services/withdrawalService');
+router.post('/withdrawals/:id/approve', id, notOwn('withdrawal'), validate(z.object({
+  bankReference: z.string().trim().min(3).max(100),
+  note: z.string().trim().max(1000).optional(),
+}).strict()), asyncHandler(async (req, res) => res.json(await withdrawalsSvc.approve(req.user.id, req.params.id, req.body))));
+router.post('/withdrawals/:id/reject', id, notOwn('withdrawal'), validate(z.object({
+  reason: z.enum(withdrawalsSvc.REJECT_REASONS),
+  note: z.string().trim().max(1000).optional(),
+}).strict()), asyncHandler(async (req, res) => res.json(await withdrawalsSvc.reject(req.user.id, req.params.id, req.body))));
+router.post('/withdrawals/:id/fail', id, notOwn('withdrawal'), validate(z.object({
+  reason: z.string().trim().min(5).max(300),
+  reversalReference: z.string().trim().min(3).max(100),
+}).strict()), asyncHandler(async (req, res) => res.json(await withdrawalsSvc.markFailed(req.user.id, req.params.id, req.body))));
+// CSV of every requested withdrawal (full account numbers) for a bank bulk upload. Audit-logged.
+router.get('/withdrawals/export.csv', asyncHandler(async (req, res) => {
+  const { csv } = await withdrawalsSvc.exportRequested(req.user.id);
+  const day = new Date().toISOString().slice(0, 10);
+  res.set({ 'Content-Type': 'text/csv; charset=utf-8', 'Content-Disposition': `attachment; filename="splitrush-withdrawals-${day}.csv"`,
+    'Cache-Control': 'private, no-store' });
+  res.send(csv);
+}));
 // Payout accounts whose bank name didn't match the member's name (design/SETTINGS.md S1).
 // Payout account reviews (design/WITHDRAWALS.md §4D.5): approve, reject with a listed reason, or ask
 // for more information. Admin role (router.use above), CSRF (app-wide), never your own account.
