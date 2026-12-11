@@ -221,6 +221,67 @@ it('email change: expired links and addresses taken before the swap are refused'
   assert.equal((await reload(u)).email, u.email);
 });
 
+const pendingLink = async (u) => {
+  sentEmails.length = 0;
+  const res = await api(u, 'POST', '/api/settings/email/change', { newEmail: `thief-${uid()}@example.com`, password: PASSWORD });
+  assert.equal(res.status, 202, res.text);
+  return new URL(sentEmails.find((e) => e.kind === 'change').link).searchParams.get('token');
+};
+const linkIsDead = async (u, token, why) => {
+  assert.match((await api(null, 'GET', `/verify-email-change?token=${token}`)).text, /Invalid link/, why);
+  assert.equal((await reload(u)).email, u.email, why);
+};
+
+it('email change: the pending link dies when the account is secured (password reset or change, sign-out of others, suspension, Google claim)', async () => {
+  const crypto2 = require('crypto');
+  const reset = await makeUser();
+  const t1 = await pendingLink(reset);
+  const resetToken = crypto2.randomBytes(32).toString('hex');
+  await db.query(`INSERT INTO password_reset_tokens(token_hash, user_id, expires_at) VALUES ($1,$2, now() + interval '30 minutes')`,
+    [crypto2.createHash('sha256').update(resetToken).digest('hex'), reset.id]);
+  const done = await api(null, 'POST', '/api/auth/password-reset/complete', { token: resetToken, password: 'the owner takes it back' });
+  assert.equal(done.status, 200, done.text);
+  await linkIsDead(reset, t1, 'password reset');
+
+  const changed = await makeUser();
+  const t2 = await pendingLink(changed);
+  const next = 'a brand new long password';
+  assert.equal((await api(changed, 'POST', '/api/settings/password', { currentPassword: PASSWORD, newPassword: next, confirmPassword: next })).status, 200);
+  await linkIsDead(changed, t2, 'password change');
+
+  const revoked = await makeUser();
+  const t3 = await pendingLink(revoked);
+  assert.equal((await api(revoked, 'POST', '/api/settings/sessions/revoke-others', {})).status, 200);
+  await linkIsDead(revoked, t3, 'sign out of other devices');
+
+  const suspended = await makeUser();
+  const t4 = await pendingLink(suspended);
+  await db.query(`UPDATE users SET account_status='suspended' WHERE id=$1`, [suspended.id]);
+  await linkIsDead(suspended, t4, 'suspended account');
+
+  const claimed = await makeUser();
+  const t5 = await pendingLink(claimed);
+  await db.query('UPDATE users SET email_verified=false WHERE id=$1', [claimed.id]);
+  await require('../src/services/googleAuthService').findOrCreateGoogleUser({ subject: `sub-${uid()}`, email: claimed.email, firstName: 'Real', lastName: 'Owner' });
+  await linkIsDead(claimed, t5, 'Google claim of an unverified account');
+});
+
+it('email change: once confirmed, every session ends and reset links sent to the old address stop working', async () => {
+  const u = await makeUser();
+  const signedIn = await api(null, 'POST', '/api/auth/login', { email: u.email, password: PASSWORD });
+  assert.equal(signedIn.status, 200, signedIn.text);
+  const laptop = signedIn.newToken;
+  const resetToken = crypto.randomBytes(32).toString('hex');                 // a reset link mailed to the OLD address
+  await db.query(`INSERT INTO password_reset_tokens(token_hash, user_id, expires_at) VALUES ($1,$2, now() + interval '30 minutes')`,
+    [crypto.createHash('sha256').update(resetToken).digest('hex'), u.id]);
+  const link = await pendingLink(u);
+  const page = await api(null, 'GET', `/verify-email-change?token=${link}`);
+  assert.match(page.text, /sign in again with your new email address/);
+  assert.equal((await api(null, 'GET', '/api/auth/me', undefined, { token: laptop })).status, 401, 'other sessions ended');
+  const old = await api(null, 'POST', '/api/auth/password-reset/complete', { token: resetToken, password: 'a sneaky new passphrase' });
+  assert.equal(old.status, 400, 'the old-address reset link is dead');
+});
+
 // ---- Google-only accounts ---------------------------------------------------------------------------
 it('Google-only accounts: shown as Google sign-in; email change needs a password; payout and legal name use an emailed code', async () => {
   const g = await makeUser({ password: null, google: true });

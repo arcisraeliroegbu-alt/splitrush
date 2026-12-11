@@ -9,11 +9,17 @@ function toOffer(listing) {
   const price = Number(listing.plan_price) || 0;
   const original = Number(listing.original_price) || 0;
   const discountPct = original > price ? Math.round((1 - price / original) * 100) : 0;
-  // Badge text + its icon (public/images/badges): Official Store listings vs verified member hosts.
+  // Badge (public/images/badges): Official Store listings get a light green "SplitRush" pill with the green
+  // sparkle; verified member hosts a light orange "Verified" pill with the orange mark. hostBadgeKind picks
+  // the colours (.card__host-badge--official / --verified).
   let hostBadge = null;
   let hostBadgeIcon = null;
-  if (listing.ownership_type === 'official') { hostBadge = 'Splitrush'; hostBadgeIcon = '/images/badges/splitrush.svg'; }
-  else if (listing.verification_status === 'verified') { hostBadge = 'Verified'; hostBadgeIcon = '/images/badges/verified.svg'; }
+  let hostBadgeKind = null;
+  if (listing.ownership_type === 'official') { hostBadge = 'SplitRush'; hostBadgeIcon = '/images/badges/splitrush.svg'; hostBadgeKind = 'official'; }
+  else if (listing.verification_status === 'verified') { hostBadge = 'Verified'; hostBadgeIcon = '/images/badges/verified.svg'; hostBadgeKind = 'verified'; }
+  // Card heading "<service> <plan>" and the seller line "by <username>" (Official Store: SplitRush).
+  const cardTitle = [listing.service_name, listing.plan_name].filter(Boolean).join(' ') || listing.title || 'Subscription';
+  const hostHandle = listing.ownership_type === 'official' ? 'SplitRush' : (listing.host_username || null);
   return {
     ...listing,
     seatsTotal: total,
@@ -25,6 +31,9 @@ function toOffer(listing) {
     periodSuffix: PERIOD_SUFFIX[listing.billing_period] ?? '/mo',
     hostBadge,
     hostBadgeIcon,
+    hostBadgeKind,
+    cardTitle,
+    hostHandle,
   };
 }
 

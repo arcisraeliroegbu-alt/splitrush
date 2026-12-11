@@ -5,7 +5,8 @@ const { audit } = require('../utils/audit');
 const { notify } = require('../services/notificationService');
 const { getPrivateEvidencePath, storeUploadedFile, removeUploadedFile } = require('../middleware/uploads');
 const pricing = require('../services/pricingService');
-const { assertMethodAllowed } = require('../utils/accessMethods');
+const { assertMethodAllowed, isSecretMethod } = require('../utils/accessMethods');
+const credentials = require('../services/credentialService');
 
 const LIVE_MEMBERSHIPS = ['pending_invitation','active','disputed'];
 const LIVE_RESERVATIONS = ['active','pending_payment_hold'];
@@ -75,6 +76,9 @@ exports.listApprovals = asyncHandler(async (req, res) => {
 // Official Store listing: same calculator as members (agreed). All revenue is SplitRush's.
 exports.createOfficialListing = asyncHandler(async (req, res) => {
   const b = req.body;
+  // Password and Invite link listings carry their access details from the start, as members' do:
+  // without them the listing would stay hidden (nobody could be given access). Encrypted below.
+  const accessValue = isSecretMethod(b.sharingMethod) ? credentials.accessValueFor(b.sharingMethod, b.accessDetails) : null;
   const listing = await db.withTransaction(async (client) => {
     const { plan, columns: k } = await pricing.priceListingFromPlan(client, { planId: b.planId, profitPercent: b.profitPercent, sharingMethod: b.sharingMethod });
     const { rows: [created] } = await client.query(
@@ -95,9 +99,13 @@ exports.createOfficialListing = asyncHandler(async (req, res) => {
        VALUES ($1,$2,'approved','Created as an Official Store listing')`,
       [created.id, req.user.id]);
     await audit(client, { userId: req.user.id, action: 'listing.official_create', entityType: 'subscription', entityId: created.id });
+    if (accessValue) {
+      await credentials.store(client, created.id, accessValue, req.user.id);
+      await audit(client, { userId: req.user.id, action: 'subscription.credentials_update', entityType: 'subscription', entityId: created.id });
+    }
     return created;
   });
-  res.status(201).json(listing);
+  res.status(201).json({ ...listing, accessDetailsSaved: Boolean(accessValue) });
 });
 
 exports.updateListing = asyncHandler(async (req, res) => {
@@ -311,4 +319,36 @@ exports.markOfficialInvitationSent = asyncHandler(async (req, res) => {
     return delivered;
   });
   res.json(result);
+});
+
+// Admin → Listings: delete an Official Store listing that was never sold. Anything with money or
+// people attached (payments, seats, members, join requests, access reports, login-detail reads) is
+// refused: the admin closes it instead, which keeps every record. Approval history, bookmarks,
+// evidence and the encrypted access details of an unsold listing go with it (database cascade).
+// Member listings are never deleted here (sellers close their own; admins pause or close them).
+exports.deleteListing = asyncHandler(async (req, res) => {
+  const deleted = await db.withTransaction(async (c) => {
+    const { rows: [listing] } = await c.query('SELECT id,title,ownership_type FROM subscriptions WHERE id=$1 FOR UPDATE', [req.params.id]);
+    if (!listing) throw new AppError(404, 'Listing not found');
+    if (listing.ownership_type !== 'official') {
+      throw new AppError(409, "Member listings can't be deleted. Pause or close it instead.", 'MEMBER_LISTING');
+    }
+    const { rows: [n] } = await c.query(
+      `SELECT (SELECT count(*)::int FROM payments WHERE subscription_id=$1) AS payments,
+              (SELECT count(*)::int FROM memberships WHERE subscription_id=$1) AS members,
+              (SELECT count(*)::int FROM seat_reservations WHERE subscription_id=$1) AS holds,
+              (SELECT count(*)::int FROM join_requests WHERE subscription_id=$1) AS requests,
+              (SELECT count(*)::int FROM access_incidents WHERE subscription_id=$1) AS incidents,
+              (SELECT count(*)::int FROM credential_access_audit WHERE subscription_id=$1) AS reads`, [listing.id]);
+    const parts = [[n.payments, 'payment', 'payments'], [n.members, 'member', 'members'], [n.holds, 'seat hold', 'seat holds'],
+      [n.requests, 'join request', 'join requests'], [n.incidents, 'access report', 'access reports'], [n.reads, 'login-detail view', 'login-detail views']]
+      .filter(([count]) => count > 0).map(([count, one, many]) => `${count} ${count === 1 ? one : many}`);
+    if (parts.length) {
+      throw new AppError(409, `This listing can't be deleted: it has ${parts.join(', ')}. Close it instead; its history stays.`, 'IN_USE');
+    }
+    await c.query('DELETE FROM subscriptions WHERE id=$1', [listing.id]);
+    await audit(c, { userId: req.user.id, action: 'listing.delete', entityType: 'subscription', entityId: listing.id, details: { title: listing.title } });
+    return listing;
+  });
+  res.json({ deleted: true, id: deleted.id });
 });

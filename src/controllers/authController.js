@@ -1,5 +1,5 @@
 // Registration, login, password reset, Google sign-in, profile and email verification.
-const bcrypt = require('bcryptjs');
+const bcrypt = require('../utils/passwordHash');   // bcrypt on worker threads (audit H4)
 const jwt = require('jsonwebtoken');
 const crypto = require('crypto');
 const { passport, configureGoogleStrategy } = require('../config/passport');
@@ -15,10 +15,13 @@ const passwordPolicy = require('../utils/passwordPolicy');
 const cooldown = require('../services/securityCooldown');
 const reauth = require('../services/reauthService');
 const emailVerification = require('../services/emailVerificationService');
+const emailChanges = require('../utils/emailChanges');
+const loginThrottle = require('../services/loginThrottle');
 
 const sha256 = (value) => crypto.createHash('sha256').update(value).digest('hex');
 const sessionLifetime = 8 * 60 * 60 * 1000;
-const dummyPasswordHash = bcrypt.hashSync('splitrush-dummy-login-password', 12);
+// Compared against when there is no real hash, so a wrong email takes as long as a wrong password.
+const dummyPasswordHash = require('bcryptjs').hashSync('splitrush-dummy-login-password', 12);
 const JOIN_LISTING_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 // Where to send someone after Google sign-in: back to the listing they were joining (path built
@@ -46,7 +49,8 @@ function appBaseUrl() {
 // sends the cookie on cross-site POSTs.
 function setSessionCookie(res, user) {
   const token = jwt.sign(
-    { sub: user.id, tokenVersion: user.token_version },
+    // sid: this session's own id, so logout can end exactly this session on the server (audit M1).
+    { sub: user.id, tokenVersion: user.token_version, sid: crypto.randomUUID() },
     process.env.JWT_SECRET,
     { algorithm: 'HS256', expiresIn: '8h' },
   );
@@ -182,6 +186,13 @@ exports.verifyEmail = asyncHandler(async (req, res) => {
 
 exports.login = asyncHandler(async (req, res) => {
   const { email, password } = req.body;
+  // Per-account and per-IP limits (audit H3), counted before the (slow) password check.
+  try {
+    await loginThrottle.before({ email, ip: req.ip });
+  } catch (error) {
+    if (error.retryAfter) res.set('Retry-After', String(error.retryAfter));
+    throw error;
+  }
   const { rows: [user] } = await db.query('SELECT * FROM users WHERE lower(email) = lower($1)', [email]);
   if (!user) {
     await bcrypt.compare(password, dummyPasswordHash);
@@ -193,6 +204,7 @@ exports.login = asyncHandler(async (req, res) => {
   }
   const ok = await bcrypt.compare(password, user.password_hash);
   if (!ok) throw new AppError(401, 'Invalid email or password');
+  await loginThrottle.succeeded({ email, ip: req.ip });
   if (user.account_status !== 'active') throw new AppError(403, 'Account is not active');
 
   setSessionCookie(res, user);
@@ -262,6 +274,10 @@ exports.requestPasswordReset = asyncHandler(async (req, res) => {
 });
 
 exports.completePasswordReset = asyncHandler(async (req, res) => {
+  // A dead or made-up link is refused before the (slow) hash is made (audit H4).
+  const { rows: [live] } = await db.query(
+    'SELECT 1 FROM password_reset_tokens WHERE token_hash = $1 AND used_at IS NULL AND expires_at > now()', [sha256(req.body.token)]);
+  if (!live) throw new AppError(400, 'This password reset link is invalid or has expired');
   const newPasswordHash = await bcrypt.hash(req.body.password, 12);
   const updated = await db.withTransaction(async (client) => {
     const { rows: [reset] } = await client.query(
@@ -271,7 +287,7 @@ exports.completePasswordReset = asyncHandler(async (req, res) => {
       [sha256(req.body.token)],
     );
     if (!reset) return false;
-    const { rows: [owner] } = await client.query('SELECT email, username FROM users WHERE id = $1', [reset.user_id]);
+    const { rows: [owner] } = await client.query('SELECT email, username, first_name, last_name, phone FROM users WHERE id = $1', [reset.user_id]);
     const problem = passwordPolicy.accountProblem(req.body.password, owner);
     if (problem) throw new AppError(422, problem, 'PASSWORD_INVALID');
 
@@ -281,6 +297,8 @@ exports.completePasswordReset = asyncHandler(async (req, res) => {
         WHERE id = $2`,
       [newPasswordHash, reset.user_id],
     );
+    await emailChanges.cancelPending(client, reset.user_id);   // a thief's pending email-change link stops working
+    await loginThrottle.clearAccount(owner.email, client);       // the owner can sign in again straight away
     await client.query(
       'UPDATE password_reset_tokens SET used_at = now() WHERE user_id = $1 AND used_at IS NULL',
       [reset.user_id],
@@ -359,6 +377,18 @@ exports.googleCallback = (req, res, next) => {
 };
 
 exports.logout = asyncHandler(async (req, res) => {
+  // The session itself ends on the server, so a copy of the cookie stops working too (audit M1).
+  const token = req.cookies && req.cookies.token;
+  if (typeof token === 'string' && token) {
+    let payload = null;
+    try { payload = jwt.verify(token, process.env.JWT_SECRET, { algorithms: ['HS256'] }); } catch { /* already invalid */ }
+    if (payload && payload.sid && payload.exp && /^[0-9a-f-]{36}$/i.test(String(payload.sid)) && /^[0-9a-f-]{36}$/i.test(String(payload.sub))) {
+      await db.query(
+        `INSERT INTO revoked_sessions(sid, user_id, expires_at) VALUES ($1, $2, to_timestamp($3))
+         ON CONFLICT (sid) DO NOTHING`, [payload.sid, payload.sub, payload.exp]);
+      if (Math.random() < 0.02) db.query('DELETE FROM revoked_sessions WHERE expires_at < now()').catch(() => {});
+    }
+  }
   // A "Confirm it's you" grant in this browser stops working too (design/WITHDRAWALS.md §4C.4).
   await reauth.revokeFromCookie(req.cookies && req.cookies[reauth.COOKIE]);
   reauth.clearCookie(res);

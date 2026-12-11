@@ -338,6 +338,34 @@ test('SplitRush (Official Store) has no offer limit; admin accounts cannot sell 
 });
 
 // ---- Access details --------------------------------------------------------------------------------------
+test('Official Store Password listings: login details are required at creation, stored encrypted, and the listing goes live', async (t) => {
+  if (!available) return t.skip('PostgreSQL not available');
+  const adminUser = await makeUser('admin', 'admin');
+  const plan = await makePlan(await makeService());
+  const isListed = async (id) => (await api(adminUser, 'GET', '/api/subscriptions?limit=100')).body.some((l) => l.id === id);
+  // Without login details nothing is created (the listing would be hidden from everyone).
+  const missing = await api(adminUser, 'POST', '/api/admin/official-listings', { planId: plan, profitPercent: 20, sharingMethod: 'credentials' });
+  assert.equal(missing.status, 422);
+  assert.equal(missing.body.code, 'ACCESS_DETAILS_REQUIRED');
+  const password = `pw-${uid()} `;     // a trailing space is kept as typed
+  const created = await api(adminUser, 'POST', '/api/admin/official-listings', {
+    planId: plan, profitPercent: 20, sharingMethod: 'credentials',
+    accessDetails: { username: 'store@example.com', password, instructions: 'Use profile 2' },
+  });
+  assert.equal(created.status, 201, created.text);
+  assert.equal(created.body.accessDetailsSaved, true);
+  assert.ok(!created.text.includes(password.trim()), 'the response never echoes the password');
+  const stored = (await db.query('SELECT ciphertext FROM subscription_credentials WHERE subscription_id=$1', [created.body.id])).rows[0];
+  assert.ok(stored && !stored.ciphertext.toString('latin1').includes('store@example.com'), 'saved encrypted');
+  assert.ok(await isListed(created.body.id), 'shown to members straight away');
+  // A paid member reads exactly what the admin typed.
+  const { joiner, result } = await joinWithWallet(created.body.id);
+  const read = await api(joiner, 'GET', `/api/memberships/${result.membershipId}/credentials`);
+  assert.deepEqual(read.body, { method: 'credentials', username: 'store@example.com', password, instructions: 'Use profile 2' });
+  // An admin can replace them later from Admin → Listings (the existing credentials endpoint).
+  assert.equal((await api(adminUser, 'PUT', `/api/subscriptions/${created.body.id}/credentials`, { username: 'store@example.com', password: 'changed-pw' })).status, 200);
+});
+
 test('invite links: entered when sharing, stored encrypted, shown only to paid members once live', async (t) => {
   if (!available) return t.skip('PostgreSQL not available');
   const sharer = await makeSharer();
@@ -600,4 +628,130 @@ test('admins cannot publish an unapproved profit-share listing by editing its st
   const res = await api(adminUser, 'PATCH', `/api/admin/listings/${created.body.id}`, { status: 'active' });
   assert.equal(res.status, 409);
   assert.equal((await listingRow(created.body.id)).status, 'pending_review');
+});
+
+// ---- Admin catalogue: Edit updates the same record, Delete only what nothing else uses --------------
+test('admin edit: updating a plan or listing keeps the same record, and saved login details survive', async (t) => {
+  if (!available) return t.skip('PostgreSQL not available');
+  const adminUser = await makeUser('admin', 'admin');
+  const plan = await makePlan(await makeService());
+  const plansBefore = (await db.query('SELECT count(*)::int AS n FROM subscription_plans')).rows[0].n;
+  const edited = await api(adminUser, 'PATCH', `/api/admin/plans/${plan}`, { name: 'Renamed plan', region: 'Ghana' });
+  assert.equal(edited.status, 200, edited.text);
+  assert.equal(edited.body.id, plan);
+  assert.equal((await db.query('SELECT count(*)::int AS n FROM subscription_plans')).rows[0].n, plansBefore, 'no duplicate');
+
+  const password = `pw-${uid()}`;
+  const created = await api(adminUser, 'POST', '/api/admin/official-listings', {
+    planId: plan, profitPercent: 20, sharingMethod: 'credentials', accessDetails: { username: 'store@example.com', password } });
+  assert.equal(created.status, 201, created.text);
+  const before = (await db.query('SELECT ciphertext FROM subscription_credentials WHERE subscription_id=$1', [created.body.id])).rows[0];
+  // What the admin form sends for an ordinary edit: no access details at all.
+  const patched = await api(adminUser, 'PATCH', `/api/admin/listings/${created.body.id}`, { title: 'New title', description: 'Updated', isFeatured: true });
+  assert.equal(patched.status, 200, patched.text);
+  assert.equal(patched.body.id, created.body.id);
+  const after = (await db.query('SELECT ciphertext FROM subscription_credentials WHERE subscription_id=$1', [created.body.id])).rows[0];
+  assert.ok(after && Buffer.compare(Buffer.from(before.ciphertext), Buffer.from(after.ciphertext)) === 0, 'login details untouched');
+
+  // The admin listings page never contains the saved details (summary, attributes or scripts).
+  const page = await api(adminUser, 'GET', '/admin/listings');
+  assert.equal(page.status, 200);
+  assert.ok(page.text.includes('New title'));
+  assert.ok(!page.text.includes(password) && !page.text.includes('store@example.com'), 'no saved login details in the page');
+});
+
+test('admin delete: categories, services and plans in use are refused; unused ones are removed', async (t) => {
+  if (!available) return t.skip('PostgreSQL not available');
+  const adminUser = await makeUser('admin', 'admin');
+  const member = await makeUser('member');
+  const category = await api(adminUser, 'POST', '/api/admin/categories', { name: `Cat ${uid()}` });
+  assert.equal(category.status, 201, category.text);
+  const service = await makeService();
+  await db.query('UPDATE services SET category_id=$2 WHERE id=$1', [service, category.body.id]);
+  const plan = await makePlan(service);
+
+  assert.equal((await api(member, 'DELETE', `/api/admin/plans/${plan}`)).status, 403, 'admins only');
+  const catInUse = await api(adminUser, 'DELETE', `/api/admin/categories/${category.body.id}`);
+  assert.equal(catInUse.status, 409);
+  assert.equal(catInUse.body.code, 'IN_USE');
+  const svcInUse = await api(adminUser, 'DELETE', `/api/admin/services/${service}`);
+  assert.equal(svcInUse.status, 409);
+  assert.match(svcInUse.body.error, /1 plan/);
+
+  // A plan with a listing stays; without one it goes.
+  const listing = await api(adminUser, 'POST', '/api/admin/official-listings', { planId: plan, profitPercent: 20, sharingMethod: 'invitation' });
+  assert.equal((await api(adminUser, 'DELETE', `/api/admin/plans/${plan}`)).status, 409);
+  assert.equal((await api(adminUser, 'DELETE', `/api/admin/listings/${listing.body.id}`)).status, 200);
+  assert.equal((await api(adminUser, 'DELETE', `/api/admin/plans/${plan}`)).status, 200);
+  assert.equal((await api(adminUser, 'DELETE', `/api/admin/services/${service}`)).status, 200);
+  assert.equal((await api(adminUser, 'DELETE', `/api/admin/categories/${category.body.id}`)).status, 200);
+  assert.equal((await api(adminUser, 'DELETE', `/api/admin/categories/${category.body.id}`)).status, 404, 'a second click finds nothing');
+  const audits = (await db.query(`SELECT action FROM audit_logs WHERE user_id=$1 AND action LIKE '%.delete'`, [adminUser.id])).rows.map((r) => r.action).sort();
+  assert.deepEqual(audits, ['category.delete', 'listing.delete', 'plan.delete', 'service.delete']);
+});
+
+test('admin delete: official listings with any sale or member listings are never deleted', async (t) => {
+  if (!available) return t.skip('PostgreSQL not available');
+  const adminUser = await makeUser('admin', 'admin');
+  const plan = await makePlan(await makeService());
+  const sold = await api(adminUser, 'POST', '/api/admin/official-listings', { planId: plan, profitPercent: 20, sharingMethod: 'invitation' });
+  await joinWithWallet(sold.body.id, 'joiner@example.com');
+  const refused = await api(adminUser, 'DELETE', `/api/admin/listings/${sold.body.id}`);
+  assert.equal(refused.status, 409);
+  assert.equal(refused.body.code, 'IN_USE');
+  assert.ok(await listingRow(sold.body.id), 'still there with its history');
+
+  const sharer = await makeSharer();
+  const own = await api(sharer, 'POST', '/api/subscriptions', createBody(plan));
+  assert.equal(own.status, 201, own.text);
+  const memberListing = await api(adminUser, 'DELETE', `/api/admin/listings/${own.body.id}`);
+  assert.equal(memberListing.status, 409);
+  assert.equal(memberListing.body.code, 'MEMBER_LISTING');
+});
+
+// ---- Search suggestions (landing + Explore search bars) -----------------------------------------------
+test('search suggestions: SplitRush and Verified Sellers groups list only services with an eligible, open listing', async (t) => {
+  if (!available) return t.skip('PostgreSQL not available');
+  const adminUser = await makeUser('admin', 'admin');
+  const tag = `qz${uid()}`;                                   // unique text so other tests' data never matches
+  const named = async (name, opts) => { const id = await makeService(); await db.query('UPDATE services SET name=$2 WHERE id=$1', [id, name]); return { id, plan: await makePlan(id, opts) }; };
+  const both = await named(`${tag} Stream`);
+  const official = async (plan) => { const r = await api(adminUser, 'POST', '/api/admin/official-listings', { planId: plan, profitPercent: 20, sharingMethod: 'invitation' }); assert.equal(r.status, 201, r.text); return r.body.id; };
+  const memberListing = async (plan, sharer) => { const r = await api(sharer, 'POST', '/api/subscriptions', createBody(plan)); assert.equal(r.status, 201, r.text); await approve(r.body.id); return r.body.id; };
+
+  // "Stream" is sold by SplitRush twice and by a verified seller: once per group.
+  await official(both.plan); await official(both.plan);
+  await memberListing(both.plan, await makeSharer());
+  // Unverified, suspended and full listings don't count.
+  const unverified = await named(`${tag} Unverified`);
+  const pending = await makeSharer();
+  await memberListing(unverified.plan, pending);
+  await db.query(`UPDATE owner_profiles SET verification_status='pending' WHERE user_id=$1`, [pending.id]);
+  const suspended = await named(`${tag} Suspended`);
+  const gone = await makeSharer();
+  await memberListing(suspended.plan, gone);
+  await db.query(`UPDATE users SET account_status='suspended' WHERE id=$1`, [gone.id]);
+  const full = await named(`${tag} Full`, { seats: 2, originalPrice: 120000 });
+  const fullId = await official(full.plan);
+  await joinWithWallet(fullId, 'a@example.com'); await joinWithWallet(fullId, 'b@example.com');
+  const paused = await named(`${tag} Paused`);
+  await db.query(`UPDATE subscriptions SET status='paused' WHERE id=$1`, [await official(paused.plan)]);
+
+  const res = await api(null, 'GET', `/api/services/suggestions?q=${tag.toUpperCase()}`);   // public, case-insensitive
+  assert.equal(res.status, 200, res.text);
+  assert.deepEqual(res.body.official.map((s) => s.name), [`${tag} Stream`]);
+  assert.deepEqual(res.body.verified.map((s) => s.name), [`${tag} Stream`]);
+  assert.deepEqual(Object.keys(res.body.official[0]).sort(), ['id', 'logoPath', 'name', 'slug'], 'public service fields only');
+
+  // Prefix matches come first; LIKE wildcards are matched literally; empty text is refused.
+  const early = await named(`Stream ${tag}`);
+  await official(early.plan);
+  assert.deepEqual((await api(null, 'GET', `/api/services/suggestions?q=${tag.slice(0, 4)}`)).body.official.map((s) => s.name).slice(0, 1), [`${tag} Stream`]);
+  assert.deepEqual((await api(null, 'GET', '/api/services/suggestions?q=stream%20' + tag)).body.official.map((s) => s.name), [`Stream ${tag}`]);
+  assert.deepEqual((await api(null, 'GET', '/api/services/suggestions?q=_')).body, { official: [], verified: [] });
+  assert.equal((await api(null, 'GET', '/api/services/suggestions?q=%20%20')).status, 400);
+
+  // The public listing list carries the service slug Explore filters on.
+  const list = await api(null, 'GET', '/api/subscriptions?limit=200');
+  assert.ok(list.body.some((l) => l.service_slug === res.body.official[0].slug && l.ownership_type === 'official'));
 });

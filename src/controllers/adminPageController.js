@@ -46,7 +46,8 @@ function render(view, activePage) {
     } else if (view === 'plans') {
       const [{ rows: plans }, { rows: services }] = await Promise.all([
         db.query(
-          `SELECT p.*,s.name AS service_name,s.status AS service_status,s.eligibility_status
+          `SELECT p.*,s.name AS service_name,s.status AS service_status,s.eligibility_status,
+                  (SELECT count(*)::int FROM subscriptions l WHERE l.plan_id=p.id) AS listing_count
              FROM subscription_plans p JOIN services s ON s.id=p.service_id ORDER BY s.name,p.name`),
         db.query(`SELECT id,name FROM services ORDER BY name`),
       ]);
@@ -57,7 +58,8 @@ function render(view, activePage) {
           `SELECT s.*,sv.name AS service_name,p.name AS plan_name,
                   COALESCE(u.full_name,'SplitRush Official Store') AS owner_name,
                   (SELECT count(*)::int FROM memberships m WHERE m.subscription_id=s.id AND m.status=ANY($1)) AS occupied_seats,
-                  (SELECT count(*)::int FROM seat_reservations r WHERE r.subscription_id=s.id AND r.status=ANY($2)) AS reserved_seats
+                  (SELECT count(*)::int FROM seat_reservations r WHERE r.subscription_id=s.id AND r.status=ANY($2)) AS reserved_seats,
+                  EXISTS (SELECT 1 FROM subscription_credentials sc WHERE sc.subscription_id=s.id) AS has_access_details
              FROM subscriptions s JOIN services sv ON sv.id=s.service_id
              LEFT JOIN subscription_plans p ON p.id=s.plan_id LEFT JOIN users u ON u.id=s.owner_id
             ORDER BY s.created_at DESC LIMIT 150`,

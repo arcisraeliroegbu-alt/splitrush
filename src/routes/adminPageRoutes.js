@@ -1,5 +1,5 @@
 const router = require('express').Router();
-const authenticate = require('../middleware/authenticate');
+const authenticate = require('../middleware/authenticate').allowUnverified;   // requireAdminPage redirects unverified admins itself
 const pages = require('../controllers/adminPageController');
 const oversight = require('../controllers/adminOversightPageController');
 const { loginUrlFor, verifyUrlFor } = require('../utils/returnPath');

@@ -62,7 +62,7 @@ select.share-input { cursor: pointer; }
 .share-review__row { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; padding: 16px 20px; border: 1px solid var(--gray-100); border-radius: var(--r-card); }
 .share-review__row h3 { margin-bottom: 4px; font-size: 1rem; }
 .share-review__row p { color: var(--gray-500); font-size: .875rem; line-height: 1.5; overflow-wrap: anywhere; }
-.share-review__edit { flex: none; padding: 0; border: 0; background: none; color: var(--brand-600); font: 600 15px/1 var(--font); letter-spacing: .04em; text-transform: uppercase; cursor: pointer; }
+.share-review__edit { flex: none; padding: 0; border: 0; background: none; color: var(--brand-600); font: 600 var(--fs-button)/22px var(--font); letter-spacing: 0; text-transform: uppercase; cursor: pointer; }
 .share-review__edit:hover { color: var(--brand-700); }
 
 .share-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; margin-top: 12px; }
@@ -78,7 +78,7 @@ select.share-input { cursor: pointer; }
 /* My shared plans */
 .share-head-actions { display: flex; justify-content: flex-end; margin-bottom: 20px; }
 .share-empty { display: grid; justify-items: center; gap: 10px; padding: 40px 24px; }
-.share-empty h2 { font-size: 1.375rem; }
+.share-empty h2 { font-size: var(--fs-h2); }
 .share-listing { display: grid; gap: 18px; padding: 24px; border: 1px solid var(--gray-100); border-radius: var(--r-card); background: var(--white); }
 .share-listing + .share-listing { margin-top: 20px; }
 .share-listing__head { display: flex; align-items: center; gap: 14px; }
@@ -107,7 +107,7 @@ select.share-input { cursor: pointer; }
 @media (prefers-reduced-motion: reduce) { .share-progress span { transition: none; } }
 
 /* My shared plans: needs-action list, problem reports, invite delivery */
-.needs-action h2 { font-size: 1.125rem; }
+.needs-action h2 { font-size: var(--fs-h2); }
 .needs-action__list { display: grid; gap: 0; margin: 0; padding: 0; list-style: none; }
 .needs-action__list li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 0; border-top: 1px solid var(--gray-100); }
 .needs-action__list li:first-child { border-top: 0; }

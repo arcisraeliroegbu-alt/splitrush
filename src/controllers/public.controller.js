@@ -12,11 +12,12 @@ exports.landing = async (req, res, next) => {
       : '';
     if (search) params.push(`%${search}%`);
     const { rows: listings } = await db.query(
-      `SELECT s.id,s.title,s.plan_price,s.original_price,s.currency,s.approval_mode,s.created_at,
+      `SELECT s.id,s.title,s.description,s.plan_price,s.original_price,s.currency,s.approval_mode,s.created_at,
               s.total_seats,s.ownership_type,s.sharing_method,s.is_featured,s.billing_period,
               p.name AS plan_name,sv.name AS service_name,sv.logo_path,cat.name AS category_name,
               CASE WHEN cat.status='active' THEN cat.slug END AS category_slug,
               CASE WHEN s.ownership_type='official' THEN 'SplitRush Official Store' ELSE u.full_name END AS host_name,
+              u.username AS host_username,
               CASE WHEN s.ownership_type='official' THEN 'verified' ELSE op.verification_status END AS verification_status,
               GREATEST(0, s.total_seats - (
                 (SELECT count(*) FROM memberships m WHERE m.subscription_id=s.id AND m.status=ANY($1))

@@ -1,41 +1,49 @@
 <%- include('_shell-open', { title, activePage, user }) %>
+<%# Saved items: Edit loads the row into the form above (admin.js, data-manage); Delete asks first. %>
 <section class="admin-section">
-  <h2>Add category</h2>
-  <form class="admin-form" data-api-form data-endpoint="/api/admin/categories" data-method="POST" data-reload>
+  <h2 id="category-form-title">Add category</h2>
+  <form class="admin-form" id="category-form" data-api-form data-manage data-reload
+    data-endpoint="/api/admin/categories" data-method="POST"
+    data-update-endpoint="/api/admin/categories/:id" data-update-method="PATCH"
+    data-title-target="category-form-title" data-create-title="Add category" data-edit-title="Edit category: {name}"
+    data-create-label="Add category" data-edit-label="Save changes">
     <div class="admin-form-grid">
-      <label>Category name<input name="name" required maxlength="80"></label>
+      <label>Category name<input name="name" required maxlength="80" data-edit-name></label>
       <label>Slug (optional)<input name="slug" maxlength="90" placeholder="generated-from-name"></label>
+      <label data-edit-only hidden>Status<select name="status" disabled><option value="active">Active</option><option value="inactive">Inactive</option></select></label>
       <label class="wide">Description<textarea name="description" maxlength="500"></textarea></label>
+      <fieldset class="wide admin-fieldset" data-edit-only data-edit-extra data-upload data-endpoint="/api/admin/categories/:id/icon" data-method="POST" hidden disabled>
+        <legend>Icon</legend>
+        <label>Replace icon (PNG/JPEG, optional)<input type="file" name="file" accept="image/png,image/jpeg"></label>
+      </fieldset>
     </div>
-    <div class="admin-actions"><button class="button" type="submit">Add category</button></div>
+    <div class="admin-actions">
+      <button class="button" type="submit">Add category</button>
+      <button class="button button--secondary" type="button" data-edit-cancel hidden>Cancel</button>
+    </div>
     <p class="admin-status" data-form-status role="status" aria-live="polite"></p>
   </form>
 </section>
 <section class="admin-section">
-  <h2>Categories</h2>
-  <div class="admin-card-list">
-    <% categories.forEach(function (category) { %>
-      <article class="admin-card">
-        <div class="admin-card__head">
-          <div><h3><%= category.name %></h3><p class="admin-muted"><%= category.service_count %> services · <%= category.slug %></p></div>
-          <% if (category.icon_path) { %><img class="admin-logo" src="<%= category.icon_path %>" alt=""><% } %>
+  <h2>Existing categories</h2>
+  <ul class="admin-items">
+    <% categories.forEach(function (category) {
+      const item = { id: category.id, name: category.name,
+        fields: { name: category.name, slug: category.slug, status: category.status, description: category.description || '' } }; %>
+      <li class="admin-item" data-item="<%= JSON.stringify(item) %>">
+        <div class="admin-item__line">
+          <% if (category.icon_path) { %><img class="admin-item__thumb" src="<%= category.icon_path %>" alt=""><% } %>
+          <span class="admin-item__name"><%= category.name %></span>
+          <span class="admin-item__meta">/<%= category.slug %> · <%= category.service_count %> <%= category.service_count === 1 ? 'service' : 'services' %></span>
+          <span class="admin-badge <%= category.status === 'active' ? 'admin-badge--good' : 'admin-badge--warn' %>"><%= category.status %></span>
         </div>
-        <form class="admin-inline-form" data-api-form data-endpoint="/api/admin/categories/<%= category.id %>" data-method="PATCH" data-reload>
-          <label>Name<input name="name" value="<%= category.name %>" required></label>
-          <label>Slug<input name="slug" value="<%= category.slug %>" required></label>
-          <label>Description<textarea name="description"><%= category.description || '' %></textarea></label>
-          <label>Status<select name="status"><option value="active" <%= category.status === 'active' ? 'selected' : '' %>>Active</option><option value="inactive" <%= category.status === 'inactive' ? 'selected' : '' %>>Inactive</option></select></label>
-          <div class="admin-actions"><button class="button" type="submit">Save category</button></div>
-          <p class="admin-status" data-form-status role="status" aria-live="polite"></p>
-        </form>
-        <form class="admin-inline-form" data-api-form data-endpoint="/api/admin/categories/<%= category.id %>/icon" data-method="POST" data-upload data-reload>
-          <label>Upload icon (PNG/JPEG)<input type="file" name="file" accept="image/png,image/jpeg" required></label>
-          <div class="admin-actions"><button class="button button--secondary" type="submit">Upload icon</button></div>
-          <p class="admin-status" data-form-status role="status" aria-live="polite"></p>
-        </form>
-      </article>
+        <div class="admin-item__actions">
+          <button class="button button--secondary" type="button" data-edit-item data-form="#category-form">Edit</button>
+          <button class="button button--danger" type="button" data-delete-endpoint="/api/admin/categories/<%= category.id %>" data-delete-name="<%= category.name %>">Delete</button>
+        </div>
+      </li>
     <% }) %>
-    <% if (!categories.length) { %><p class="admin-empty">No categories have been created.</p><% } %>
-  </div>
+  </ul>
+  <% if (!categories.length) { %><p class="admin-empty">No categories have been created.</p><% } %>
 </section>
 <%- include('_shell-close') %>

@@ -27,6 +27,27 @@ if (!process.env.APP_URL && !process.env.APP_BASE_URL) {
   console.error('Missing required env var: APP_URL');
   process.exit(1);
 }
+// Security audit M7: secure cookies and the dev-only switches depend on NODE_ENV, so a public address
+// must run in production mode, and production must use HTTPS. Local and private-network addresses
+// (localhost, 127.x, 10.x, 192.168.x, 172.16–31.x, *.local) may run in development.
+{
+  let appUrl;
+  try { appUrl = new URL(process.env.APP_URL || process.env.APP_BASE_URL); } catch {
+    console.error('APP_URL must be a full URL, like https://splitrush.ng');
+    process.exit(1);
+  }
+  const host = appUrl.hostname.replace(/^\[|\]$/g, '').toLowerCase();
+  const local = host === 'localhost' || host.endsWith('.localhost') || host.endsWith('.local') || host === '::1'
+    || /^127\./.test(host) || /^10\./.test(host) || /^192\.168\./.test(host) || /^172\.(1[6-9]|2\d|3[01])\./.test(host);
+  if (process.env.NODE_ENV !== 'production' && !local) {
+    console.error(`APP_URL (${appUrl.origin}) is a public address, so NODE_ENV must be "production" (session cookies are only marked Secure in production).`);
+    process.exit(1);
+  }
+  if (process.env.NODE_ENV === 'production' && appUrl.protocol !== 'https:') {
+    console.error('In production APP_URL must start with https://');
+    process.exit(1);
+  }
+}
 
 const app = require('./src/app');
 const { pool } = require('./src/config/database');

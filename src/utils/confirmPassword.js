@@ -1,7 +1,7 @@
 // Re-authentication for sensitive Settings changes (email, payout account, password): the user's
 // CURRENT password, checked with the existing bcrypt hashes. Google-only accounts have no password and
 // must add one first through "Forgot password" (owner decision).
-const bcrypt = require('bcryptjs');
+const bcrypt = require('./passwordHash');   // bcrypt on worker threads (audit H4)
 const db = require('../config/database');
 const { AppError } = require('./errors');
 

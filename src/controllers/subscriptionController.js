@@ -15,6 +15,13 @@ const AVAILABLE_SQL = `GREATEST(0, s.total_seats - (
   (SELECT count(*) FROM memberships m WHERE m.subscription_id = s.id AND m.status = ANY($1))
   + (SELECT count(*) FROM seat_reservations r WHERE r.subscription_id = s.id AND r.status = ANY($2)))) AS available_seats`;
 
+// A listing members can see: live, approved, on an eligible service and plan, and (Password / Invite
+// link) with its access details saved. Used by the public list and the search suggestions.
+const PUBLISHED_SQL = `s.status='active' AND s.approval_status='approved'
+        AND sv.status='active' AND sv.eligibility_status='approved'
+        AND (p.id IS NULL OR p.status='active')
+        AND (s.sharing_method NOT IN ('credentials','invite_link') OR EXISTS (SELECT 1 FROM subscription_credentials sc WHERE sc.subscription_id = s.id))`;
+
 // Only services that passed the provider-terms review are shown (launch gate, spec section 3).
 exports.listServices = asyncHandler(async (req, res) => {
   const { rows } = await db.query(
@@ -37,10 +44,10 @@ exports.list = asyncHandler(async (req, res) => {
   const { rows } = await db.query(
     `SELECT s.id,s.title,s.description,s.plan_price,s.original_price,s.currency,s.approval_mode,
             s.created_at,s.total_seats,s.owner_id,s.ownership_type,s.sharing_method,s.is_featured,
-            s.billing_period,p.name AS plan_name,u.full_name AS member_host_name,
+            s.billing_period,p.name AS plan_name,u.full_name AS member_host_name,u.username AS host_username,
             CASE WHEN s.ownership_type='official' THEN 'SplitRush Official Store' ELSE u.full_name END AS host_name,
             CASE WHEN s.ownership_type='official' THEN 'verified' ELSE op.verification_status END AS verification_status,
-            sv.name AS service_name,sv.logo_path,cat.name AS category_name,
+            sv.name AS service_name,sv.slug AS service_slug,sv.logo_path,cat.name AS category_name,
             CASE WHEN cat.status='active' THEN cat.id END AS category_id,
             CASE WHEN cat.status='active' THEN cat.slug END AS category_slug,${AVAILABLE_SQL},
             (SELECT ARRAY(SELECT left(ju.full_name,1) FROM memberships jm JOIN users ju ON ju.id=jm.user_id
@@ -51,14 +58,48 @@ exports.list = asyncHandler(async (req, res) => {
        LEFT JOIN categories cat ON cat.id=sv.category_id
        LEFT JOIN users u ON u.id = s.owner_id
        LEFT JOIN owner_profiles op ON op.user_id = s.owner_id
-      WHERE s.status='active' AND s.approval_status='approved'
-        AND sv.status='active' AND sv.eligibility_status='approved'
-        AND (p.id IS NULL OR p.status='active')
-        AND (s.sharing_method NOT IN ('credentials','invite_link') OR EXISTS (SELECT 1 FROM subscription_credentials sc WHERE sc.subscription_id = s.id))
+      WHERE ${PUBLISHED_SQL}
       ORDER BY s.is_featured DESC,s.created_at DESC LIMIT $3`, [C.LIVE_MEMBERSHIP, C.LIVE_RESERVATION, limit]);
   // available_seats is display-only; the server re-checks under a lock at purchase time.
   // toOffer adds the plan-card fields (seatsLeft, filledPct, discountPct, hostBadge…) used by the UI.
   res.json(rows.map(toOffer));
+});
+
+// Search suggestions (landing and Explore search bars): services matching the typed text that have at
+// least one published listing with a free seat, grouped by who sells it. "official" = the SplitRush
+// Official Store; "verified" = members whose seller verification is approved and whose account is
+// active. A service appears once per group. Only public service fields are returned.
+const SUGGESTIONS_PER_GROUP = 6;
+const rankOf = (name, q) => {
+  const lower = name.toLowerCase();
+  if (lower.startsWith(q)) return 0;                                  // "net" → Netflix
+  if (lower.split(/[^a-z0-9]+/).some((word) => word.startsWith(q))) return 1;   // "pro" → Canva Pro
+  return 2;                                                           // anywhere in the name
+};
+exports.suggestions = asyncHandler(async (req, res) => {
+  const q = req.query.q.toLowerCase();
+  const pattern = `%${q.replace(/[\\%_]/g, (ch) => `\\${ch}`)}%`;   // typed % and _ match literally
+  const { rows } = await db.query(
+    `SELECT DISTINCT CASE WHEN s.ownership_type='official' THEN 'official' ELSE 'verified' END AS source,
+            sv.id,sv.name,sv.slug,sv.logo_path
+       FROM subscriptions s JOIN services sv ON sv.id = s.service_id
+       LEFT JOIN subscription_plans p ON p.id=s.plan_id
+       LEFT JOIN users u ON u.id = s.owner_id
+       LEFT JOIN owner_profiles op ON op.user_id = s.owner_id
+      WHERE ${PUBLISHED_SQL}
+        AND sv.name ILIKE $3
+        AND (s.ownership_type='official'
+             OR (s.ownership_type='member' AND op.verification_status='verified' AND u.account_status='active'))
+        AND s.total_seats > (SELECT count(*) FROM memberships m WHERE m.subscription_id = s.id AND m.status = ANY($1))
+                          + (SELECT count(*) FROM seat_reservations r WHERE r.subscription_id = s.id AND r.status = ANY($2))`,
+    [C.LIVE_MEMBERSHIP, C.LIVE_RESERVATION, pattern]);
+  const group = (source) => rows.filter((row) => row.source === source)
+    .map(({ id, name, slug, logo_path: logoPath }) => ({ id, name, slug, logoPath, rank: rankOf(name, q) }))
+    .sort((a, b) => a.rank - b.rank || a.name.length - b.name.length || a.name.localeCompare(b.name))
+    .slice(0, SUGGESTIONS_PER_GROUP)
+    .map(({ rank, ...item }) => item);
+  res.set('Cache-Control', 'public, max-age=30');
+  res.json({ official: group('official'), verified: group('verified') });
 });
 
 exports.get = asyncHandler(async (req, res) => {

@@ -7,7 +7,7 @@
 .dashboard-nav__list{display:flex;justify-content:center;gap:8px}
 .dashboard-nav__link{display:flex;align-items:center;gap:8px;padding:8px 14px;border-radius:var(--pill);font-size:.9375rem;font-weight:500;text-decoration:none;transition:background var(--ease)}
 .dashboard-nav__link:hover,.dashboard-nav__link[aria-current=page]{background:var(--gray-50)}
-.dashboard-nav__icon{width:22px;height:22px;fill:currentColor;stroke:none}  /* filled brand icons (dashboard-header.ejs) */
+.dashboard-nav__icon{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}  /* outline icons (dashboard-header.ejs) */
 .dashboard-nav__account{display:flex;align-items:center;gap:12px}
 .dashboard-avatar{display:grid;place-items:center;flex:none;width:40px;height:40px;border-radius:50%;background:var(--gray-50);color:var(--ink);font-weight:600}
 a.dashboard-avatar{text-decoration:none;transition:box-shadow var(--ease)}  /* links to Settings */
@@ -49,7 +49,7 @@ a.dashboard-avatar:focus-visible{outline:3px solid var(--brand-200);outline-offs
 .dashboard-section{margin-top:clamp(36px,6vw,56px)}
 .dashboard-section--first{margin-top:0}
 .dashboard-section__head{display:flex;justify-content:space-between;align-items:baseline;gap:16px;margin-bottom:20px}
-.dashboard-section__head h2{font-size:clamp(1.375rem,3vw,1.75rem)}
+.dashboard-section__head h2{font-size:var(--fs-h2)}
 /* "View all" links (Popular Offers, Recent Transactions, Your Subscriptions): one style */
 .dashboard-section__link{flex:none;padding:0;border:0;background:none;color:var(--brand-600);font:600 15px/1 var(--font);letter-spacing:.04em;text-decoration:none;text-transform:uppercase;cursor:pointer}
 .dashboard-section__link:hover{color:var(--brand-700)}
@@ -57,6 +57,10 @@ a.dashboard-avatar:focus-visible{outline:3px solid var(--brand-200);outline-offs
 .dashboard-offers{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(260px,100%),1fr));gap:20px}
 .subs-categories{margin-top:24px}
 .subs-retry{display:flex;margin:14px auto 0}
+.subs-source{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;margin:-8px 0 20px;color:var(--gray-500);font-size:.95rem}
+.subs-source[hidden]{display:none!important}
+.subs-source strong{color:var(--black,#111112);font-weight:600}
+.subs-source__clear{padding:0;border:0;background:none;color:var(--brand-600);font:inherit;font-weight:600;cursor:pointer;text-decoration:underline;text-underline-offset:3px}
 .dashboard-empty{grid-column:1/-1;padding:24px;border-radius:var(--rl);background:var(--gray-50);text-align:center;font-size:.9375rem}
 .dashboard-last-spots{padding:24px;border-radius:var(--rl);background:var(--mint)}
 .dashboard-sub-row{display:flex;align-items:center;gap:14px;padding:16px 20px;border:1px solid var(--line);border-radius:var(--rl)}
@@ -160,21 +164,13 @@ a.dashboard-avatar:focus-visible{outline:3px solid var(--brand-200);outline-offs
 /* Home: How it works on one continuous blue band (three steps across; stacked on small screens). */
 .dashboard-how{padding:clamp(28px,4vw,44px) clamp(22px,4vw,40px);border-radius:var(--r-card);background:var(--brand-600);color:var(--white)}
 .dashboard-how__title{margin-bottom:clamp(20px,3vw,28px);color:var(--white)}
-.dashboard-how__steps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0;margin:0;padding:0;list-style:none}
-.dashboard-how__step{display:grid;align-content:start;gap:8px;padding:0 clamp(18px,3vw,32px)}
-.dashboard-how__step:first-child{padding-left:0}
-.dashboard-how__step:last-child{padding-right:0}
-.dashboard-how__step+.dashboard-how__step{border-left:1px solid rgba(255,255,255,.28)}
-.dashboard-how__num{justify-self:start;display:grid;place-items:center;min-width:44px;height:44px;padding:0 10px;margin-bottom:6px;border-radius:var(--r-pill);background:var(--white);color:var(--brand-700);font:600 .9375rem/1 var(--font);letter-spacing:.02em;font-variant-numeric:tabular-nums}
+.dashboard-how__steps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(24px,4vw,40px);margin:0;padding:0;list-style:none}
+.dashboard-how__step{display:grid;align-content:start;gap:8px}
+.dashboard-how__icon{justify-self:start;display:grid;place-items:center;width:48px;height:48px;margin-bottom:6px;border-radius:50%;background:var(--white);color:var(--brand-700)}
+.dashboard-how__icon svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
 .dashboard-how__step h3{color:var(--white);font-size:1.25rem;letter-spacing:-.02em}
 .dashboard-how__step p{color:rgba(255,255,255,.9);font-size:.9375rem;line-height:1.5}
-@media(max-width:760px){
-  .dashboard-how__steps{grid-template-columns:1fr}
-  .dashboard-how__step,.dashboard-how__step:first-child,.dashboard-how__step:last-child{padding:20px 0}
-  .dashboard-how__step:first-child{padding-top:0}
-  .dashboard-how__step:last-child{padding-bottom:0}
-  .dashboard-how__step+.dashboard-how__step{border-left:0;border-top:1px solid rgba(255,255,255,.28)}
-}
+@media(max-width:760px){.dashboard-how__steps{grid-template-columns:1fr}}
 @media(max-width:560px){
   .dashboard-wallet{flex-direction:column;align-items:stretch;gap:20px}
   .dashboard-wallet__fund{width:100%;height:52px}}

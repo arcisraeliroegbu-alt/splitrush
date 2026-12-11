@@ -32,21 +32,21 @@
             <input id="auth-password" name="password" type="password" autocomplete="new-password" placeholder="At least 10 characters" minlength="10" maxlength="72" aria-describedby="auth-password-hint" required>
             <button class="auth__password-toggle" type="button" data-password-toggle aria-controls="auth-password" aria-label="Show password" aria-pressed="false">Show</button>
           </div>
-          <p class="auth__hint" id="auth-password-hint">Use 10 to 72 characters. Not your email address or username.</p>
+          <p class="auth__hint" id="auth-password-hint" data-live-hint aria-live="polite" hidden>10–72 characters. Use three unrelated words for a stronger password. Avoid personal information.</p>
         </div>
         <div class="auth__row">
           <div class="auth__field">
             <label for="auth-phone">Phone Number (+234) <span class="auth__required" aria-hidden="true">*</span></label>
             <div class="auth__phone-control">
               <span class="auth__phone-prefix" aria-hidden="true">+234</span>
-              <input class="auth__phone-input" id="auth-phone" name="phone" type="tel" inputmode="numeric" autocomplete="tel-national" placeholder="8012345678" minlength="10" aria-describedby="auth-phone-hint" required>
+              <input class="auth__phone-input" id="auth-phone" name="phone" type="tel" inputmode="numeric" autocomplete="tel-national" placeholder="8012345678" minlength="10" pattern="[1-9][0-9]{9}" aria-describedby="auth-phone-hint" required>
             </div>
-            <p class="auth__hint" id="auth-phone-hint">Enter 10 digits, or paste a number with +234, 234, or a leading 0.</p>
+            <p class="auth__hint" id="auth-phone-hint" data-live-hint aria-live="polite" hidden>Enter your 10-digit number or include +234, 234, or a leading 0.</p>
           </div>
           <div class="auth__field">
             <label for="auth-username">Username <span class="auth__required" aria-hidden="true">*</span></label>
             <input id="auth-username" name="username" type="text" autocomplete="username" placeholder="Choose a username" minlength="3" maxlength="30" pattern="[A-Za-z0-9_]+" aria-describedby="auth-username-hint" required>
-            <p class="auth__hint" id="auth-username-hint">Use 3–30 letters, numbers, or underscores.</p>
+            <p class="auth__hint" id="auth-username-hint" data-live-hint aria-live="polite" hidden>Use 3–30 letters, numbers, or underscores.</p>
           </div>
         </div>
         <div class="auth__field">

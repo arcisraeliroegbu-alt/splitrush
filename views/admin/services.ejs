@@ -1,45 +1,55 @@
 <%- include('_shell-open', { title, activePage, user }) %>
+<%
+  // Saved items: Edit loads the row into the form above (admin.js, data-manage); Delete asks first.
+  const METHODS = (s) => [s.invitation_sharing_allowed && 'Invited', s.credential_sharing_allowed && 'Password', s.invite_link_sharing_allowed && 'Invite link'].filter(Boolean).join(', ') || 'none approved';
+  const statusBadge = (v) => ({ active: 'admin-badge--good', approved: 'admin-badge--good', inactive: 'admin-badge--warn', pending: 'admin-badge--warn', rejected: 'admin-badge--bad', suspended: 'admin-badge--bad' }[v] || '');
+%>
 <section class="admin-section">
-  <h2>Add service</h2>
-  <form class="admin-form" data-api-form data-endpoint="/api/admin/services" data-method="POST" data-reload>
+  <h2 id="service-form-title">Add service</h2>
+  <form class="admin-form" id="service-form" data-api-form data-manage data-reload
+    data-endpoint="/api/admin/services" data-method="POST"
+    data-update-endpoint="/api/admin/services/:id" data-update-method="PATCH"
+    data-title-target="service-form-title" data-create-title="Add service" data-edit-title="Edit service: {name}"
+    data-create-label="Add service" data-edit-label="Save changes">
     <div class="admin-form-grid">
-      <label>Name<input name="name" required maxlength="80"></label>
+      <label>Name<input name="name" required maxlength="80" data-edit-name></label>
       <label>Slug (optional)<input name="slug" maxlength="100"></label>
       <label>Category<select name="categoryId"><option value="">Uncategorised</option><% categories.forEach(function (category) { %><option value="<%= category.id %>"><%= category.name %></option><% }) %></select></label>
+      <label data-edit-only hidden>Status<select name="status" disabled><option value="active">Active</option><option value="inactive">Inactive</option></select></label>
       <label class="wide">Description<textarea name="description" maxlength="1000"></textarea></label>
       <label class="wide">Sharing rules<textarea name="sharingRules" maxlength="2000" placeholder="Summarise eligibility and plan restrictions"></textarea></label>
+      <fieldset class="wide admin-fieldset" data-edit-only data-edit-extra data-upload data-endpoint="/api/admin/services/:id/logo" data-method="POST" hidden disabled>
+        <legend>Logo</legend>
+        <label>Replace logo (PNG/JPEG, optional)<input type="file" name="file" accept="image/png,image/jpeg"></label>
+      </fieldset>
     </div>
-    <div class="admin-actions"><button class="button" type="submit">Add service</button></div>
+    <div class="admin-actions">
+      <button class="button" type="submit">Add service</button>
+      <button class="button button--secondary" type="button" data-edit-cancel hidden>Cancel</button>
+    </div>
     <p class="admin-status" data-form-status role="status" aria-live="polite"></p>
   </form>
 </section>
 <section class="admin-section">
-  <h2>Services and terms review</h2>
-  <div class="admin-card-list">
-    <% services.forEach(function (service) { %>
-      <article class="admin-card">
-        <div class="admin-card__head">
-          <div><h3><%= service.name %></h3><p class="admin-muted"><%= service.category_name || 'Uncategorised' %> · <%= service.plan_count %> plans · <%= service.listing_count %> listings</p>
-            <p><span class="admin-badge"><%= service.eligibility_status %></span> <span class="admin-badge"><%= service.status %></span></p>
-            <p class="admin-muted">Approved access methods: <%= [service.invitation_sharing_allowed && 'Invited', service.credential_sharing_allowed && 'Password', service.invite_link_sharing_allowed && 'Invite link'].filter(Boolean).join(', ') || 'none' %></p></div>
-          <% if (service.logo_path) { %><img class="admin-logo" src="<%= service.logo_path %>" alt=""><% } %>
+  <h2>Existing services</h2>
+  <ul class="admin-items">
+    <% services.forEach(function (service) {
+      const item = { id: service.id, name: service.name,
+        fields: { name: service.name, slug: service.slug, categoryId: service.category_id || '', status: service.status, description: service.description || '', sharingRules: service.sharing_rules || '' },
+        labels: { categoryId: service.category_name ? service.category_name + ' (inactive)' : '' } }; %>
+      <li class="admin-item" data-item="<%= JSON.stringify(item) %>">
+        <div class="admin-item__line">
+          <% if (service.logo_path) { %><img class="admin-item__thumb" src="<%= service.logo_path %>" alt=""><% } %>
+          <span class="admin-item__name"><%= service.name %></span>
+          <span class="admin-item__meta"><%= service.category_name || 'Uncategorised' %> · <%= service.plan_count %> <%= service.plan_count === 1 ? 'plan' : 'plans' %> · <%= service.listing_count %> <%= service.listing_count === 1 ? 'listing' : 'listings' %> · Methods: <%= METHODS(service) %></span>
+          <span class="admin-badge <%= statusBadge(service.status) %>"><%= service.status %></span>
+          <span class="admin-badge <%= statusBadge(service.eligibility_status) %>">terms: <%= service.eligibility_status %></span>
         </div>
-        <form class="admin-inline-form" data-api-form data-endpoint="/api/admin/services/<%= service.id %>" data-method="PATCH" data-reload>
-          <label>Name<input name="name" value="<%= service.name %>" required></label>
-          <label>Slug<input name="slug" value="<%= service.slug %>" required></label>
-          <label>Category<select name="categoryId"><option value="">Uncategorised</option><% categories.forEach(function (category) { %><option value="<%= category.id %>" <%= category.id === service.category_id ? 'selected' : '' %>><%= category.name %></option><% }) %></select></label>
-          <label>Status<select name="status"><option value="active" <%= service.status === 'active' ? 'selected' : '' %>>Active</option><option value="inactive" <%= service.status === 'inactive' ? 'selected' : '' %>>Inactive</option></select></label>
-          <label class="wide">Description<textarea name="description"><%= service.description || '' %></textarea></label>
-          <label class="wide">Sharing rules<textarea name="sharingRules"><%= service.sharing_rules || '' %></textarea></label>
-          <div class="admin-actions"><button class="button button--secondary" type="submit">Save service</button></div>
-          <p class="admin-status" data-form-status role="status" aria-live="polite"></p>
-        </form>
-        <form class="admin-inline-form" data-api-form data-endpoint="/api/admin/services/<%= service.id %>/logo" data-method="POST" data-upload data-reload>
-          <label>Upload logo (PNG/JPEG)<input type="file" name="file" accept="image/png,image/jpeg" required></label>
-          <div class="admin-actions"><button class="button button--secondary" type="submit">Upload logo</button></div>
-          <p class="admin-status" data-form-status role="status" aria-live="polite"></p>
-        </form>
-        <details>
+        <div class="admin-item__actions">
+          <button class="button button--secondary" type="button" data-edit-item data-form="#service-form">Edit</button>
+          <button class="button button--danger" type="button" data-delete-endpoint="/api/admin/services/<%= service.id %>" data-delete-name="<%= service.name %>">Delete</button>
+        </div>
+        <details class="admin-item__more">
           <summary>Review provider terms</summary>
           <form class="admin-inline-form" data-api-form data-endpoint="/api/admin/services/<%= service.id %>/review" data-method="POST" data-reload>
             <label>Plan tier<input name="planTier" required value="Standard"></label>
@@ -57,9 +67,9 @@
             <p class="admin-status" data-form-status role="status" aria-live="polite"></p>
           </form>
         </details>
-      </article>
+      </li>
     <% }) %>
-    <% if (!services.length) { %><p class="admin-empty">No services have been created.</p><% } %>
-  </div>
+  </ul>
+  <% if (!services.length) { %><p class="admin-empty">No services have been created.</p><% } %>
 </section>
 <%- include('_shell-close') %>

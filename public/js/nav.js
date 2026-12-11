@@ -54,3 +54,47 @@
     });
   }, 2600);
 })();
+
+// Landing / info-page dropdowns (views/partials/site-nav.ejs): one menu open at a time; closes on
+// Escape, an outside click or choosing a link. On phones the Menu button shows the three groups.
+(() => {
+  const nav = document.querySelector('#nav');
+  if (!nav) return;
+  const triggers = [...nav.querySelectorAll('[data-nav-trigger]')];
+  const burger = nav.querySelector('[data-nav-burger]');
+  const panel = nav.querySelector('[data-nav-panel]');
+  if (!triggers.length) return;
+
+  const setOpen = (trigger, open) => {
+    trigger.setAttribute('aria-expanded', String(open));
+    document.getElementById(trigger.getAttribute('aria-controls')).hidden = !open;
+  };
+  const closeAll = (except) => triggers.forEach((t) => { if (t !== except) setOpen(t, false); });
+  const setPanel = (open) => {
+    if (!burger) return;
+    burger.setAttribute('aria-expanded', String(open));
+    panel.classList.toggle('is-open', open);
+    if (!open) closeAll();
+  };
+
+  triggers.forEach((trigger) => {
+    trigger.addEventListener('click', () => {
+      const open = trigger.getAttribute('aria-expanded') !== 'true';
+      closeAll(trigger);
+      setOpen(trigger, open);
+    });
+  });
+  burger?.addEventListener('click', () => setPanel(burger.getAttribute('aria-expanded') !== 'true'));
+
+  document.addEventListener('click', (event) => {
+    if (nav.contains(event.target) && !event.target.closest('.nav__menu a')) return;
+    closeAll();
+    setPanel(false);
+  });
+  document.addEventListener('keydown', (event) => {
+    if (event.key !== 'Escape') return;
+    const open = triggers.find((t) => t.getAttribute('aria-expanded') === 'true');
+    if (open) { setOpen(open, false); open.focus(); return; }
+    if (burger?.getAttribute('aria-expanded') === 'true') { setPanel(false); burger.focus(); }
+  });
+})();

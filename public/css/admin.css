@@ -13,7 +13,7 @@
 .admin-topbar h1{margin:0;font:600 1.75rem var(--fd)}
 .admin-view-site{color:var(--brand-600);font-weight:600;text-decoration:none}
 .admin-section{margin:0 0 26px;padding:24px;border:1px solid var(--gray-100);border-radius:var(--r-card);background:#fff}
-.admin-section h2{margin:0 0 16px;font:600 1.15rem var(--fd)}
+.admin-section h2{margin:0 0 16px;font:500 var(--fs-h2)/1.25 var(--fd);letter-spacing:-.01em}
 .admin-metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin-bottom:24px}
 .admin-metric{padding:20px;border:1px solid var(--gray-100);border-radius:var(--r-card);background:#fff}
 .admin-metric span{display:block;color:var(--ink-soft);font-size:.83rem}
@@ -69,3 +69,42 @@
 .admin-number{font-size:1rem;font-weight:600;font-variant-numeric:tabular-nums;letter-spacing:.04em}
 .admin-copy{margin-left:6px;color:var(--brand-600);font-size:.78rem}
 .admin-details summary{cursor:pointer;color:var(--ink-soft);font-size:.8rem;margin-top:8px}
+/* Official Store access details on the listing form (shown for Password / Invite link only) */
+.admin-fieldset{display:grid;gap:10px;min-width:0;margin:0;padding:16px;border:1px solid var(--gray-100);border-radius:12px;background:var(--gray-50)}
+.admin-fieldset[hidden]{display:none}
+.admin-fieldset legend{padding:0 4px;font-weight:600}
+
+/* ---- Saved items (Services, Categories, Plans, Listings): one compact row each, Edit / Delete under it.
+   Edit loads the item into the section's own form (admin.js). ---- */
+.admin-items{display:grid;margin:0;padding:0;list-style:none}
+.admin-section ul.admin-items{padding:0;gap:0;font-size:inherit}
+.admin-item{display:grid;gap:8px;min-width:0;padding:12px 10px;border-top:1px solid var(--rule);border-radius:10px}
+.admin-item:first-child{border-top:0}
+.admin-item.is-editing{background:var(--brand-100);box-shadow:inset 3px 0 0 var(--brand-600)}
+.admin-item__line{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;min-width:0;font-size:.85rem}
+.admin-item__name{min-width:0;max-width:100%;overflow:hidden;color:var(--ink);font-size:.95rem;font-weight:600;text-overflow:ellipsis;white-space:nowrap}
+.admin-item__meta{min-width:0;color:var(--ink-soft);overflow-wrap:anywhere}
+.admin-item__thumb{flex:none;width:28px;height:28px;object-fit:contain;border-radius:7px;background:var(--gray-50)}
+.admin-item__actions{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.admin-item__actions .button,.button.button--small{min-height:34px;padding:6px 14px;font-size:.8rem}
+.admin-item__more summary{cursor:pointer;color:var(--link);font-size:.8rem}
+.admin-item__more[open]{padding-top:4px}
+/* Destructive action */
+.button.button--danger{border-color:var(--danger-700);background:var(--white);color:var(--danger-700)}
+.button.button--danger:hover:not(:disabled){border-color:var(--danger-700);background:var(--danger-700);color:var(--white)}
+/* The creation form while editing an item */
+.admin-form.is-editing{padding:14px;margin:-14px;border-radius:12px;background:var(--brand-100)}
+.admin-flash{margin:0 0 16px;padding:12px 14px;border-radius:12px;background:var(--success-100);color:var(--success-700);font-size:.88rem;font-weight:600}
+.admin-status[data-error="true"]{color:var(--danger-700)}
+/* Delete confirmation */
+.admin-dialog{width:min(440px,calc(100vw - 32px));padding:24px;border:0;border-radius:var(--r-card);box-shadow:0 24px 60px rgba(17,17,18,.25)}
+.admin-dialog::backdrop{background:rgba(17,17,18,.45)}
+.admin-dialog h2{margin:0 0 8px;font:600 1.25rem var(--fd)}
+.admin-dialog__text{margin:0;color:var(--ink-800);font-size:.92rem;line-height:1.5;overflow-wrap:anywhere}
+.admin-dialog .admin-actions{justify-content:flex-end}
+@media(max-width:650px){.admin-item{padding:12px 4px}.admin-form.is-editing{margin:-8px;padding:8px}.admin-dialog .admin-actions .button{flex:1}}
+/* `hidden` always wins over the display rules above (edit-only fields, Cancel, the access fieldsets). */
+.admin-form [hidden],.admin-main [hidden]{display:none!important}
+.admin-form label{align-content:start}
+.admin-form input,.admin-form select,.admin-form textarea{box-sizing:border-box;max-width:100%}
+.admin-dialog{margin:auto}

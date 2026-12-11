@@ -2,6 +2,7 @@
 // signed-in senders are linked to their account. 5 submissions per IP per hour.
 const router = require('express').Router();
 const { z } = require('zod');
+const { text: field } = require('../utils/zodText');
 const rateLimit = require('express-rate-limit');
 const validate = require('../middleware/validate');
 const optionalAuthenticate = require('../middleware/optionalAuthenticate');
@@ -16,15 +17,15 @@ const limiter = rateLimit({
   handler: (_req, res) => res.status(429).json({ error: 'Too many messages. Please try again in an hour.', code: 'RATE_LIMITED' }),
 });
 
-const text = (min, max, label) => z.string({ required_error: `Enter ${label}`, invalid_type_error: `Enter ${label}` })
+const text = (min, max, label) => field(`Enter ${label}`)
   .trim().min(min, `${label.charAt(0).toUpperCase()}${label.slice(1)} must be at least ${min} characters`)
   .max(max, `${label.charAt(0).toUpperCase()}${label.slice(1)} must be ${max} characters or fewer`);
 
 const schema = z.object({
   fullName: text(2, 100, 'your full name'),
-  email: z.string({ required_error: 'Enter your email address' }).trim().toLowerCase()
+  email: field('Enter your email address').trim().toLowerCase()
     .email('Enter a valid email address').max(254, 'Email address must be 254 characters or fewer'),
-  category: z.enum(Object.keys(contact.CATEGORIES), { errorMap: () => ({ message: 'Choose a category' }) }),
+  category: z.enum(Object.keys(contact.CATEGORIES), { error: 'Choose a category' }),
   subject: text(3, 150, 'a subject'),
   message: text(20, 3000, 'a message'),
   reference: z.string().trim().max(60).optional()

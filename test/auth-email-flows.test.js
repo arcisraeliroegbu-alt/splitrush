@@ -155,7 +155,11 @@ test('password reset emails carry a one-time token and successful reset hashes t
   let resetEmail;
 
   await withAuthMocks({
-    query: async (sql) => {
+    query: async (sql, params) => {
+      if (sql.includes('FROM password_reset_tokens')) {              // the link is checked before hashing
+        const live = params[0] === state.hash && !state.used && state.expires;
+        return { rows: live ? [{ '?column?': 1 }] : [], rowCount: live ? 1 : 0 };
+      }
       assert.match(sql, /SELECT id, email, first_name, full_name FROM users/);
       return {
         rows: [{
@@ -182,12 +186,20 @@ test('password reset emails carry a one-time token and successful reset hashes t
           }
           return { rows: [{ user_id: 'user-id' }], rowCount: 1 };
         }
-        if (sql.includes('SELECT email, username FROM users')) {
+        if (sql.includes('SELECT email, username')) {
           return { rows: [{ email: 'member@example.com', username: 'member' }], rowCount: 1 };
         }
         if (sql.includes('withdrawals_blocked_until')) {               // security cooldown (WITHDRAWALS.md 4B)
           state.cooldown = true;
           return { rows: [{ withdrawals_blocked_until: new Date(Date.now() + 86400000) }], rowCount: 1 };
+        }
+        if (sql.includes('DELETE FROM login_throttle')) {                 // the owner's sign-in counter starts over
+          state.throttleCleared = true;
+          return { rows: [], rowCount: 0 };
+        }
+        if (sql.includes('UPDATE email_change_requests SET cancelled_at')) {   // a pending email change is cancelled
+          state.emailChangesCancelled = true;
+          return { rows: [], rowCount: 0 };
         }
         if (sql.includes('INSERT INTO notifications')) {
           state.alert = params[2];

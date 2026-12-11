@@ -45,19 +45,10 @@
   }
 
   // Plan card: the same markup and classes as the landing page (views/partials/plan-card.ejs),
-  // styled by the shared rules in components.css. Numbers (seatsLeft, filledPct, discountPct,
-  // hostBadge, periodSuffix…) come from the server via toOffer() in GET /api/subscriptions.
-  const naira = (kobo) => `₦${Math.round(Number(kobo) / 100).toLocaleString('en-NG')}`;
-  const ICON_TAG = '<svg class="ico-tag" viewBox="0 0 24 24" aria-hidden="true"><path d="M20.6 13.4 13.4 20.6a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8z"/><circle cx="7.5" cy="7.5" r="1.6"/></svg>';
-  const ICON_FLAME = '<svg class="ico-flame" viewBox="0 0 24 24" aria-hidden="true"><path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.07-2.14-.22-4.05 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.15.43-2.29 1-3a2.5 2.5 0 0 0 2.5 2.5z"/></svg>';
-  // Static SVG strings only; every database value below is set with textContent.
-  const withIcon = (tag, className, icon, text) => {
-    const element = document.createElement(tag);
-    element.className = className;
-    element.innerHTML = icon;
-    element.append(text);
-    return element;
-  };
+  // styled by the shared rules in components.css. Numbers and labels (seatsLeft, seatsTaken,
+  // cardTitle, hostHandle, hostBadge, periodSuffix…) come from the server via toOffer() in
+  // GET /api/subscriptions. Every database value is set with textContent.
+  const amount = (kobo) => Math.round(Number(kobo) / 100).toLocaleString('en-NG');
 
   function makeTile(offer) {
     const letter = String(offer.service_name || offer.title || '?').charAt(0).toUpperCase();
@@ -79,67 +70,67 @@
   function makeOfferCard(offer, index) {
     const total = Number(offer.seatsTotal) || 0;
     const left = Number(offer.seatsLeft) || 0;
+    const taken = Number(offer.seatsTaken) || 0;
     const card = document.createElement('article');
-    card.className = 'card';
+    card.className = 'card card--offer';
     card.style.setProperty('--i', String(index % 9));
 
-    if (offer.hostBadge) {
-      const badge = document.createElement('span');
-      badge.className = 'badge card__badge';
-      if (offer.hostBadgeIcon) {
-        const icon = document.createElement('img');
-        icon.className = 'card__badge-icon';
-        icon.src = offer.hostBadgeIcon;   // server-chosen static path (/images/badges/…)
-        icon.alt = '';
-        icon.width = 16;
-        icon.height = 13;
-        badge.append(icon);
-      }
-      badge.append(offer.hostBadge);
-      card.append(badge);
-    }
-
+    // Top: logo, service + plan (and the seller for member listings), host badge on the right.
     const top = document.createElement('div');
     top.className = 'card__top';
     const name = document.createElement('div');
     name.className = 'card__name';
-    name.append(makeText('h3', '', offer.service_name || offer.title || 'Subscription'));
-    const planLine = offer.plan_name || offer.title;
-    if (planLine) name.append(makeText('p', 'card__plan', planLine));
+    name.append(makeText('h3', '', offer.service_name || offer.cardTitle || offer.title || 'Subscription'));
+    const subline = [offer.service_name ? offer.plan_name : null,
+      offer.ownership_type !== 'official' && offer.hostHandle ? `by ${offer.hostHandle}` : null].filter(Boolean).join(' · ');
+    if (subline) name.append(makeText('p', 'card__sub', subline));
     top.append(makeTile(offer), name);
+    if (offer.hostBadge) {
+      // Official Store: light green SplitRush pill; verified hosts: light orange Verified pill (kind from toOffer).
+      const badge = makeText('span', `card__host-badge card__host-badge--${offer.hostBadgeKind || 'verified'}`, '');
+      if (offer.hostBadgeIcon) {
+        const icon = document.createElement('img');
+        icon.src = offer.hostBadgeIcon; icon.alt = ''; icon.width = 18; icon.height = 18;
+        badge.append(icon);
+      }
+      badge.append(document.createTextNode(offer.hostBadge));
+      top.append(badge);
+    }
 
+    // Price, then "% off".
+    const deal = document.createElement('div');
+    deal.className = 'card__deal';
     const price = document.createElement('div');
     price.className = 'price';
     const main = document.createElement('span');
     main.className = 'price__main';
-    main.append(makeText('strong', '', naira(offer.plan_price)));
+    main.append(makeText('span', 'price__cur', '₦'), makeText('strong', '', amount(offer.plan_price)));
     if (offer.periodSuffix) main.append(makeText('span', 'price__per', offer.periodSuffix));
-    if (offer.original) main.append(makeText('s', '', naira(offer.original)));
+    if (offer.original) main.append(makeText('s', '', `₦${amount(offer.original)}`));
     price.append(main);
-    if (offer.discountPct > 0) price.append(withIcon('em', 'price__off', ICON_TAG, `${offer.discountPct}% off`));
+    deal.append(price);
+    if (Number(offer.discountPct) > 0) deal.append(makeText('span', 'card__off', `${offer.discountPct}% off`));
 
-    const seats = document.createElement('div');
-    seats.className = 'seats';
-    const row = document.createElement('div');
-    row.className = 'seats__row';
-    row.append(makeText('span', 'seats__left', left < 1 ? 'Full' : `${left} of ${total} ${total === 1 ? 'seat' : 'seats'} left`));
-    if (left === 1 || left === 2) row.append(withIcon('span', 'hot', ICON_FLAME, left === 1 ? 'Last seat' : 'Filling fast'));
-    const line = document.createElement('span');
-    line.className = 'seats__line';
-    line.setAttribute('role', 'img');
-    line.setAttribute('aria-label', `${Number(offer.seatsTaken) || 0} of ${total} seats taken`);
-    const fill = document.createElement('span');
-    fill.className = 'seats__fill';
-    fill.style.width = `${Number(offer.filledPct) || 0}%`;
-    line.append(fill);
-    seats.append(row, line);
+    // One circle per seat (at most 6): open seats first (blue +), then taken ones (grey).
+    const seats = document.createElement('p');
+    seats.className = 'card__seats';
+    const row = document.createElement('span');
+    row.className = 'card__seat-row';
+    row.setAttribute('role', 'img');
+    row.setAttribute('aria-label', `${taken} of ${total} seats taken`);
+    const shown = Math.min(total, 6);
+    const openShown = Math.min(left, shown);
+    for (let i = 0; i < shown; i += 1) row.append(makeText('span', `card__seat${i < openShown ? ' is-open' : ''}`, ''));
+    seats.append(row, makeText('span', 'card__seats-text', left < 1 ? 'Full' : `${left} of ${total} seats left`));
+
+    card.append(top, deal, seats);
 
     // Opens the join modal (join-checkout.js listens for [data-join-id] clicks anywhere on the page).
-    const join = makeText('button', 'btn btn--primary btn--block', left < 1 ? 'Full' : 'Join now');
+    const join = makeText('button', 'btn btn--primary btn--block card__join', left < 1 ? 'Full' : 'Join now');
     join.type = 'button';
     join.dataset.joinId = offer.id;
     join.disabled = left < 1;
-    card.append(top, price, seats, join);
+    card.append(join);
     return card;
   }
 

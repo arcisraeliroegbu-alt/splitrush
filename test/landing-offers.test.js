@@ -9,7 +9,8 @@ const row = (overrides = {}) => ({
   id: '11111111-1111-4111-8111-111111111111', title: 'Netflix Premium 4K', service_name: 'Netflix',
   plan_name: 'Premium 4K', category_name: 'Streaming', category_slug: 'streaming', logo_path: null,
   plan_price: 220000, original_price: 850000, total_seats: 4, available_seats: 2,
-  ownership_type: 'member', verification_status: 'verified', billing_period: 'monthly', ...overrides,
+  ownership_type: 'member', verification_status: 'verified', billing_period: 'monthly', host_username: 'ada',
+  description: 'Family plan <i>shared</i> fairly', ...overrides,
 });
 
 test('seats, fill and discount come from the listing row', () => {
@@ -20,7 +21,9 @@ test('seats, fill and discount come from the listing row', () => {
   assert.equal(offer.discountPct, 74);             // 1 - 2200/8500
   assert.equal(offer.periodSuffix, '/mo');
   assert.equal(offer.hostBadge, 'Verified');
+  assert.equal(offer.cardTitle, 'Netflix Premium 4K');                 // service + plan
   assert.equal(offer.hostBadgeIcon, '/images/badges/verified.svg');
+  assert.equal(offer.hostBadgeKind, 'verified');
 });
 
 test('no crossed-out price or "% off" when the original price is missing or not higher', () => {
@@ -32,9 +35,12 @@ test('no crossed-out price or "% off" when the original price is missing or not 
 });
 
 test('host badge: official listings are managed, unverified hosts get no badge', () => {
-  assert.equal(toOffer(row({ ownership_type: 'official' })).hostBadge, 'Splitrush');
+  assert.equal(toOffer(row({ ownership_type: 'official' })).hostBadge, 'SplitRush');
   assert.equal(toOffer(row({ ownership_type: 'official' })).hostBadgeIcon, '/images/badges/splitrush.svg');
   assert.equal(toOffer(row({ verification_status: 'pending' })).hostBadge, null);
+  assert.equal(toOffer(row()).hostHandle, 'ada');
+  assert.equal(toOffer(row({ ownership_type: 'official' })).hostHandle, 'SplitRush');
+  assert.equal(toOffer(row({ host_username: null })).hostHandle, null);
 });
 
 test('available seats are clamped to the listing size', () => {
@@ -52,14 +58,30 @@ test('landing template renders listings, categories and the join hook; escapes t
     rules: { fixHours: 24, releaseHours: 48, serviceFee: '10%' },
     site: require('../src/config/site').siteLocals(), footerLinks: require('../src/config/footerLinks'),
   }, { root: path.join(__dirname, '..', 'views') });
-  assert.match(html, /<b>2 plans<\/b> · 3 open seats/);
+  assert.doesNotMatch(html, /open seats<\/p>|id="search-toggle"|hero-search/);   // no count; no hero search box
+  assert.doesNotMatch(html, /id="sort"|offers__head|offers__title|Explore subscriptions/);   // no heading or Sort above the cards
+  // The hero, centred, in this order: headline, text, ONE search (with a Search button inside it; Enter
+  // also submits), the category pills. No image, no other hero button; the nav has no search on this page.
+  const hero = html.slice(html.indexOf('<section class="hero'), html.indexOf('<section class="offers'));
+  assert.match(hero, /<h1>[\s\S]*<p class="lead">[\s\S]*<form class="site-search site-search--hero"[\s\S]*<\/form>[\s\S]*<div class="cats" id="cats">[\s\S]*data-cat="all"/);
+  assert.equal((html.match(/id="site-search"/g) || []).length, 1, 'one search on the page');
+  assert.doesNotMatch(hero, /<img|hero__visual|hero__cta|Explore subs/);
+  assert.match(hero, /<form class="site-search site-search--hero"(?:(?!<\/form>)[\s\S])*<button class="btn btn--primary site-search__button" type="submit">Search<\/button>\s*<\/form>/);
+  assert.equal((hero.match(/<button[^>]*type="submit"/g) || []).length, 1, 'the Search button is the only submit button in the hero');
+  assert.doesNotMatch(html.slice(0, html.indexOf('<main')), /site-search/, 'no search in the landing nav');
+  assert.match(html, /<h1>Share the price&nbsp;of <span class="hero__line"><span class="rotator" id="rotator">/);   // "Share the price of" together
   assert.match(html, /data-join-id="11111111-1111-4111-8111-111111111111"/);
-  assert.match(html, /₦2,200<\/strong><span class="price__per">\/mo<\/span>/);
-  assert.match(html, /74% off/);
-  assert.match(html, /Last seat/);
+  assert.match(html, /<span class="price__cur">₦<\/span><strong>2,200<\/strong><span class="price__per">\/mo<\/span>/);
+  assert.match(html, /<s>₦8,500<\/s>/);
+  assert.match(html, /<p class="card__sub">Premium 4K · by ada<\/p>/);   // plan + member seller
+  assert.match(html, /2 of 4 seats left/);
+  assert.match(html, /1 of 4 seats left/);
+  assert.match(html, /<span class="card__off">74% off<\/span>/);
+  assert.match(html, /Verified\s*<\/span>/);                             // host badge
+  assert.doesNotMatch(html, /fairly|card__desc|Show more<\/button>/);    // no listing description on cards
   assert.match(html, /&lt;b&gt;Evil&lt;\/b&gt;/);                       // database text is escaped
   assert.doesNotMatch(html, /<b>Evil<\/b>/);
   assert.match(html, /data-cat="streaming"/);
-  assert.match(html, /data-auth="signup"/);                             // signed out: sign-up goes to the auth dialog
-  assert.match(html, /save up to 74%/);
+  assert.match(html, /data-auth="signup"/);                             // signed out: the nav's Sign up opens the auth dialog
+  assert.match(html, /save up to 74% on the subscriptions/);   // one colour and weight for the whole sentence
 });

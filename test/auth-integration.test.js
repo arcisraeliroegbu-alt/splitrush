@@ -23,13 +23,13 @@ let available = Boolean(ADMIN_URL);
 let db; let pool; let server; let base; let google; let jwt;
 
 const randomIp = () => `10.${crypto.randomInt(256)}.${crypto.randomInt(256)}.${crypto.randomInt(1, 255)}`;
-async function call(method, url, { body, cookie } = {}) {
+async function call(method, url, { body, cookie, ip } = {}) {
   const csrf = crypto.randomBytes(24).toString('hex');
   const response = await fetch(`${base}${url}`, {
     method,
     redirect: 'manual',
     headers: {
-      Accept: 'application/json', 'Content-Type': 'application/json', 'X-CSRF-Token': csrf, 'X-Forwarded-For': randomIp(),
+      Accept: 'application/json', 'Content-Type': 'application/json', 'X-CSRF-Token': csrf, 'X-Forwarded-For': ip || randomIp(),
       Cookie: [`csrf_token=${csrf}`, cookie].filter(Boolean).join('; '),
     },
     body: body === undefined ? undefined : JSON.stringify(body),
@@ -52,7 +52,7 @@ async function register(email, password) {
   assert.equal(res.status, 201, res.text);
   return { id: res.body.id, cookie: sessionCookie(res) };
 }
-const login = (email, password) => call('POST', '/api/auth/login', { body: { email, password } });
+const login = (email, password, ip) => call('POST', '/api/auth/login', { body: { email, password }, ip });
 
 test.before(async () => {
   if (!available) return;
@@ -225,4 +225,151 @@ test('Google sign-in returns to the page that needed a login, never to an unsafe
     passport.authenticate = original;
     for (const key of keys) { if (previous[key] === undefined) delete process.env[key]; else process.env[key] = previous[key]; }
   }
+});
+
+// ---- Sign-in throttling (security audit H3) -----------------------------------------------------------
+test('guessing one account\'s password from many IPs is slowed down, then a reset or the right password clears it', async (t) => {
+  if (!available) return t.skip('PostgreSQL not available');
+  const throttle = require('../src/services/loginThrottle');
+  const email = `guessed-${uid()}@example.com`;
+  await register(email, 'the-real-password-1');
+  const free = throttle.RULES.account.free;
+  for (let i = 0; i < free; i += 1) assert.equal((await login(email, `guess-${i}`)).status, 401, `free attempt ${i + 1}`);
+  assert.equal((await login(email, 'guess-over')).status, 401, 'the first attempt over the limit is still checked; the NEXT one waits');
+  const waiting = await login(email, 'the-real-password-1');                   // a new IP and even the right password
+  assert.equal(waiting.status, 429);
+  assert.equal(waiting.body.code, 'LOGIN_THROTTLED');
+  assert.ok(Number(waiting.headers.get('retry-after')) >= 1, 'Retry-After header');
+  // The same answer for an account that doesn't exist (no enumeration).
+  const ghost = `ghost-${uid()}@example.com`;
+  for (let i = 0; i <= free; i += 1) await login(ghost, `guess-${i}`);
+  const ghostWait = await login(ghost, 'x');
+  assert.deepEqual([ghostWait.status, ghostWait.body.error], [429, waiting.body.error]);
+  // Attempts fired all at once get no extra guesses: exactly free + 1 are checked, the rest wait.
+  const rushed = `rushed-${uid()}@example.com`;
+  const burst = await Promise.all(Array.from({ length: free + 6 }, (_, i) => login(rushed, `burst-${i}`)));
+  const checked = burst.filter((r) => r.status === 401).length;
+  assert.deepEqual([checked, burst.length - checked], [free + 1, 5], burst.map((r) => r.status).join());
+  // After the wait the right password works and clears the counter.
+  await db.query(`UPDATE login_throttle SET blocked_until = now() - interval '1 second' WHERE key=$1`, [throttle.accountKey(email)]);
+  assert.equal((await login(email, 'the-real-password-1')).status, 200);
+  assert.equal((await db.query('SELECT 1 FROM login_throttle WHERE key=$1', [throttle.accountKey(email)])).rowCount, 0);
+  // A password reset also clears it, so the owner isn't kept out by someone else's guessing.
+  for (let i = 0; i <= free; i += 1) await login(email, `again-${i}`);
+  assert.equal((await login(email, 'the-real-password-1')).status, 429);
+  const resetToken = crypto.randomBytes(32).toString('hex');
+  const { rows: [owner] } = await db.query('SELECT id FROM users WHERE email=$1', [email]);
+  await db.query(`INSERT INTO password_reset_tokens(token_hash, user_id, expires_at) VALUES ($1,$2, now() + interval '30 minutes')`,
+    [crypto.createHash('sha256').update(resetToken).digest('hex'), owner.id]);
+  assert.equal((await call('POST', '/api/auth/password-reset/complete', { body: { token: resetToken, password: 'a fresh new password' } })).status, 200);
+  assert.equal((await login(email, 'a fresh new password')).status, 200, 'signed in straight after the reset');
+  // Stored by hash only: the email never appears in the table.
+  assert.equal((await db.query('SELECT 1 FROM login_throttle WHERE key LIKE $1', [`%${email}%`])).rowCount, 0);
+});
+
+test('one IP trying many different accounts is slowed down; other IPs are unaffected', async (t) => {
+  if (!available) return t.skip('PostgreSQL not available');
+  const { RULES } = require('../src/services/loginThrottle');
+  const ip = '203.0.113.77';
+  const statuses = [];
+  for (let start = 0; start < RULES.ip.free + 1; start += 10) {
+    const batch = Array.from({ length: Math.min(10, RULES.ip.free + 1 - start) }, (_, i) => login(`stuffed-${start + i}-${uid()}@example.com`, 'leaked-password', ip));
+    statuses.push(...(await Promise.all(batch)).map((r) => r.status));
+  }
+  assert.ok(statuses.every((code) => code === 401), 'the free attempts are checked normally');
+  const blocked = await login(`next-${uid()}@example.com`, 'leaked-password', ip);
+  assert.equal(blocked.status, 429, 'the source now waits');
+  assert.equal((await login(`other-${uid()}@example.com`, 'leaked-password', '198.51.100.9')).status, 401, 'another IP is not affected');
+  // IPv6 addresses count per /64 (one user often has the whole block).
+  const { ipKey } = require('../src/services/loginThrottle');
+  assert.equal(ipKey('2001:db8:1:2:aaaa::1'), ipKey('2001:0db8:0001:0002:ffff:1:2:3'));
+  assert.notEqual(ipKey('2001:db8:1:2::1'), ipKey('2001:db8:1:3::1'));
+  assert.equal(ipKey('::ffff:203.0.113.77'), ipKey('203.0.113.77'));
+});
+
+// ---- Sessions, password rules, limits and errors (security audit M1, M3, F2, F4, L1) -----------------
+test('logging out ends that session on the server; a copy of the cookie stops working, other devices keep theirs', async (t) => {
+  if (!available) return t.skip('PostgreSQL not available');
+  const email = `leaver-${uid()}@example.com`;
+  const account = await register(email, 'leaving-the-cafe-now');
+  await db.query('UPDATE users SET email_verified=true WHERE id=$1', [account.id]);
+  const phone = (await login(email, 'leaving-the-cafe-now')).headers.getSetCookie().find((c) => c.startsWith('token=')).split(';')[0];
+  const copied = account.cookie.pair;                                      // e.g. a cookie copied off a shared computer
+  assert.equal((await call('GET', '/api/wallet', { cookie: copied })).status, 200);
+  const out = await call('POST', '/api/auth/logout', { cookie: copied, body: {} });
+  assert.equal(out.status, 200);
+  assert.equal((await call('GET', '/api/auth/me', { cookie: copied })).status, 401, 'the API refuses the copy');
+  assert.equal((await call('GET', '/api/wallet', { cookie: copied })).status, 401);
+  const page = await call('GET', '/home', { cookie: copied });
+  assert.equal(page.status, 302, 'pages send it to sign in');
+  assert.match(page.headers.get('location'), /auth=login/);
+  assert.equal((await call('GET', '/api/auth/me', { cookie: phone })).status, 200, 'the other device is still signed in');
+  assert.equal((await call('POST', '/api/auth/logout', { cookie: copied, body: {} })).status, 200, 'logging out twice is harmless');
+  const { rows: [row] } = await db.query('SELECT user_id, expires_at > now() AS future FROM revoked_sessions WHERE user_id=$1', [account.id]);
+  assert.deepEqual([row.user_id, row.future], [account.id, true]);
+  // A made-up session id is refused rather than causing an error.
+  const odd = jwt.sign({ sub: account.id, tokenVersion: 0, sid: 'not-a-uuid' }, process.env.JWT_SECRET, { algorithm: 'HS256' });
+  assert.equal((await call('GET', '/api/auth/me', { cookie: `token=${odd}` })).status, 401);
+  const badSub = jwt.sign({ sub: 'x', tokenVersion: 0 }, process.env.JWT_SECRET, { algorithm: 'HS256' });
+  assert.equal((await call('GET', '/api/auth/me', { cookie: `token=${badSub}` })).status, 401);
+});
+
+test('new passwords must be hard to guess and not built from the member\'s own details', async (t) => {
+  if (!available) return t.skip('PostgreSQL not available');
+  const base = { firstName: 'Ada', lastName: 'Obi', acceptTerms: true };
+  for (const password of ['password12', 'Password2024!', 'P@ssw0rd123', '1234567890', 'qwertyuiop', 'aaaaaaaaaa', '          ', 'iloveyou123', 'Nigeria@2024']) {
+    const res = await call('POST', '/api/auth/register', { body: { ...base, username: `pw_${uid()}`, email: `pw-${uid()}@example.com`, password,
+      phone: `+23480${String(crypto.randomInt(10000000, 99999999))}` } });
+    assert.equal(res.status, 400, password);
+    assert.match(res.body.details.fieldErrors.password[0], /too easy to guess/, password);
+  }
+  const phone = `+23480${String(crypto.randomInt(10000000, 99999999))}`;
+  const own = await call('POST', '/api/auth/register', { body: { ...base, username: `own_${uid()}`, email: `own-${uid()}@example.com`, password: 'AdaObi2024!!', phone } });
+  assert.match(own.body.details.fieldErrors.password[0], /built from your name/);
+  const withPhone = await call('POST', '/api/auth/register', { body: { ...base, username: `ph_${uid()}`, email: `ph-${uid()}@example.com`, password: `my number 0${phone.slice(4)}`, phone } });
+  assert.match(withPhone.body.details.fieldErrors.password[0], /phone number/);
+  // A reset can't set one either.
+  const email = `resetter-${uid()}@example.com`;
+  const account = await register(email, 'a decent passphrase');
+  const token = crypto.randomBytes(32).toString('hex');
+  await db.query(`INSERT INTO password_reset_tokens(token_hash, user_id, expires_at) VALUES ($1,$2, now() + interval '30 minutes')`,
+    [crypto.createHash('sha256').update(token).digest('hex'), account.id]);
+  assert.equal((await call('POST', '/api/auth/password-reset/complete', { body: { token, password: 'password123' } })).status, 400);
+  assert.equal((await call('POST', '/api/auth/password-reset/complete', { body: { token, password: 'Ada!!20242024' } })).status, 422, 'built from the first name');
+  assert.equal((await call('POST', '/api/auth/password-reset/complete', { body: { token, password: 'tall green ladder' } })).status, 200);
+});
+
+test('limits: reset links are counted per email, people sharing an IP are not blocked together, webhooks are never limited', async (t) => {
+  if (!available) return t.skip('PostgreSQL not available');
+  const ip = '198.51.100.40';
+  const ask = (email) => call('POST', '/api/auth/password-reset/request', { body: { email }, ip });
+  const target = `bombed-${uid()}@example.com`;
+  const codes = [];
+  for (let i = 0; i < 6; i += 1) codes.push((await ask(target)).status);
+  assert.equal(codes.at(-1), 429, codes.join());
+  assert.equal((await ask(target)).body.error, 'Too many attempts. Please wait a few minutes and try again.', 'plain text, not an object');
+  for (let i = 0; i < 6; i += 1) assert.notEqual((await ask(`neighbour-${i}-${uid()}@example.com`)).status, 429, 'other people on the same IP');
+  // Payment webhooks: well past the old 120-a-minute API limit, never 429.
+  const statuses = await Promise.all(Array.from({ length: 150 }, () => call('POST', '/api/webhooks/flutterwave', { body: {}, ip: '203.0.113.200' })));
+  assert.equal(statuses.filter((r) => r.status === 429).length, 0);
+  assert.equal((await call('POST', '/API/Webhooks/flutterwave', { body: {}, ip: '203.0.113.200' })).status === 429, false, 'any letter case');
+});
+
+test('a body that is not valid JSON is a 400 and is never written to the server log', async (t) => {
+  if (!available) return t.skip('PostgreSQL not available');
+  const csrf = crypto.randomBytes(24).toString('hex');
+  const logged = [];
+  const original = console.error;
+  console.error = (...args) => logged.push(require('util').inspect(args));
+  let res;
+  try {
+    res = await fetch(`${base}/api/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': csrf, Cookie: `csrf_token=${csrf}`, 'X-Forwarded-For': randomIp() },
+      body: '{"email":"a@b.co","password":"SECRET-DO-NOT-LOG",}',
+    });
+  } finally { console.error = original; }
+  assert.equal(res.status, 400);
+  assert.deepEqual(await res.json(), { error: 'The request body is not valid JSON.', code: 'BAD_JSON' });
+  assert.ok(!logged.join(' ').includes('SECRET-DO-NOT-LOG'), 'the password never reaches the log');
 });

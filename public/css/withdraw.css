@@ -32,7 +32,7 @@
 
 /* ---- Panels: recent withdrawals, withdrawal method ---- */
 .wallet-panel { display: grid; gap: 12px; padding: clamp(18px, 4vw, 28px); border: 1px solid var(--gray-100); border-radius: var(--r-card); background: var(--white); }
-.wallet-panel h2 { margin: 0; font-size: 1.25rem; letter-spacing: -.01em; }
+.wallet-panel h2 { margin: 0; font-size: var(--fs-h2); letter-spacing: -.01em; }
 .wallet-panel__head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
 .wallet-panel__link { justify-self: start; }
 .wallet-withdrawals { display: grid; margin: 0; padding: 0; list-style: none; }

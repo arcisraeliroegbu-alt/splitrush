@@ -2,7 +2,7 @@
 // "sign out of other devices". The payout account lives in payoutAccountService. The user id always
 // comes from the session; nothing here accepts a user id from the request.
 const crypto = require('crypto');
-const bcrypt = require('bcryptjs');
+const bcrypt = require('../utils/passwordHash');   // bcrypt on worker threads (audit H4)
 const db = require('../config/database');
 const C = require('../config/constants');
 const { AppError } = require('../utils/errors');
@@ -14,6 +14,7 @@ const { confirmPassword } = require('../utils/confirmPassword');
 const passwordPolicy = require('../utils/passwordPolicy');
 const cooldown = require('./securityCooldown');
 const reauth = require('./reauthService');
+const emailChanges = require('../utils/emailChanges');
 
 const sha256 = (value) => crypto.createHash('sha256').update(value).digest('hex');
 const EMAIL_CHANGE_TTL_HOURS = 24;
@@ -110,16 +111,17 @@ async function startEmailChange(userId, { newEmail, password }) {
   if (!emailService.isConfigured() || !appUrl()) {
     throw new AppError(503, 'Email changes are unavailable right now. Please contact support.', 'EMAIL_UNAVAILABLE');
   }
-  await confirmPassword(userId, password);
+  const { password_hash: confirmedHash } = await confirmPassword(userId, password);
   const email = String(newEmail).trim().toLowerCase();
   const token = crypto.randomBytes(32).toString('hex');
   const user = await db.withTransaction(async (c) => {
-    const { rows: [u] } = await c.query('SELECT id, email, first_name, full_name FROM users WHERE id=$1 FOR UPDATE', [userId]);
+    const { rows: [u] } = await c.query('SELECT id, email, first_name, full_name, password_hash FROM users WHERE id=$1 FOR UPDATE', [userId]);
+    // The password was changed or reset while this request was running: what was confirmed no longer counts.
+    if (u.password_hash !== confirmedHash) throw new AppError(401, 'Invalid or expired session');
     if (u.email.toLowerCase() === email) throw new AppError(422, 'This is already your email address.', 'SAME_EMAIL');
     const { rows: [taken] } = await c.query('SELECT 1 FROM users WHERE lower(email)=$1', [email]);
     if (taken) throw new AppError(409, 'An account with this email already exists.', 'EMAIL_IN_USE');
-    await c.query(
-      'UPDATE email_change_requests SET cancelled_at=now() WHERE user_id=$1 AND used_at IS NULL AND cancelled_at IS NULL', [userId]);
+    await emailChanges.cancelPending(c, userId);
     await c.query(
       `INSERT INTO email_change_requests(user_id, new_email, token_hash, expires_at)
        VALUES ($1,$2,$3, now() + make_interval(hours => $4))`, [userId, email, sha256(token), EMAIL_CHANGE_TTL_HOURS]);
@@ -153,17 +155,20 @@ async function cancelEmailChange(userId) {
 }
 
 // The link from the new address. Swaps the email in one transaction (uniqueness re-checked), marks it
-// verified, and tells both addresses.
+// verified, and tells both addresses. Locks the user BEFORE the request, the same order as everything
+// that cancels requests (utils/emailChanges), so a password reset and the link can't deadlock or race.
 async function completeEmailChange(token) {
   if (typeof token !== 'string' || !/^[a-f0-9]{64}$/i.test(token)) return { state: 'invalid' };
   let result;
   try {
     result = await db.withTransaction(async (c) => {
+      const { rows: [owner] } = await c.query('SELECT user_id FROM email_change_requests WHERE token_hash=$1', [sha256(token)]);
+      if (!owner) return { state: 'invalid' };
+      const { rows: [u] } = await c.query('SELECT id, email, first_name, full_name, account_status FROM users WHERE id=$1 FOR UPDATE', [owner.user_id]);
       const { rows: [r] } = await c.query(
         `SELECT r.*, r.expires_at > now() AS current FROM email_change_requests r WHERE token_hash=$1 FOR UPDATE`, [sha256(token)]);
-      if (!r || r.used_at || r.cancelled_at) return { state: 'invalid' };
+      if (!r || r.used_at || r.cancelled_at || u.account_status !== 'active') return { state: 'invalid' };
       if (!r.current) return { state: 'expired' };
-      const { rows: [u] } = await c.query('SELECT id, email, first_name, full_name FROM users WHERE id=$1 FOR UPDATE', [r.user_id]);
       const { rows: [taken] } = await c.query('SELECT 1 FROM users WHERE lower(email)=lower($1) AND id<>$2', [r.new_email, u.id]);
       if (taken) {
         await c.query('UPDATE email_change_requests SET cancelled_at=now() WHERE id=$1', [r.id]);
@@ -171,7 +176,10 @@ async function completeEmailChange(token) {
       }
       await c.query(
         `UPDATE users SET email=$2, email_verified=true, email_verification_hash=NULL, email_verification_expires_at=NULL,
-                credentials_changed_at=now(), updated_at=now() WHERE id=$1`, [u.id, r.new_email]);
+                token_version=token_version+1, credentials_changed_at=now(), updated_at=now() WHERE id=$1`, [u.id, r.new_email]);
+      // Every session ends (sign in again with the new address) and reset links sent to the OLD address
+      // stop working (security audit M2).
+      await c.query('UPDATE password_reset_tokens SET used_at=now() WHERE user_id=$1 AND used_at IS NULL', [u.id]);
       const pausedUntil = await cooldown.start(c, u.id);
       await c.query('UPDATE email_change_requests SET used_at=now() WHERE id=$1', [r.id]);
       await audit(c, { userId: u.id, action: 'settings.email_change.completed', entityType: 'user', entityId: u.id,
@@ -207,7 +215,7 @@ async function setEmailReminders(userId, enabled) {
 // (token_version) and the caller issues a fresh cookie for this device only.
 async function changePassword(userId, { currentPassword, newPassword }) {
   const { password_hash: currentHash } = await confirmPassword(userId, currentPassword);
-  const { rows: [u] } = await db.query('SELECT email, username FROM users WHERE id=$1', [userId]);
+  const { rows: [u] } = await db.query('SELECT email, username, first_name, last_name, phone FROM users WHERE id=$1', [userId]);
   const problem = passwordPolicy.accountProblem(newPassword, u);
   if (problem) throw new AppError(422, problem, 'PASSWORD_INVALID');
   if (await bcrypt.compare(newPassword, currentHash)) {
@@ -218,6 +226,7 @@ async function changePassword(userId, { currentPassword, newPassword }) {
     const { rows: [updated] } = await c.query(
       `UPDATE users SET password_hash=$2, token_version=token_version+1, credentials_changed_at=now(), updated_at=now()
         WHERE id=$1 RETURNING id, token_version`, [userId, hash]);
+    await emailChanges.cancelPending(c, userId);
     await c.query('UPDATE password_reset_tokens SET used_at=now() WHERE user_id=$1 AND used_at IS NULL', [userId]);
     const pausedUntil = await cooldown.start(c, userId);
     await audit(c, { userId, action: 'settings.password.changed', entityType: 'user', entityId: userId });
@@ -261,6 +270,7 @@ async function revokeOtherSessions(userId) {
   return db.withTransaction(async (c) => {
     const { rows: [updated] } = await c.query(
       'UPDATE users SET token_version=token_version+1, updated_at=now() WHERE id=$1 RETURNING id, token_version', [userId]);
+    await emailChanges.cancelPending(c, userId);
     await audit(c, { userId, action: 'settings.sessions.revoked_others', entityType: 'user', entityId: userId });
     await notify(c, userId, 'security_alert',
       "You signed out of SplitRush on all your other devices. If this wasn't you, change your password and contact support.");

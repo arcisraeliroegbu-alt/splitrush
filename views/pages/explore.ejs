@@ -10,7 +10,7 @@
         <div class="dashboard-search__field">
           <svg class="dashboard-search__icon" aria-hidden="true"><use href="#dashboard-search"></use></svg>
           <label class="sr" for="search-input">Search subscriptions</label>
-          <input id="search-input" class="dashboard-search__input" type="search" placeholder="Search Netflix, Spotify, Canva…" autocomplete="off" aria-controls="subs-grid">
+          <input id="search-input" class="dashboard-search__input" type="search" placeholder="Search Netflix, Spotify, Canva…" autocomplete="off" data-suggest>
           <button class="button dashboard-search__submit" type="submit">Search</button>
         </div>
       </form>
@@ -41,10 +41,12 @@
         <h2 id="subs-title" data-subs-heading>All subscriptions</h2>
         <span class="dashboard-section__sub" data-subs-count></span>
       </div>
+      <%# Set by a search suggestion (?source=official|verified); cleared with the button. %>
+      <p class="subs-source" data-source-filter hidden>Sold by <strong data-source-name></strong> <button class="subs-source__clear" type="button" data-source-clear>Show all sellers</button></p>
       <div class="dashboard-offers" id="subs-grid" aria-live="polite"><p class="dashboard-empty">Loading subscriptions…</p></div>
     </section>
 
   </main>
   <%- include('../partials/join-checkout') %>
 </div>
-<%- include('../partials/scripts', { pageJs: ['dashboard-shared', 'explore', 'wallet-funding', 'join-checkout'] }) %>
+<%- include('../partials/scripts', { pageJs: ['dashboard-shared', 'search-suggest', 'explore', 'wallet-funding', 'join-checkout'] }) %>

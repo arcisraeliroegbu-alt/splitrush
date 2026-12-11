@@ -597,7 +597,7 @@
   display: inline-flex; align-items: center; justify-content: center; gap: 8px;
   height: 56px; padding: 0 40px; border-radius: var(--r-btn);
   border: 2px solid var(--brand-600);
-  font: 600 15px/1 var(--font); letter-spacing: .04em; text-transform: uppercase; white-space: nowrap;
+  font: 600 var(--fs-button)/22px var(--font); letter-spacing: 0; text-transform: uppercase; white-space: nowrap;
   transition: background-color .15s ease-out, border-color .15s ease-out;
   text-decoration: none; cursor: pointer;
 }
@@ -635,36 +635,39 @@
 .card:hover { border-color: var(--hover-border); }
 @keyframes rise { from { opacity: 0; transform: translateY(10px); } }
 
-.card__top { display: flex; align-items: center; gap: 14px; }
-.card .tile { width: 52px; height: 52px; border-radius: 14px; font-size: 22px; }
-.card__name h3 { font-size: 20px; line-height: 1.2; overflow-wrap: anywhere; }
-.card__name { flex: 1; min-width: 0; }
+.card__top { display: flex; align-items: center; gap: 16px; }
+.card .tile { width: 64px; height: 64px; border-radius: 12px; font-size: 26px; }
+.card__name { display: grid; gap: 2px; flex: 1; min-width: 0; }
+.card__name h3 { font-size: 24px; line-height: 1.15; letter-spacing: -.02em; overflow-wrap: anywhere; }
 .card__plan { font-size: 14px; color: var(--gray-500); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
-/* Host badge pinned to the card's top-right corner, so the name row keeps the full width */
+/* Seller line: "by <username>" (Official Store: SplitRush). Plain text, not a link (no seller pages). */
+.card__host { font-size: 15px; line-height: 1.3; color: var(--gray-900); overflow-wrap: anywhere; }
+.card__host span { color: var(--brand-600); }
+/* Seats: one dot per seat (taken = filled), then "1/5 Seats left" */
+.card__seats { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin-top: 2px; font-size: 15px; color: var(--gray-900); }
+.card__dots { display: inline-flex; flex-wrap: wrap; gap: 3px; }
+.card__dot { width: 12px; height: 12px; border-radius: 50%; background: var(--gray-300); }
+.card__dot.is-taken { background: var(--seat-taken, #ff4b2e); }
+/* Host badge: a green pill at the top-left, in the card's flow */
 .card { position: relative; }
-.card__badge { position: absolute; top: 14px; right: 14px; padding: 5px 10px 5px 8px; font-size: 12px; font-weight: 600; }
-/* Same top spacing on every card (badge or not) so rows of cards line up */
-.card > .card__top { margin-top: 18px; }
-.card__badge-icon { flex: none; width: 16px; height: 13px; }
+.card__badge { align-self: flex-start; display: inline-flex; align-items: center; padding: 8px 14px; border-radius: var(--r-pill); background: var(--success-100); color: var(--success-700); font: 600 14px/1 var(--font); white-space: nowrap; }
 .badge svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
 
-/* Price row: [₦price /mo ₦was] on one shared baseline, "% off" pill centred against it */
-.price { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-top: 20px; border-top: 1px solid var(--gray-100); }
-.price__main { display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px 6px; min-width: 0; white-space: nowrap; }
+/* Price row: small ₦, big bold amount, period and the old price on one baseline */
+.price { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-top: 8px; }
+.price__main { display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px 8px; min-width: 0; white-space: nowrap; }
 .price__main > *, .price__off { flex-shrink: 0; }
-.price strong { font-size: 36px; font-weight: 600; letter-spacing: -.04em; line-height: 1; font-variant-numeric: tabular-nums; padding-right: .06em; }
-.price__per, .price s { font-size: 15px; line-height: 1; color: var(--gray-500); font-variant-numeric: tabular-nums; }
-.price__per { margin-left: 2px; }
-.price s { margin-left: 4px; }
+.price__cur { font-size: 22px; font-weight: 600; line-height: 1; color: var(--gray-900); }
+.price strong { font-size: 44px; font-weight: 700;   /* bold: owner exception to the 600 cap (2026-12-06) */ letter-spacing: -.03em; line-height: 1; font-variant-numeric: tabular-nums; padding-right: .06em; }
+.price__per, .price s { font-size: 18px; line-height: 1; color: var(--gray-900); font-variant-numeric: tabular-nums; }
+.price s { margin-left: 8px; }
 .price__off {
   flex-shrink: 0;
-  display: inline-flex; align-items: center; gap: 5px;
-  padding: 5px 10px 5px 8px; border-radius: var(--r-pill);
+  display: inline-flex; align-items: center;
+  padding: 5px 10px; border-radius: var(--r-pill);
   background: var(--deal-100); color: var(--deal-700);
-  font-size: 13px; font-weight: 600; font-style: normal;
+  font-size: 13px; font-weight: 700; font-style: normal;
 }
-.ico-tag { width: 14px; height: 14px; fill: none; stroke: var(--deal-500); stroke-width: 2.4; stroke-linejoin: round; }
-.ico-tag circle { fill: var(--deal-500); stroke: none; }
 
 /* Seats left: one continuous line, filled = share of seats taken */
 .seats { display: grid; gap: 10px; }
@@ -685,24 +688,93 @@
 .card { container-type: inline-size; }
 @container (max-width: 380px) {
   .price { gap: 8px; }
-  .price strong { font-size: 28px; }
-  .price__per, .price s { font-size: 13px; }
-  .price s { margin-left: 2px; }
-  .price__off { padding: 4px 8px 4px 6px; font-size: 12px; gap: 4px; }
-  .ico-tag { width: 12px; height: 12px; }
+  .price strong { font-size: 36px; }
+  .price__cur { font-size: 18px; }
+  .price__per, .price s { font-size: 15px; }
+  .card__name h3 { font-size: 21px; }
+  .card .tile { width: 56px; height: 56px; }
+  .price__off { padding: 4px 8px; font-size: 12px; }
 }
 @container (max-width: 300px) {
   .price { gap: 6px; }
   .price__main { column-gap: 4px; }
-  .price strong { font-size: 24px; }
-  .price__per, .price s { font-size: 12px; }
+  .price strong { font-size: 30px; }
+  .price__per, .price s { font-size: 14px; }
   .price__off { padding: 4px 7px; font-size: 11px; }
-  .price__off .ico-tag { display: none; }
 }
 
 /* Service logo from the database inside the tile; otherwise a black tile with the initial (§6). */
 .tile--logo { background: var(--white); border: 1px solid var(--gray-100); overflow: hidden; }
 .tile--logo img { width: 100%; height: 100%; padding: 8px; object-fit: contain; }
+/* Subscription cards: the logo fills its tile edge to edge (rounded by the tile). */
+.card .tile--logo { border: 0; }
+.card .tile--logo img { display: block; padding: 0; object-fit: cover; }
+
+/* Offer card (landing, Explore, Home, share preview): no outline, a soft shadow; logo + name + host badge,
+   price, "% off", one circle per seat, Join now. Scoped to .card--offer so My subs cards keep their look. */
+.card--offer {
+  gap: 24px; padding: 28px; border: 0; border-radius: 28px;
+  box-shadow: 0 1px 2px rgba(16, 24, 64, .04), 0 12px 32px rgba(16, 24, 64, .08);
+  transition: box-shadow .2s ease-out, transform .2s ease-out;
+}
+.card--offer:hover { box-shadow: 0 2px 4px rgba(16, 24, 64, .05), 0 18px 44px rgba(16, 24, 64, .13); transform: translateY(-2px); }
+.card--offer .card__top { align-items: center; gap: 16px; }
+.card--offer .tile { width: 72px; height: 72px; border-radius: 18px; }
+.card--offer .card__name { gap: 4px; }
+.card--offer .card__name h3 { font-size: var(--fs-h4); font-weight: 600; line-height: 1.33; letter-spacing: 0; }   /* h4: card heading */
+.card__sub { overflow: hidden; color: var(--gray-500); font-size: 16px; line-height: 1.3; white-space: nowrap; text-overflow: ellipsis; }
+.card__host-badge {
+  display: inline-flex; flex: none; align-self: flex-start; align-items: center; gap: 6px; margin-top: 4px; padding: 8px 14px;
+  border-radius: var(--r-pill); background: color-mix(in srgb, var(--brand-600) 9%, var(--white)); color: var(--brand-700); font: 500 15px/1 var(--font); white-space: nowrap;
+}
+.card__host-badge svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.card__host-badge img { width: 16px; height: 16px; }
+/* Host badges: a fully rounded pill in the colour of its mark (owner's artwork, public/images/badges):
+   SplitRush = green #04da8d on light green, Verified = orange #ff6b00 on light orange; text in the mark's
+   colour, no outline; the mark a little taller than the text. */
+.card__host-badge--official, .card__host-badge--verified {
+  gap: 6px; padding: 6px 12px 6px 10px; border: 0; border-radius: var(--r-pill); font-weight: 600;
+}
+.card__host-badge--official { background: color-mix(in srgb, #04da8d 14%, var(--white)); color: #04da8d; }
+.card__host-badge--verified { background: color-mix(in srgb, #ff6b00 12%, var(--white)); color: #ff6b00; }
+.card__host-badge--official img, .card__host-badge--verified img { width: 1.25em; height: 1.25em; object-fit: contain; }   /* a little taller than the text, at any text size */
+.card__deal { display: grid; justify-items: start; gap: 12px; }
+.card--offer .price { padding-top: 0; }
+.card--offer .price__cur, .card--offer .price strong { font-size: 52px; font-weight: 700; letter-spacing: -.03em; color: var(--black); }
+.card--offer .price__cur { margin-right: -8px; }   /* "₦1,375" reads as one number */
+@container (max-width: 300px) { .card--offer .price__cur { margin-right: -4px; } }
+.card--offer .price__per { color: var(--gray-500); }
+.card--offer .price s { margin-left: 4px; color: var(--gray-300); }
+.card__off { padding: 7px 14px; border-radius: var(--r-pill); background: var(--deal-100); color: var(--deal-700); font: 600 15px/1 var(--font); }
+/* Seats: overlapping circles, open seats first (blue with +), taken ones grey with a dot. */
+.card--offer .card__seats { gap: 16px; margin: 0; flex-wrap: nowrap; }
+.card__seat-row { display: inline-flex; flex: none; padding-left: 8px; }
+.card__seat {
+  width: 44px; height: 44px; margin-left: -8px; border: 3px solid var(--white); border-radius: 50%;
+  background: radial-gradient(circle, var(--gray-300) 0 4px, var(--gray-50) 4.5px); box-shadow: inset 0 0 0 1.5px var(--gray-100);
+}
+.card__seat.is-open {
+  box-shadow: none;
+  background:
+    linear-gradient(var(--white), var(--white)) center / 16px 3px no-repeat,
+    linear-gradient(var(--white), var(--white)) center / 3px 16px no-repeat,
+    var(--brand-600);
+}
+.card__seats-text { font-size: 17px; font-weight: 600; color: var(--black); white-space: nowrap; }
+.card__join { height: 60px; border-radius: 18px; font-size: 18px; }
+@container (max-width: 380px) {
+  .card--offer .price__cur, .card--offer .price strong { font-size: 44px; }
+  .card--offer .tile { width: 60px; height: 60px; border-radius: 16px; }
+  .card--offer .card__seats { gap: 12px; }
+  .card__seat { width: 34px; height: 34px; margin-left: -9px; border-width: 2.5px; }
+  .card__seat.is-open { background-size: 13px 2.5px, 2.5px 13px, auto; }
+  .card__seats-text { font-size: 15px; }
+}
+@container (max-width: 300px) {
+  .card--offer .price__cur, .card--offer .price strong { font-size: 38px; }
+  .card__host-badge { padding: 6px 10px; font-size: 13px; }
+}
+@media (max-width: 760px) { .card--offer { padding: 24px; border-radius: 24px; } }
 
 /* Cards hidden by the category, search or "show more" filters */
 .card[hidden] { display: none; }
@@ -783,3 +855,30 @@
 .join-invite label{color:var(--gray-900);font-size:.875rem;font-weight:600}
 .join-invite input{width:100%;min-height:48px;padding:0 14px;border:1px solid var(--gray-300);border-radius:var(--r-input);background:var(--white);color:var(--gray-900);font:1rem var(--font)}
 .join-invite input:focus{border-color:var(--brand-600);outline:0;box-shadow:0 0 0 3px var(--brand-200)}
+
+/* ---- Search suggestions (search-suggest.js): under the landing and Explore search bars ---------- */
+.suggest-host { position: relative; }
+.suggest {
+  position: absolute; z-index: 40; top: calc(100% + 8px); left: 0; right: 0;
+  max-height: min(420px, 60vh); overflow-y: auto; overscroll-behavior: contain;
+  padding: 8px; border: 1px solid var(--gray-100); border-radius: var(--r-input);
+  background: #fff; box-shadow: 0 12px 32px rgba(17, 17, 18, .10);
+  text-align: left; font-family: var(--font);
+}
+.suggest[hidden] { display: none !important; }
+.suggest__group + .suggest__group { margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--gray-100); }
+.suggest__heading { margin: 0; padding: 6px 10px 4px; color: var(--gray-500); font-size: 12px; font-weight: 600; letter-spacing: .02em; }
+.suggest__option {
+  display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 6px 10px;
+  border-radius: 8px; color: var(--black, #111112); font-size: 15px; cursor: pointer;
+}
+.suggest__option[aria-selected="true"] { background: var(--gray-50); }
+.suggest__logo {
+  flex: none; display: grid; place-items: center; width: 28px; height: 28px; overflow: hidden;
+  border-radius: 6px; background: var(--gray-50);
+}
+.suggest__logo img { width: 100%; height: 100%; object-fit: cover; }
+.suggest__logo--letter { color: var(--gray-500); font-size: 13px; font-weight: 600; }
+.suggest__name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.suggest__match { padding: 0; background: none; color: var(--danger-700); font-weight: 600; }
+.suggest__note { margin: 0; padding: 10px; color: var(--gray-500); font-size: 14px; }

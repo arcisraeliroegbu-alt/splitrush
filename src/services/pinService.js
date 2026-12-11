@@ -6,7 +6,7 @@
 //     cooldown (W12).
 //   - 5 wrong PINs in a row lock it (W13); only a reset unlocks it. A correct PIN resets the count.
 //   - Every change is audited and sends a security alert (bell + email).
-const bcrypt = require('bcryptjs');
+const bcrypt = require('../utils/passwordHash');   // bcrypt on worker threads (audit H4)
 const db = require('../config/database');
 const C = require('../config/constants');
 const reauth = require('./reauthService');

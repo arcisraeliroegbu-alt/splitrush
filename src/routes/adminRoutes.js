@@ -10,6 +10,7 @@ const authenticate = require('../middleware/authenticate');
 const authorize = require('../middleware/authorize');
 const validate = require('../middleware/validate');
 const { singleUpload } = require('../middleware/uploads');
+const { accessDetailsSchema } = require('../utils/accessDetailsSchema');
 // Admins never act on their own account, listings, cases, refunds, earnings or withdrawals.
 const notOwn = require('../middleware/noSelfReview');
 const contactService = require('../services/contactService');
@@ -59,6 +60,7 @@ const officialListingSchema = z.object({
   title: z.string().trim().min(3).max(120).optional(), description: z.string().max(2000).optional(),
   sharingMethod: z.enum(['invitation','credentials','invite_link']),
   isFeatured: z.boolean().optional(), accessInstructions: z.string().max(2000).optional(),
+  accessDetails: accessDetailsSchema.optional(),   // Password / Invite link listings: required, stored encrypted
 }).strict();
 const listingUpdateSchema = z.object({
   title: z.string().min(3).max(120).optional(), description: z.string().max(2000).optional(),
@@ -133,19 +135,23 @@ asyncHandler(async (req, res) => res.json(await require('../services/payoutAccou
 router.get('/services', catalog.listServices);
 router.post('/services', validate(serviceSchema), catalog.createService);
 router.patch('/services/:id', id, validate(serviceSchema.partial().extend({ status: z.enum(['active','inactive']).optional() })), catalog.updateService);
+router.delete('/services/:id', id, catalog.deleteService);
 router.post('/services/:id/logo', id, singleUpload('file'), catalog.uploadServiceLogo);
 router.post('/services/:id/review', id, validate(review), admin.reviewService);
 router.post('/services/:id/suspend', id, reason, admin.suspendService);
 router.get('/categories', catalog.listCategories);
 router.post('/categories', validate(categorySchema), catalog.createCategory);
 router.patch('/categories/:id', id, validate(categorySchema.partial().extend({ status: z.enum(['active','inactive']).optional() })), catalog.updateCategory);
+router.delete('/categories/:id', id, catalog.deleteCategory);
 router.post('/categories/:id/icon', id, singleUpload('file'), catalog.uploadCategoryIcon);
 router.get('/plans', catalog.listPlans);
 router.post('/plans', validate(planSchema), catalog.createPlan);
 router.patch('/plans/:id', id, validate(planUpdateSchema), catalog.updatePlan);
+router.delete('/plans/:id', id, catalog.deletePlan);
 router.get('/listings', listings.listListings);
 router.post('/official-listings', validate(officialListingSchema), listings.createOfficialListing);
 router.patch('/listings/:id', id, notOwn('listing'), validate(listingUpdateSchema), listings.updateListing);
+router.delete('/listings/:id', id, notOwn('listing'), listings.deleteListing);
 router.get('/approvals', listings.listApprovals);
 router.post('/listings/:id/review', id, notOwn('listing'), validate(reviewListingSchema), listings.reviewListing);
 router.get('/listings/:id/evidence', id, listings.listEvidence);
@@ -157,5 +163,5 @@ router.get('/orders', accounts.listOrders);
 router.get('/transactions', accounts.listTransactions);
 router.post('/sharers/:id/verify', id, notOwn('account'), validate(z.object({ status: z.enum(['pending', 'verified', 'rejected']), kycReference: z.string().optional(), payoutAccountReference: z.string().optional() })), admin.verifySharer);
 router.post('/sharers/:id/tier', id, notOwn('account'), validate(z.object({ tier: z.enum(['new', 'established', 'restricted', 'suspended', 'banned']).nullable() })), admin.overrideTier);
-router.patch('/settings', validate(z.record(z.number())), admin.updateSettings);
+router.patch('/settings', validate(z.record(z.string(), z.number())), admin.updateSettings);
 module.exports = router;

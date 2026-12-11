@@ -1,15 +1,22 @@
 <%- include('_shell-open', { title, activePage, user }) %>
+<% const METHOD = { invitation: 'Invited', credentials: 'Password', invite_link: 'Invite link' }; %>
+<%# Saved items: Edit loads the row into the form above (admin.js, data-manage); Delete asks first. %>
 <section class="admin-section">
-  <h2>Add subscription plan</h2>
-  <form class="admin-form" data-api-form data-endpoint="/api/admin/plans" data-method="POST" data-reload>
+  <h2 id="plan-form-title">Add subscription plan</h2>
+  <form class="admin-form" id="plan-form" data-api-form data-manage data-reload
+    data-endpoint="/api/admin/plans" data-method="POST"
+    data-update-endpoint="/api/admin/plans/:id" data-update-method="PATCH"
+    data-title-target="plan-form-title" data-create-title="Add subscription plan" data-edit-title="Edit plan: {name}"
+    data-create-label="Add plan" data-edit-label="Save changes">
     <div class="admin-form-grid">
-      <label>Service<select name="serviceId" required><option value="">Select service</option><% services.forEach(function (service) { %><option value="<%= service.id %>"><%= service.name %></option><% }) %></select></label>
-      <label>Plan name<input name="name" required maxlength="100"></label>
+      <label>Service<select name="serviceId" required data-lock-on-edit><option value="">Select service</option><% services.forEach(function (service) { %><option value="<%= service.id %>"><%= service.name %></option><% }) %></select></label>
+      <label>Plan name<input name="name" required maxlength="100" data-edit-name></label>
       <label>Billing period<select name="billingPeriod"><option value="monthly">Monthly</option><option value="quarterly">Quarterly</option><option value="yearly">Yearly</option><option value="one_time">One time</option></select></label>
       <label>Duration (days)<input name="durationDays" type="number" min="1" max="366" value="30" data-number required></label>
       <label>Maximum member seats (sharer not counted)<input name="maxMemberSeats" type="number" min="1" max="20" value="4" data-number required></label>
       <label>Original plan price (NGN)<input name="originalPrice" type="number" min="1" step="0.01" data-money placeholder="Full price the sharer pays"></label>
       <label>Region (optional)<input name="region" maxlength="60" placeholder="e.g. Nigeria"></label>
+      <label data-edit-only hidden>Status<select name="status" disabled><option value="active">Active</option><option value="inactive">Inactive</option></select></label>
       <label class="wide">Description<textarea name="description" maxlength="1000"></textarea></label>
       <label class="wide">Restrictions<textarea name="restrictions" maxlength="2000"></textarea></label>
       <div class="wide admin-checks">
@@ -17,45 +24,39 @@
         <label><input type="checkbox" name="sharingMethods" value="credentials" data-array> Password (only after terms review)</label>
         <label><input type="checkbox" name="sharingMethods" value="invite_link" data-array> Invite link (only after terms review)</label>
       </div>
-      <p class="wide admin-muted">Sharers can only list a plan once its original price is set: the seat price is calculated from it, all member seats and the sharer's 15–25% profit.</p>
+      <p class="wide admin-muted">Sharers can only list a plan once its original price is set: the seat price is calculated from it, all member seats and the sharer's profit. The service can't be changed after the plan is created; existing listings keep the price they were created with.</p>
     </div>
-    <div class="admin-actions"><button class="button" type="submit">Add plan</button></div>
+    <div class="admin-actions">
+      <button class="button" type="submit">Add plan</button>
+      <button class="button button--secondary" type="button" data-edit-cancel hidden>Cancel</button>
+    </div>
     <p class="admin-status" data-form-status role="status" aria-live="polite"></p>
   </form>
 </section>
 <section class="admin-section">
-  <h2>Plans</h2>
-  <div class="admin-table-wrap">
-    <table class="admin-table">
-      <thead><tr><th>Service / plan</th><th>Period</th><th>Original price</th><th>Member seats</th><th>Sharing</th><th>Status</th><th>Update</th></tr></thead>
-      <tbody>
-      <% plans.forEach(function (plan) { %>
-        <tr>
-          <td><strong><%= plan.service_name %></strong><%= plan.name %><% if (plan.region) { %> · <%= plan.region %><% } %><p class="admin-muted"><%= plan.restrictions || '' %></p></td>
-          <td><%= plan.billing_period %> · <%= plan.duration_days %> days</td>
-          <td><% if (plan.original_price) { %>&#8358;<%= (Number(plan.original_price) / 100).toLocaleString('en-NG') %><% } else { %><span class="admin-badge">Not set: can't be shared</span><% } %></td>
-          <td><%= plan.max_member_seats %></td><td><%= plan.sharing_methods.map(function (m) { return { invitation: 'Invited', credentials: 'Password', invite_link: 'Invite link' }[m] || m; }).join(', ') %></td>
-          <td><span class="admin-badge"><%= plan.status %></span></td>
-          <td>
-            <form class="admin-inline-form" data-api-form data-endpoint="/api/admin/plans/<%= plan.id %>" data-method="PATCH" data-reload>
-              <label>Maximum seats<input name="maxMemberSeats" type="number" min="1" max="20" value="<%= plan.max_member_seats %>" data-number required></label>
-              <label>Original price (NGN)<input name="originalPrice" type="number" min="1" step="0.01" value="<%= plan.original_price ? (Number(plan.original_price) / 100).toFixed(2) : '' %>" data-money></label>
-              <label>Region<input name="region" maxlength="60" value="<%= plan.region || '' %>"></label>
-              <div class="admin-checks">
-                <% [['invitation', 'Invited'], ['credentials', 'Password'], ['invite_link', 'Invite link']].forEach(function (m) { %>
-                  <label><input type="checkbox" name="sharingMethods" value="<%= m[0] %>" data-array <%= plan.sharing_methods.includes(m[0]) ? 'checked' : '' %>> <%= m[1] %></label>
-                <% }) %>
-              </div>
-              <label>Status<select name="status"><option value="active" <%= plan.status === 'active' ? 'selected' : '' %>>Active</option><option value="inactive" <%= plan.status === 'inactive' ? 'selected' : '' %>>Inactive</option></select></label>
-              <div class="admin-actions"><button class="button button--secondary" type="submit">Save plan</button></div>
-              <p class="admin-status" data-form-status role="status" aria-live="polite"></p>
-            </form>
-          </td>
-        </tr>
-      <% }) %>
-      <% if (!plans.length) { %><tr><td colspan="7" class="admin-empty">No plans have been created.</td></tr><% } %>
-      </tbody>
-    </table>
-  </div>
+  <h2>Existing plans</h2>
+  <ul class="admin-items">
+    <% plans.forEach(function (plan) {
+      const item = { id: plan.id, name: plan.service_name + ' · ' + plan.name,
+        fields: { serviceId: plan.service_id, name: plan.name, billingPeriod: plan.billing_period, durationDays: plan.duration_days,
+          maxMemberSeats: plan.max_member_seats, originalPrice: plan.original_price ? (Number(plan.original_price) / 100).toFixed(2) : '',
+          region: plan.region || '', status: plan.status, description: plan.description || '', restrictions: plan.restrictions || '',
+          sharingMethods: plan.sharing_methods },
+        labels: { serviceId: plan.service_name } }; %>
+      <li class="admin-item" data-item="<%= JSON.stringify(item) %>">
+        <div class="admin-item__line">
+          <span class="admin-item__name"><%= plan.service_name %> · <%= plan.name %></span>
+          <span class="admin-item__meta"><%= plan.region ? plan.region + ' · ' : '' %><%= plan.billing_period %> · <%= plan.duration_days %> days · <%= plan.max_member_seats %> seats · <%= plan.sharing_methods.map(function (m) { return METHOD[m] || m; }).join(', ') %> · <%= plan.listing_count %> <%= plan.listing_count === 1 ? 'listing' : 'listings' %></span>
+          <% if (plan.original_price) { %><span class="admin-item__meta">&#8358;<%= (Number(plan.original_price) / 100).toLocaleString('en-NG') %></span><% } else { %><span class="admin-badge admin-badge--warn">Price not set</span><% } %>
+          <span class="admin-badge <%= plan.status === 'active' ? 'admin-badge--good' : 'admin-badge--warn' %>"><%= plan.status %></span>
+        </div>
+        <div class="admin-item__actions">
+          <button class="button button--secondary" type="button" data-edit-item data-form="#plan-form">Edit</button>
+          <button class="button button--danger" type="button" data-delete-endpoint="/api/admin/plans/<%= plan.id %>" data-delete-name="<%= plan.service_name %> · <%= plan.name %>">Delete</button>
+        </div>
+      </li>
+    <% }) %>
+  </ul>
+  <% if (!plans.length) { %><p class="admin-empty">No plans have been created.</p><% } %>
 </section>
 <%- include('_shell-close') %>

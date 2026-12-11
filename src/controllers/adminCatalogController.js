@@ -165,3 +165,62 @@ exports.updatePlan = asyncHandler(async (req, res) => {
   await audit(db, { userId: req.user.id, action: 'plan.update', entityType: 'subscription_plan', entityId: plan.id });
   res.json(plan);
 });
+
+// ---- Deleting (Admin → Services / Categories / Plans) ---------------------------------------------
+// Only records nothing else points at are deleted; anything in use is refused with the reason, and
+// the admin sets it inactive instead (the existing soft "off" switch). Nothing cascades: plans,
+// listings, payments and terms reviews are never removed as a side effect. The row is locked first
+// so a plan or listing can't be attached while the check runs.
+const path = require('path');
+
+function inUse(what, parts, instead) {
+  const list = parts.filter(([n]) => n > 0).map(([n, one, many]) => `${n} ${n === 1 ? one : many}`);
+  if (!list.length) return;
+  throw new AppError(409, `This ${what} can't be deleted: it has ${list.join(', ')}. ${instead}`, 'IN_USE');
+}
+
+exports.deleteCategory = asyncHandler(async (req, res) => {
+  const deleted = await db.withTransaction(async (c) => {
+    const { rows: [category] } = await c.query('SELECT * FROM categories WHERE id=$1 FOR UPDATE', [req.params.id]);
+    if (!category) throw new AppError(404, 'Category not found');
+    const { rows: [n] } = await c.query('SELECT count(*)::int AS services FROM services WHERE category_id=$1', [category.id]);
+    inUse('category', [[n.services, 'service', 'services']], 'Move those services to another category, or set this one inactive.');
+    await c.query('DELETE FROM categories WHERE id=$1', [category.id]);
+    await audit(c, { userId: req.user.id, action: 'category.delete', entityType: 'category', entityId: category.id, details: { name: category.name, slug: category.slug } });
+    return category;
+  });
+  if (deleted.icon_path) await uploads.removeUploadedFile('categoryIcon', path.basename(deleted.icon_path)).catch(() => {});
+  res.json({ deleted: true, id: deleted.id });
+});
+
+exports.deleteService = asyncHandler(async (req, res) => {
+  const deleted = await db.withTransaction(async (c) => {
+    const { rows: [service] } = await c.query('SELECT * FROM services WHERE id=$1 FOR UPDATE', [req.params.id]);
+    if (!service) throw new AppError(404, 'Service not found');
+    const { rows: [n] } = await c.query(
+      `SELECT (SELECT count(*)::int FROM subscription_plans WHERE service_id=$1) AS plans,
+              (SELECT count(*)::int FROM subscriptions WHERE service_id=$1) AS listings,
+              (SELECT count(*)::int FROM service_reviews WHERE service_id=$1) AS reviews`, [service.id]);
+    inUse('service', [[n.plans, 'plan', 'plans'], [n.listings, 'listing', 'listings'], [n.reviews, 'terms review on record', 'terms reviews on record']],
+      'Set it inactive instead.');
+    await c.query('DELETE FROM services WHERE id=$1', [service.id]);
+    await audit(c, { userId: req.user.id, action: 'service.delete', entityType: 'service', entityId: service.id, details: { name: service.name, slug: service.slug } });
+    return service;
+  });
+  if (deleted.logo_path) await uploads.removeUploadedFile('serviceLogo', path.basename(deleted.logo_path)).catch(() => {});
+  res.json({ deleted: true, id: deleted.id });
+});
+
+exports.deletePlan = asyncHandler(async (req, res) => {
+  const deleted = await db.withTransaction(async (c) => {
+    const { rows: [plan] } = await c.query('SELECT * FROM subscription_plans WHERE id=$1 FOR UPDATE', [req.params.id]);
+    if (!plan) throw new AppError(404, 'Plan not found');
+    // Any listing (open or closed) keeps its plan for its price history, so those plans stay.
+    const { rows: [n] } = await c.query('SELECT count(*)::int AS listings FROM subscriptions WHERE plan_id=$1', [plan.id]);
+    inUse('plan', [[n.listings, 'listing', 'listings']], 'Set it inactive instead.');
+    await c.query('DELETE FROM subscription_plans WHERE id=$1', [plan.id]);
+    await audit(c, { userId: req.user.id, action: 'plan.delete', entityType: 'subscription_plan', entityId: plan.id, details: { name: plan.name, serviceId: plan.service_id } });
+    return plan;
+  });
+  res.json({ deleted: true, id: deleted.id });
+});

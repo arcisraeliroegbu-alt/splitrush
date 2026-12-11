@@ -1,9 +1,8 @@
 /* =========================================================
    SplitRush landing page behaviour (adapted from design/script.js)
    1. Rotating service name (live service names from the server)
-   2. Offers: category pills, nav search, sort, show more — on server-rendered cards
+   2. Offers: category pills, hero search, show more — on server-rendered cards
    3. How-it-works switch (join / host)
-   4. Host payback calculator
    5. Nav shadow
    Joining is handled by join-checkout.js ([data-join-id]); log in / sign up by auth.js ([data-auth]).
    ========================================================= */
@@ -46,8 +45,7 @@
   }));
   const empty = $('#empty');
   const moreWrap = $('#more-wrap');
-  const count = $('#offers-count');
-  const searchInput = $('#search');
+  const searchInput = $('#site-search-input');
   const selectedChip = $('.chips--cats .chip[aria-selected="true"]');
   const state = {
     category: selectedChip ? selectedChip.dataset.cat : 'all',
@@ -56,6 +54,7 @@
     limit: PAGE_SIZE,
   };
 
+  // Sort dropdown: fullest listings first (fewest seats left), cheapest, or biggest saving.
   const sorters = {
     filling: (a, b) => a.left - b.left || a.price - b.price || a.order - b.order,
     price: (a, b) => a.price - b.price || a.order - b.order,
@@ -69,13 +68,8 @@
     const visible = new Set(list.slice(0, state.limit).map((c) => c.el));
     list.forEach((c, i) => { c.el.style.setProperty('--i', String(i % PAGE_SIZE)); grid.append(c.el); });
     cards.forEach((c) => { c.el.hidden = !visible.has(c.el); });
-    const open = list.reduce((n, c) => n + c.left, 0);
     empty.hidden = list.length > 0;
     moreWrap.hidden = list.length <= state.limit;
-    count.innerHTML = '';
-    const strong = document.createElement('b');
-    strong.textContent = `${list.length} ${list.length === 1 ? 'plan' : 'plans'}`;
-    count.append(strong, ` · ${open} open ${open === 1 ? 'seat' : 'seats'}`);
   }
 
   function setCategory(cat, { scroll = true } = {}) {
@@ -95,73 +89,53 @@
 
   // Sideways scrolling of the category row lives in category-row.js (shared with My subs).
 
-  $$('.chips--cats .chip').forEach((b) => b.addEventListener('click', () => setCategory(b.dataset.cat)));
+  // The pills sit in the hero, above the offers: after picking one, bring the results into view if they
+  // are off screen (the same as pressing Enter in the search).
+  $$('.chips--cats .chip').forEach((b) => b.addEventListener('click', () => {
+    setCategory(b.dataset.cat);
+    if ($('#grid').getBoundingClientRect().top > window.innerHeight - 160) $('#offers').scrollIntoView({ behavior: scrollBehavior });
+  }));
   // Footer category links: filter in place instead of reloading
   $$('[data-jump-cat]').forEach((a) => a.addEventListener('click', (e) => {
     e.preventDefault();
     setCategory(a.dataset.jumpCat, { scroll: false });
     $('#offers').scrollIntoView({ behavior: scrollBehavior });
   }));
-  $('#sort').addEventListener('change', (e) => { state.sort = e.target.value; render(); });
+  // Cards keep the "filling fast" order; a Sort menu (#sort) is used only if the page has one.
+  const sortSelect = $('#sort');
+  if (sortSelect) sortSelect.addEventListener('change', (e) => { state.sort = sorters[e.target.value] ? e.target.value : 'filling'; state.limit = PAGE_SIZE; render(); });
   $('#more').addEventListener('click', () => { state.limit += PAGE_SIZE; render(); });
 
-  // Search: icon in the nav opens a drop-down search box that filters the cards
-  const searchPanel = $('#search-panel');
-  const searchToggle = $('#search-toggle');
+  // Search: the hero search bar filters the cards as you type; Enter shows the results.
   const offers = $('#offers');
   const showResults = () => offers.scrollIntoView({ behavior: scrollBehavior });
-  function openSearch() {
-    searchPanel.hidden = false;
-    searchToggle.setAttribute('aria-expanded', 'true');
-    searchToggle.setAttribute('aria-label', 'Close search');
-    searchInput.focus();
-  }
-  function closeSearch() {
-    searchPanel.hidden = true;
-    searchToggle.setAttribute('aria-expanded', 'false');
-    searchToggle.setAttribute('aria-label', 'Search plans');
-    if (searchInput.value) {           // closing clears the filter so no hidden search stays active
-      searchInput.value = '';
-      state.query = '';
-      state.limit = PAGE_SIZE;
-      const url = new URL(window.location.href);
-      if (url.searchParams.has('search')) {
-        // The server narrowed the list for ?search=; reload the full list.
-        url.searchParams.delete('search');
-        window.location.assign(url.pathname + url.search + url.hash);
-        return;
-      }
-      render();
-    }
-    searchToggle.focus();
-  }
-  searchToggle.addEventListener('click', () => (searchPanel.hidden ? openSearch() : closeSearch()));
-
-  let scrolledForQuery = false;
-  searchInput.addEventListener('input', debounce((e) => {
-    state.query = e.target.value.trim().toLowerCase();
+  searchInput.addEventListener('input', debounce(() => {
+    state.query = searchInput.value.trim().toLowerCase();
     state.limit = PAGE_SIZE;
     render();
-    if (state.query && !scrolledForQuery && offers.getBoundingClientRect().top > window.innerHeight * 0.5) {
-      showResults(); scrolledForQuery = true;
-    }
-    if (!state.query) scrolledForQuery = false;
   }, 150));
-  $('#search-form').addEventListener('submit', (e) => { e.preventDefault(); showResults(); });
+  $('#site-search').addEventListener('submit', (e) => {
+    e.preventDefault();
+    state.query = searchInput.value.trim().toLowerCase();
+    state.limit = PAGE_SIZE;
+    const url = new URL(window.location.href);
+    if (!state.query && url.searchParams.has('search')) {
+      // The server narrowed the list for ?search=; an empty search reloads the full list.
+      url.searchParams.delete('search');
+      window.location.assign(url.pathname + url.search + '#offers');
+      return;
+    }
+    render();
+    showResults();
+  });
 
-  // "/" opens search, Escape closes it
+  // "/" jumps to the search bar
   document.addEventListener('keydown', (e) => {
     const typing = ['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement.tagName)
       || document.querySelector('dialog[open]');
-    if (e.key === '/' && !typing) { e.preventDefault(); openSearch(); }
-    if (e.key === 'Escape' && !searchPanel.hidden && !document.querySelector('dialog[open]')) closeSearch();
+    if (e.key === '/' && !typing) { e.preventDefault(); searchInput.focus(); }
   });
 
-  if (state.query) {                    // arrived with ?search=
-    searchPanel.hidden = false;
-    searchToggle.setAttribute('aria-expanded', 'true');
-    searchToggle.setAttribute('aria-label', 'Close search');
-  }
   render();
   if (selectedChip && state.category !== 'all') {
     selectedChip.scrollIntoView({ block: 'nearest', inline: 'center' });
@@ -176,36 +150,47 @@
   $$('.switch button').forEach((b) => b.addEventListener('click', () => setPanel(b.dataset.panel)));
   $$('[data-goto-path]').forEach((a) => a.addEventListener('click', () => setPanel(a.dataset.gotoPath)));
 
-  /* 4. HOST PAYBACK CALCULATOR -------------------------------------------------------------
-     Even split across shared seats + the host's own seat. The host receives the seat price;
-     SplitRush's 10% fee is added on top of what members pay (pricingService.joinCheckoutBreakdown). */
-  const calcPrice = $('#calc-price');
-  const calcSeats = $('#calc-seats');
-  function updateCalc() {
-    const price = Math.max(0, Number(calcPrice.value) || 0);
-    const seats = Number(calcSeats.value);
-    const each = price / (seats + 1);
-    const earn = each * seats;
-    $('#calc-seats-out').textContent = seats;
-    $('#calc-each').textContent = naira(each);
-    $('#calc-earn').textContent = `${naira(earn)}/mo`;
-    const dots = $('#calc-dots');
-    dots.replaceChildren();
-    const mine = document.createElement('span');
-    mine.className = 'seat is-taken';
-    mine.title = 'You';
-    dots.append(mine);
-    for (let i = 0; i < seats; i += 1) {
-      const dot = document.createElement('span');
-      dot.className = 'seat';
-      dots.append(dot);
-    }
-  }
-  calcPrice.addEventListener('input', updateCalc);
-  calcSeats.addEventListener('input', updateCalc);
-  updateCalc();
-
   /* 5. NAV SHADOW ------------------------------------------------------------------------------ */
   const nav = $('#nav');
   window.addEventListener('scroll', () => nav.classList.toggle('is-scrolled', window.scrollY > 8), { passive: true });
+})();
+
+/* 6. WHY PEOPLE LOVE SPLITRUSH — sideways cards ------------------------------------------------
+   Swipe / trackpad / keyboard scroll natively (scroll-snap). The arrows move one card at a time;
+   "previous" is hidden at the start and "next" at the end. */
+(() => {
+  const track = document.querySelector('[data-adv-track]');
+  if (!track) return;
+  const prev = document.querySelector('[data-adv-prev]');
+  const next = document.querySelector('[data-adv-next]');
+  const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  const step = () => {
+    const card = track.querySelector('.adv__card');
+    const gap = parseFloat(getComputedStyle(track).columnGap) || 0;
+    return card ? card.getBoundingClientRect().width + gap : track.clientWidth;
+  };
+  const go = (direction) => track.scrollBy({ left: direction * step(), behavior: reduceMotion ? 'auto' : 'smooth' });
+
+  function update() {
+    const max = track.scrollWidth - track.clientWidth;
+    const atStart = track.scrollLeft <= 4;
+    const atEnd = track.scrollLeft >= max - 4;
+    // Keep keyboard focus on a visible arrow when the one it was on disappears.
+    if (atEnd && document.activeElement === next) prev.focus();
+    if (atStart && document.activeElement === prev) next.focus();
+    prev.hidden = atStart;
+    next.hidden = atEnd || max <= 4;
+  }
+
+  prev.addEventListener('click', () => go(-1));
+  next.addEventListener('click', () => go(1));
+  track.addEventListener('keydown', (event) => {
+    if (event.key === 'ArrowRight') { event.preventDefault(); go(1); }
+    if (event.key === 'ArrowLeft') { event.preventDefault(); go(-1); }
+  });
+  track.addEventListener('scroll', update, { passive: true });
+  let resizeTimer;
+  window.addEventListener('resize', () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(update, 100); });
+  update();
 })();

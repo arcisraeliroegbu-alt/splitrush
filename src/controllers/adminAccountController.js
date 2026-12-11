@@ -1,6 +1,7 @@
 const db = require('../config/database');
 const { AppError, asyncHandler } = require('../utils/errors');
 const { audit } = require('../utils/audit');
+const emailChanges = require('../utils/emailChanges');
 
 exports.listMembers = asyncHandler(async (req, res) => {
   const search = String(req.query.search || '').trim();
@@ -42,6 +43,7 @@ exports.updateMemberStatus = asyncHandler(async (req, res) => {
     [req.params.id, action === 'suspend' ? 'suspended' : 'active',
       action === 'suspend' ? reason.trim() : null, action === 'suspend' ? req.user.id : null]);
   if (!member) throw new AppError(404, 'Member not found');
+  await emailChanges.cancelPending(db, member.id);   // its sessions just ended, so must any email-change link
   await audit(db, { userId: req.user.id, action: `member.${action}`, entityType: 'user', entityId: member.id, details: { reason: member.suspension_reason } });
   res.json(member);
 });

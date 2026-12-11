@@ -173,6 +173,21 @@ dialog.auth::backdrop {
 .auth__hint {
   color: var(--ink-soft);
   font-size: .75rem;
+  transition: color .15s ease-out;
+}
+
+/* Live sign-up hints (auth.js): red while the value breaks the field's rule, green once it meets it,
+   normal while the field is empty. */
+.auth__hint[data-state="error"] {
+  color: var(--danger-700);
+}
+
+.auth__hint[data-state="ok"] {
+  color: var(--success-700);
+}
+
+.auth__field input[aria-invalid="true"] {
+  border-color: var(--danger-700);
 }
 
 .auth__consent {
@@ -222,6 +237,10 @@ dialog.auth::backdrop {
 .auth__phone-control:focus-within {
   border-color: var(--brand-600);
   box-shadow: 0 0 0 3px var(--brand-200);
+}
+
+.auth__phone-control:has(input[aria-invalid="true"]) {
+  border-color: var(--danger-700);
 }
 
 .auth__phone-prefix {

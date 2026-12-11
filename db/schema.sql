@@ -359,7 +359,7 @@ CREATE TABLE protected_funds (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   payment_id uuid NOT NULL UNIQUE REFERENCES payments(id),
   membership_id uuid NOT NULL REFERENCES memberships(id),
-  owner_id uuid NOT NULL REFERENCES users(id),
+  owner_id uuid REFERENCES users(id),          -- NULL for Official Store payments (migration 006)
   gross_amount bigint NOT NULL CHECK (gross_amount >= 0),
   platform_fee bigint NOT NULL CHECK (platform_fee >= 0),
   owner_amount bigint NOT NULL CHECK (owner_amount >= 0),
@@ -1269,3 +1269,35 @@ CREATE TABLE IF NOT EXISTS email_verification_codes (
   created_at timestamptz NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS email_verification_codes_user_idx ON email_verification_codes(user_id, created_at DESC);
+
+
+-- ---- 021_login_throttle.sql ----
+
+-- 021: Sign-in throttling (security audit H3). Failed password sign-ins are counted per account and
+-- per client IP in the database (so a restart or a second server does not reset them). After a few
+-- free failures each further one makes the next attempt wait longer (2 s, 4 s, 8 s ... at most 15
+-- minutes); an hour without failures starts the count again. Idempotent; safe to run more than once.
+
+CREATE TABLE IF NOT EXISTS login_throttle (
+  key text PRIMARY KEY,                       -- "a:" + sha256(email) or "i:" + client IP (/64 for IPv6); never raw emails
+  failures integer NOT NULL DEFAULT 0 CHECK (failures >= 0),
+  last_failed_at timestamptz NOT NULL DEFAULT now(),
+  blocked_until timestamptz
+);
+CREATE INDEX IF NOT EXISTS login_throttle_last_failed_idx ON login_throttle(last_failed_at);
+
+
+-- ---- 022_revoked_sessions.sql ----
+
+-- 022: Logout ends the session on the server (security audit M1). Every session cookie carries its own
+-- id; signing out records that id here and authenticate refuses it from then on, so a copied cookie no
+-- longer works after logout. Rows are only needed until the cookie would have expired (8 hours).
+-- Idempotent; safe to run more than once.
+
+CREATE TABLE IF NOT EXISTS revoked_sessions (
+  sid uuid PRIMARY KEY,                       -- the session id inside the signed cookie
+  user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  expires_at timestamptz NOT NULL,            -- when the cookie would have expired anyway; the row can go after
+  revoked_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS revoked_sessions_expires_idx ON revoked_sessions(expires_at);

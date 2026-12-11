@@ -1,13 +1,19 @@
 <%#
-  Plan card (DESIGN.md §5.6). `offer` is built by toOffer() in public.controller.js from the live
-  listings query. JOIN NOW opens the existing join modal (join-checkout.js, [data-join-id]).
+  Plan card (DESIGN.md §5.6). `offer` is built by toOffer() (src/utils/offers.js) from the live
+  listings query. Same markup as makeOfferCard() in public/js/dashboard-shared.js; keep them in step.
+  Layout: logo, service + plan (and the seller for member listings), host badge on the right; price;
+  "% off"; one circle per seat (open = blue +, taken = grey); Join now opens the join modal
+  (join-checkout.js, [data-join-id]). The listing description is not shown on cards.
 %>
 <%
-  const naira = (kobo) => '₦' + Math.round(Number(kobo) / 100).toLocaleString('en-NG');
-  const planLine = offer.plan_name || offer.title || '';
+  const amount = (kobo) => Math.round(Number(kobo) / 100).toLocaleString('en-NG');
   const searchText = [offer.service_name, offer.plan_name, offer.title, offer.category_name].filter(Boolean).join(' ').toLowerCase();
+  const shown = Math.min(offer.seatsTotal, 6);
+  const openShown = Math.min(offer.seatsLeft, shown);
+  const heading = offer.service_name || offer.cardTitle;
+  const subline = [offer.service_name ? offer.plan_name : null, offer.ownership_type !== 'official' && offer.hostHandle ? `by ${offer.hostHandle}` : null].filter(Boolean).join(' · ');
 %>
-<article class="card" style="--i:<%= index %>"
+<article class="card card--offer" style="--i:<%= index %>"
   data-offer
   data-cat="<%= offer.category_slug || '' %>"
   data-search="<%= searchText %>"
@@ -15,9 +21,6 @@
   data-left="<%= offer.seatsLeft %>"
   data-discount="<%= offer.discountPct %>"
   data-order="<%= index %>">
-  <% if (offer.hostBadge) { %>
-    <span class="badge card__badge"><img class="card__badge-icon" src="<%= offer.hostBadgeIcon %>" alt="" width="16" height="13"><%= offer.hostBadge %></span>
-  <% } %>
   <div class="card__top">
     <% if (offer.logo_path) { %>
       <span class="tile tile--logo" aria-hidden="true"><img src="<%= offer.logo_path %>" alt="" loading="lazy"></span>
@@ -25,30 +28,28 @@
       <span class="tile" aria-hidden="true"><%= String(offer.service_name || offer.title || '?').charAt(0).toUpperCase() %></span>
     <% } %>
     <div class="card__name">
-      <h3><%= offer.service_name || offer.title %></h3>
-      <% if (planLine) { %><p class="card__plan"><%= planLine %></p><% } %>
+      <h3><%= heading %></h3>
+      <% if (subline) { %><p class="card__sub"><%= subline %></p><% } %>
     </div>
-  </div>
-
-  <div class="price">
-    <span class="price__main">
-      <strong><%= naira(offer.plan_price) %></strong><% if (offer.periodSuffix) { %><span class="price__per"><%= offer.periodSuffix %></span><% } %>
-      <% if (offer.original) { %><s><%= naira(offer.original) %></s><% } %>
-    </span>
-    <% if (offer.discountPct > 0) { %>
-      <em class="price__off"><svg class="ico-tag" viewBox="0 0 24 24" aria-hidden="true"><path d="M20.6 13.4 13.4 20.6a2 2 0 0 1-2.8 0L3 13V3h10l7.6 7.6a2 2 0 0 1 0 2.8z"/><circle cx="7.5" cy="7.5" r="1.6"/></svg><%= offer.discountPct %>% off</em>
+    <% if (offer.hostBadge) { %>
+      <span class="card__host-badge card__host-badge--<%= offer.hostBadgeKind %>"><% if (offer.hostBadgeIcon) { %><img src="<%= offer.hostBadgeIcon %>" alt="" width="18" height="18"><% } %><%= offer.hostBadge %></span>
     <% } %>
   </div>
 
-  <div class="seats">
-    <div class="seats__row">
-      <span class="seats__left"><%= offer.seatsLeft %> of <%= offer.seatsTotal %> <%= offer.seatsTotal === 1 ? 'seat' : 'seats' %> left</span>
-      <% if (offer.seatsLeft === 1 || offer.seatsLeft === 2) { %>
-        <span class="hot"><svg class="ico-flame" viewBox="0 0 24 24" aria-hidden="true"><path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.07-2.14-.22-4.05 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.15.43-2.29 1-3a2.5 2.5 0 0 0 2.5 2.5z"/></svg><%= offer.seatsLeft === 1 ? 'Last seat' : 'Filling fast' %></span>
-      <% } %>
+  <div class="card__deal">
+    <div class="price">
+      <span class="price__main">
+        <span class="price__cur">₦</span><strong><%= amount(offer.plan_price) %></strong><% if (offer.periodSuffix) { %><span class="price__per"><%= offer.periodSuffix %></span><% } %>
+        <% if (offer.original) { %><s>₦<%= amount(offer.original) %></s><% } %>
+      </span>
     </div>
-    <span class="seats__line" role="img" aria-label="<%= offer.seatsTaken %> of <%= offer.seatsTotal %> seats taken"><span class="seats__fill" style="width:<%= offer.filledPct %>%"></span></span>
+    <% if (offer.discountPct > 0) { %><span class="card__off"><%= offer.discountPct %>% off</span><% } %>
   </div>
 
-  <button class="btn btn--primary btn--block" type="button" data-join-id="<%= offer.id %>">Join now</button>
+  <p class="card__seats">
+    <span class="card__seat-row" role="img" aria-label="<%= offer.seatsTaken %> of <%= offer.seatsTotal %> seats taken"><% for (let i = 0; i < shown; i += 1) { %><span class="card__seat<%= i < openShown ? ' is-open' : '' %>"></span><% } %></span>
+    <span class="card__seats-text"><%= offer.seatsLeft < 1 ? 'Full' : `${offer.seatsLeft} of ${offer.seatsTotal} seats left` %></span>
+  </p>
+
+  <button class="btn btn--primary btn--block card__join" type="button" data-join-id="<%= offer.id %>"<%= offer.seatsLeft < 1 ? ' disabled' : '' %>><%= offer.seatsLeft < 1 ? 'Full' : 'Join now' %></button>
 </article>

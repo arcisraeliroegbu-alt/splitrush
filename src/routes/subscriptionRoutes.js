@@ -10,14 +10,8 @@ const idempotency = require('../middleware/idempotency');
 const { singleUpload } = require('../middleware/uploads');
 
 const idParam = validate(z.object({ id: z.string().uuid() }), 'params');
-// Access details for Password (login) and Invite link listings. Encrypted by the server; the
-// listing's method decides which fields are kept (credentialService.accessValueFor).
-const accessDetailsSchema = z.object({
-  username: z.string().max(500).optional(),
-  password: z.string().max(2000).optional(),
-  inviteLink: z.string().trim().url().max(2000).refine((v) => v.toLowerCase().startsWith('https://'), { message: 'Invite links must start with https://' }).optional(),
-  instructions: z.string().max(2000).optional(),
-}).strict();
+// Access details for Password (login) and Invite link listings (shared with the admin Official Store form).
+const { accessDetailsSchema } = require('../utils/accessDetailsSchema');
 const credentialsSchema = accessDetailsSchema.refine((value) => Object.values(value).some((item) => item && item.trim()), {
   message: 'Enter at least one credential or access instruction',
 });
@@ -44,6 +38,8 @@ const updateSchema = z.object({
 
 
 router.get('/services', c.listServices);
+// Search suggestions for the landing and Explore search bars (public, like the listing list).
+router.get('/services/suggestions', validate(z.object({ q: z.string().trim().min(1).max(60) }), 'query'), c.suggestions);
 router.get('/plans/:id/pricing', authenticate, idParam, validate(z.object({ profitPercent: z.coerce.number().min(0).max(100).optional() }), 'query'), c.quote);
 router.get('/subscriptions/bookmarks', authenticate, c.listBookmarks);
 router.get('/subscriptions', c.list);

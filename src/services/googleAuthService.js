@@ -1,5 +1,6 @@
 const crypto = require('crypto');
 const db = require('../config/database');
+const emailChanges = require('../utils/emailChanges');
 
 function googlePictureUrl(value) {
   if (typeof value !== 'string') return null;
@@ -76,6 +77,7 @@ async function findOrCreateGoogleUser(profile) {
         [user.id, profile.firstName || null, profile.lastName || null, pictureUrl],
       );
       if (!user.email_verified) {
+        await emailChanges.cancelPending(client, user.id);   // started by whoever signed up first
         await client.query(
           `INSERT INTO audit_logs(user_id, action, entity_type, entity_id, details)
            VALUES ($1, 'auth.google_claimed_unverified_account', 'user', $2, $3)`,

@@ -1,38 +1,30 @@
 <%- include('../partials/head') %>
-<%
-  const totalOpenSeats = offers.reduce(function (n, o) { return n + o.seatsLeft; }, 0);
-%>
-<%- include('../partials/site-nav', { user, search }) %>
+<%- include('../partials/site-nav', { user, search, hideNavSearch: true }) %>
 
 <main>
-  <!-- Hero (DESIGN.md §5.3) -->
+  <!-- Hero: full width, right under the white nav, rounded at the bottom. Centred:
+       headline, supporting text, the plan search, then the category pills, which filter the offers below
+       (home.js) and bring them into view. -->
   <section class="hero">
-    <div class="container">
-      <h1>Share the price of <span class="rotator" id="rotator">Netflix</span></h1>
+    <div class="container hero__inner">
+      <%# "Share the price of" on the first line ("price of" never splits), the rotating word on its own line
+          (home.js swaps only the word, so nothing else moves). %>
+      <h1>Share the price&nbsp;of <span class="hero__line"><span class="rotator" id="rotator">Netflix</span></span></h1>
       <p class="lead">Join a shared plan or list your empty seats. Pay in naira and save<% if (maxDiscount > 0) { %> up to <%= maxDiscount %>%<% } %> on the subscriptions you already use.</p>
-      <div class="btn-row">
-        <a href="#offers" class="btn btn--primary">Explore plans</a>
-        <a href="#hosts" class="btn btn--outline">Share your plan <span aria-hidden="true">→</span></a>
-      </div>
-    </div>
-  </section>
-
-  <!-- Open seats: live listings from the database -->
-  <section class="offers" id="offers" aria-label="Open seats">
-    <div class="container">
+      <%- include('../partials/site-search', { variant: 'hero', search }) %>
       <div class="cats" id="cats">
         <button class="cats__arrow cats__arrow--prev" type="button" aria-label="Scroll categories left" hidden>
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg>
         </button>
         <div class="chips chips--cats" role="tablist" aria-label="Filter by category" tabindex="0">
           <button class="chip chip--cat" type="button" role="tab" aria-selected="<%= category === 'all' %>" data-cat="all">
-            All plans
             <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
+            All plans
           </button>
           <% categories.forEach(function (cat) { %>
             <button class="chip chip--cat" type="button" role="tab" aria-selected="<%= category === cat.slug %>" data-cat="<%= cat.slug %>">
+              <%- include('../partials/category-icon', { slug: cat.slug, iconPath: cat.icon_path, uploadFirst: true }) %>
               <%= cat.name %>
-              <%- include('../partials/category-icon', { slug: cat.slug, iconPath: cat.icon_path }) %>
             </button>
           <% }) %>
         </div>
@@ -40,19 +32,14 @@
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
         </button>
       </div>
+    </div>
+  </section>
 
-      <div class="toolbar">
-        <p class="toolbar__count" id="offers-count" aria-live="polite"><b><%= offers.length %> <%= offers.length === 1 ? 'plan' : 'plans' %></b> · <%= totalOpenSeats %> open <%= totalOpenSeats === 1 ? 'seat' : 'seats' %></p>
-        <label class="sort">
-          <span class="sr-only">Sort by</span>
-          <select id="sort">
-            <option value="filling">Filling fast</option>
-            <option value="price">Lowest price</option>
-            <option value="saving">Biggest saving</option>
-          </select>
-        </label>
-      </div>
-
+  <!-- Open seats: live listings from the database, pulled up over the bottom of the hero -->
+  <section class="offers" id="offers" aria-label="Open seats">
+    <div class="container">
+      <%# No heading or Sort: the cards start right under the hero's category pills, their top third over the
+          hero's gradient (home.css); they stay in "filling fast" order. %>
       <div class="grid" id="grid">
         <% offers.forEach(function (offer, index) { %>
           <%- include('../partials/plan-card', { offer, index }) %>
@@ -61,7 +48,7 @@
 
       <div class="empty" id="empty"<% if (offers.length) { %> hidden<% } %>>
         <h3><%= search ? 'No plans match that search yet.' : 'No plans match that yet.' %></h3>
-        <p>Try another category, or <a href="#hosts">list your own plan</a>.</p>
+        <p>Try another category, or <a href="#share">list your own plan</a>.</p>
       </div>
 
       <div class="center" id="more-wrap" hidden>
@@ -78,6 +65,28 @@
         <p class="lead">Two sides, one simple loop. Pick yours.</p>
       </div>
 
+      <%# Pixel icons (owner's reference style), used by How it works, the features and the share banner: a grid
+          (10x10, the seat 12x12), '#' = a filled square;
+          runs of squares become one rect. Sharp at any size (crispEdges), coloured by CSS (currentColor). %>
+      <% const PIXEL_ICONS = {
+        "search":["..####....", ".#....#...", "#......#..", "#......#..", "#......#..", "#......#..", ".#....#...", "..####.#..", ".......##.", "........##"],
+        "wallet":["..........", ".######...", "#......#..", "##########", "#........#", "#.....####", "#.....##.#", "#.....####", "#........#", "##########"],
+        "lock":["...####...", "..#....#..", "..#....#..", "..#.......", "##########", "#........#", "#...##...#", "#...##...#", "#........#", "##########"],
+        "plus":["##########", "#........#", "#...##...#", "#...##...#", "#.######.#", "#.######.#", "#...##...#", "#...##...#", "#........#", "##########"],
+        "people":["..........", ".##....##.", ".##....##.", "..........", ".##....##.", "####..####", "####..####", "####..####", "####..####", ".........."],
+        "note":["..........", "##########", "#........#", "#...##...#", "#..#..#..#", "#..#..#..#", "#...##...#", "#........#", "##########", ".........."],
+        "padlock":["...####...", "..#....#..", "..#....#..", "..#....#..", "##########", "#........#", "#...##...#", "#...##...#", "#........#", "##########"],
+        "refund":[".#.####...", ".##....#..", ".###....#.", ".........#", "#........#", "#........#", "#........#", ".#......#.", "..#....#..", "...####..."],
+        "shield":["##########", "#........#", "#......#.#", "#.....##.#", "#.#..##..#", "#.####...#", "#..##....#", ".#......#.", "..#....#..", "...####..."],
+        "seat":["..########..", ".##......##.", ".#...##...#.", ".#..####..#.", ".#..####..#.", ".#...##...#.", "############", "##........##", "############", ".##......##.", ".##......##.", "............"]
+      };
+         const pixel = (name) => {
+           const rows = PIXEL_ICONS[name];
+           let rects = '';
+           rows.forEach((row, y) => row.replace(/#+/g, (run, x) => { rects += '<rect x="' + x + '" y="' + y + '" width="' + run.length + '" height="1"/>'; return run; }));
+           return '<svg viewBox="0 0 ' + rows[0].length + ' ' + rows.length + '" shape-rendering="crispEdges" focusable="false">' + rects + '</svg>';
+         }; %>
+
       <div class="switch" role="tablist" aria-label="Choose your path">
         <button type="button" role="tab" aria-selected="true" aria-controls="panel-join" data-panel="join">I want to join</button>
         <button type="button" role="tab" aria-selected="false" aria-controls="panel-host" data-panel="host">I have a plan</button>
@@ -85,17 +94,17 @@
 
       <ol class="steps" id="panel-join" role="tabpanel">
         <li class="step">
-          <span class="step__num">1</span>
+          <span class="step__icon" aria-hidden="true"><%- pixel('search') %></span>
           <h3>Find a plan</h3>
           <p>Search or browse by category. Every listing shows the live price, the seats left and whether the host is verified.</p>
         </li>
         <li class="step">
-          <span class="step__num">2</span>
+          <span class="step__icon" aria-hidden="true"><%- pixel('wallet') %></span>
           <h3>Pay your share</h3>
           <p>Pay in naira by bank transfer or from your SplitRush wallet. Your money is held until you're in.</p>
         </li>
         <li class="step">
-          <span class="step__num">3</span>
+          <span class="step__icon" aria-hidden="true"><%- pixel('lock') %></span>
           <h3>Get access</h3>
           <p>The host adds you to the plan. Confirm it works and you're set for the cycle.</p>
         </li>
@@ -103,17 +112,17 @@
 
       <ol class="steps" id="panel-host" role="tabpanel" hidden>
         <li class="step">
-          <span class="step__num">1</span>
+          <span class="step__icon" aria-hidden="true"><%- pixel('plus') %></span>
           <h3>List your plan</h3>
           <p>Choose the service, how many seats are open and your price per seat. We review every listing before it goes live.</p>
         </li>
         <li class="step">
-          <span class="step__num">2</span>
+          <span class="step__icon" aria-hidden="true"><%- pixel('people') %></span>
           <h3>Members join</h3>
           <p>Members pay upfront through SplitRush. You send them an invitation to your plan.</p>
         </li>
         <li class="step">
-          <span class="step__num">3</span>
+          <span class="step__icon" aria-hidden="true"><%- pixel('note') %></span>
           <h3>Get paid back</h3>
           <p>Once members confirm access, your earnings are released after each cycle.</p>
         </li>
@@ -122,6 +131,8 @@
   </section>
 
   <!-- Features (DESIGN.md §5.10) -->
+  <%- include('../partials/advantages') %>
+
   <section class="features">
     <div class="container">
       <div class="section-head">
@@ -129,17 +140,17 @@
       </div>
       <div class="features__grid">
         <article class="feature">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg>
+          <span class="feature__icon" aria-hidden="true"><%- pixel('padlock') %></span>
           <h3>Hosts are paid after your month</h3>
           <p>A host's share stays pending until <%= rules.releaseHours %> hours after your month ends, and is only released if you got access and no problem or case is open.</p>
         </article>
         <article class="feature">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/></svg>
+          <span class="feature__icon" aria-hidden="true"><%- pixel('refund') %></span>
           <h3>Refunds if a seat drops</h3>
           <p>If access stops mid-cycle and the host can't fix it within <%= rules.fixHours %> hours, you can leave and get the unused time back.</p>
         </article>
         <article class="feature">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6z"/><path d="m9 12 2 2 4-4"/></svg>
+          <span class="feature__icon" aria-hidden="true"><%- pixel('shield') %></span>
           <h3>Reviewed listings</h3>
           <p>Every listing is checked before it goes live, and verified hosts are clearly marked.</p>
         </article>
@@ -147,46 +158,25 @@
     </div>
   </section>
 
-  <!-- Hosts + payback calculator (DESIGN.md §5.11) -->
-  <section class="hosts" id="hosts">
+  <%# Share banner: a one-line pitch to list a plan, Get started (sign-up dialog, or the Share page when signed
+      in) and a large black pixel icon: an armchair with a plus, an empty seat to fill. %>
+  <section class="share-cta" id="share" aria-labelledby="share-cta-title">
     <div class="container">
-      <div class="hosts__card">
-        <div class="hosts__copy">
-          <span class="badge">For hosts</span>
-          <h2>Have empty seats? Get your subscription paid back.</h2>
-          <p class="lead">List the seats on your family or team plan. Members pay upfront, and your earnings are released every cycle.</p>
-          <div class="btn-row btn-row--left">
-            <% if (user) { %>
-              <a href="/home/share" class="btn btn--primary">List your plan</a>
-            <% } else { %>
-              <a href="/?auth=signup" class="btn btn--primary" data-auth="signup">List your plan</a>
-            <% } %>
-            <a href="#how" class="btn btn--outline" data-goto-path="host">How hosting works <span aria-hidden="true">→</span></a>
-          </div>
+      <div class="share-cta__panel">
+        <div class="share-cta__copy">
+          <h2 id="share-cta-title">Your empty seats can pay for your plan</h2>
+          <p>Get paid back for every empty seat.</p>
+          <% if (user) { %>
+            <a class="btn btn--dark share-cta__btn" href="/home/share">Get started</a>
+          <% } else { %>
+            <a class="btn btn--dark share-cta__btn" href="/?auth=signup" data-auth="signup">Get started</a>
+          <% } %>
         </div>
-
-        <div class="calc" aria-label="Payback estimate">
-          <h3>Estimate your payback</h3>
-          <label class="calc__field">
-            <span>Your plan costs (monthly)</span>
-            <span class="calc__input"><span>₦</span><input type="number" id="calc-price" value="8500" min="0" step="100" inputmode="numeric" /></span>
-          </label>
-          <label class="calc__field">
-            <span>Seats to share: <b id="calc-seats-out">3</b></span>
-            <input type="range" id="calc-seats" min="1" max="5" value="3" />
-          </label>
-          <div class="calc__seats" id="calc-dots" aria-hidden="true"></div>
-          <div class="calc__result">
-            <div><span>Each seat costs</span><strong id="calc-each">₦2,125</strong></div>
-            <div><span>You get back</span><strong id="calc-earn">₦6,375/mo</strong></div>
-          </div>
-          <p class="calc__note">Even split including your own seat. Members pay a 10% SplitRush fee on top of the seat price.</p>
-        </div>
+        <span class="share-cta__icon" aria-hidden="true"><%- pixel('seat') %></span>
       </div>
     </div>
   </section>
 
-  <!-- FAQ (DESIGN.md §5.12) -->
   <section class="faq" id="faq">
     <div class="container faq__inner">
       <div class="section-head">
@@ -219,4 +209,4 @@
 <%- include('../partials/site-footer', { user, categories }) %>
 <%- include('../partials/join-checkout') %>
 <%- include('../partials/auth-modal') %>
-<%- include('../partials/scripts', { pageJs: ['category-row', 'home', 'wallet-funding', 'join-checkout'] }) %>
+<%- include('../partials/scripts', { pageJs: ['category-row', 'search-suggest', 'home', 'wallet-funding', 'join-checkout'] }) %>

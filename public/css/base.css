@@ -36,12 +36,18 @@
   --warning-100: #fff4db;
 
   /* Type */
-  --font: "Geist", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-  --fs-display: clamp(40px, 6vw, 72px);
-  --fs-h2: clamp(34px, 4.6vw, 56px);
-  --fs-h3: clamp(22px, 2.2vw, 28px);
-  --fs-lead: clamp(17px, 1.5vw, 20px);
-  --fs-body: clamp(16px, 1.3vw, 18px);
+  /* Type scale (design/DESIGN.md §3): Figtree 400/500/600. Mobile sizes below 768px are set in the
+     @media block after :root. */
+  --font: "Figtree", "Segoe UI", Helvetica, Arial, sans-serif;
+  --fs-display: 64px;   /* hero headline (H1) */
+  --fs-h2-lg: 48px;     /* large section headline */
+  --fs-h2: 32px;        /* standard section heading */
+  --fs-h4: 24px;        /* promo / card heading */
+  --fs-h3: 21px;        /* step / feature title */
+  --fs-lead: 18px;      /* hero subtitle, intro text */
+  --fs-body: 16px;      /* default paragraph text */
+  --fs-small: 14px;     /* nav, breadcrumbs, captions (line height 22px) */
+  --fs-button: 14px;    /* buttons and labels (line height 22px) */
 
   /* Shape and layout */
   --r-btn: 999px;
@@ -70,6 +76,16 @@
   --gutter: clamp(20px, 5vw, 40px);
   --gap-s: clamp(56px, 9vw, 104px);
 }
+@media (max-width: 768px) {
+  :root {
+    --fs-display: 56px;
+    --fs-h2-lg: 42px;
+    --fs-h2: 28px;
+    --fs-h4: 21px;
+    --fs-h3: 18px;
+    --fs-lead: 16px;
+  }
+}
 *,
 *::before,
 *::after {
@@ -84,7 +100,7 @@ html {
 body {
   color: var(--gray-900);
   background: var(--page);
-  font: 400 16px/1.55 var(--font);
+  font: 400 var(--fs-body)/1.5 var(--font);
   -webkit-font-smoothing: antialiased;
 }
 svg {
@@ -97,32 +113,54 @@ a {
 ul {
   list-style: none;
 }
+/* h1 and h2: bold (600), tight line height, slight negative tracking. Titles (h3): 500. Card / promo
+   headings (h4): 600. */
 h1,
 h2,
-h3 {
+h3,
+h4 {
   color: var(--black);
   font-family: var(--font);
-  font-weight: 700;
-  line-height: 1.1;
-  letter-spacing: -0.02em;
   text-wrap: balance;
 }
 h1 {
-  font-size: clamp(2.75rem, 7vw, 5rem);
-  font-weight: 800;
-  letter-spacing: -0.04em;
+  font-size: var(--fs-display);
+  font-weight: 600;   /* h1 and h2 bold (owner, 2026-12-11): 600, the heaviest weight loaded */
+  line-height: 1.1;
+  letter-spacing: -0.01em;
 }
 h2 {
-  font-size: clamp(1.75rem, 4vw, 2.5rem);
-  letter-spacing: -0.035em;
+  font-size: var(--fs-h2);
+  font-weight: 600;
+  line-height: 1.25;
+  letter-spacing: -0.01em;
 }
 h3 {
-  font-size: 1.25rem;
+  font-size: var(--fs-h3);
+  font-weight: 500;
+  line-height: 1.4;
+  letter-spacing: 0;
+}
+h4 {
+  font-size: var(--fs-h4);
+  font-weight: 600;
+  line-height: 1.33;
+  letter-spacing: 0;
 }
 p {
   font-weight: 400;
   font-size: var(--fs-body);
+  line-height: 1.5;
   color: var(--gray-500);
+}
+.lead {
+  font-size: var(--fs-lead);
+  line-height: 1.4;
+  color: var(--gray-500);
+}
+small {
+  font-size: var(--fs-small);
+  line-height: 22px;
 }
 :focus-visible {
   outline: 3px solid var(--brand-200);

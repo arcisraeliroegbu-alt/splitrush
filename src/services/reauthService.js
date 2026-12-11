@@ -13,7 +13,7 @@
 //     deleted after use and on logout. A payout_account grant may also cover ONE pin_set inside the same
 //     10 minutes. The browser can't create or fake a grant.
 const crypto = require('crypto');
-const bcrypt = require('bcryptjs');
+const bcrypt = require('../utils/passwordHash');   // bcrypt on worker threads (audit H4)
 const db = require('../config/database');
 const C = require('../config/constants');
 const { AppError } = require('../utils/errors');

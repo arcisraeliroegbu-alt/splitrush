@@ -73,33 +73,80 @@ White text is **not** readable on `#F01DD8`, so text, borders behind text and bu
 
 ## 3. Typography
 
-**Font:** Geist (Google Fonts), weights 400–600. **Semibold (600) is the heaviest weight used anywhere** (owner decision, 2026-12-06): never 700/800/bold, including `<strong>`, headings, buttons and prices.
+**Font:** Figtree (Google Fonts), weights 400, 500 and 600. **Semibold (600) is the heaviest weight.**
 
 ```html
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600&display=swap" rel="stylesheet">
 ```
-`--font: "Geist", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;`
+`--font: "Figtree", "Segoe UI", Helvetica, Arial, sans-serif;`
 
-| Role | Size | Weight | Line-height | Tracking |
-|---|---|---|---|---|
-| Display (H1) | `clamp(40px, 6vw, 72px)` | 600 | 1.04 | -0.04em |
-| H2 | `clamp(34px, 4.6vw, 56px)` | 600 | 1.08 | -0.035em |
-| H3 | `clamp(22px, 2.2vw, 28px)` | 600 | 1.2 | -0.02em |
-| Lead | `clamp(17px, 1.5vw, 20px)` | 400 | 1.5 | 0 |
-| Body | `clamp(16px, 1.3vw, 18px)` | 400 | 1.55 | 0 |
-| Button / LOG IN | 15px | 600 | 1 | +0.04em, **UPPERCASE** |
-| Nav link | 16px | 500 | — | 0 |
-| Card title | 20px | 600 | 1.2 | -0.02em |
-| Card price | 36px (28 / 24 on narrow cards) | 600 | 1 | -0.04em, tabular numbers |
-| Badge | 12–14px | 500–600 | 1 | 0, sentence case |
-| Small / meta | 13–15px | 400–600 | — | 0 |
+Mobile sizes apply below 768px (`@media (max-width: 768px)`).
+
+| Token | Use | Size / line-height (desktop) | Mobile size | Weight | Tracking | Colour |
+|---|---|---|---|---|---|---|
+| `display` | Hero headline (H1) | 64px / 1.1 | 56px | 600 (bold) | -0.01em | `--black` |
+| `h2-lg` | Large section headline | 48px / 1.1 | 42px | 600 (bold) | -0.01em | `--black` |
+| `h2` | Standard section heading | 32px / 1.25 | 28px | 600 (bold) | -0.01em | `--black` |
+| `h4` | Promo / card heading | 24px / 1.33 | 21px | 600 | 0 | `--black` |
+| `h3` | Step / feature title | 21px / 1.4 | 18px | 500 | 0 | `--black` |
+| `lead` | Hero subtitle, intro text | 18px / 1.4 | 16px | 400 | 0 | `--gray-500` (muted) |
+| `body` | Default paragraph text | 16px / 1.5 | 16px | 400 | 0 | `--gray-900` |
+| `small` | Nav, breadcrumbs, captions | 14px / 22px | 14px | 400 (nav links 500) | 0 | `--gray-500` (captions), `--gray-900` (nav links) |
+| `button` | Buttons and labels | 14px / 22px | 14px | 600 | 0 | Set by the button (e.g. `--white` on `--brand-600`) |
+
+**Text colours** (existing tokens from §2.1; no new colours):
+
+| Role | Token |
+|---|---|
+| Primary text | `--black` for headings, `--gray-900` for body text and nav links |
+| Muted text | `--gray-500`: lead paragraphs and secondary copy |
+| Subtle text | `--gray-500` for fine print on white; `--text-dark` for footer text (on the dark footer) |
+| Link | `--link` |
+
+**Principles:**
+1. **H1 and H2 are bold** (600, the heaviest weight loaded; owner decision 2026-12-11), with a tight line height (1.1 for `display` and `h2-lg`) and slight negative tracking (-0.01em).
+2. **Titles** (`h3`) use 500. **Buttons, labels and card headings** (`h4`) use 600 for emphasis.
+3. **Body text** uses a line height of 1.4–1.5 for readability.
+4. **Muted colour** (`--gray-500`) for lead paragraphs and secondary copy; **subtle colour** for fine print and footer text (`--gray-500` on white, `--text-dark` on the dark footer).
 
 **Rules:**
 - **Headlines:** use `text-wrap: balance`. Keep them to one colour, never a coloured word inside a headline.
 - **Prices and counts:** use `font-variant-numeric: tabular-nums`.
 - **Letter case:** only buttons and LOG IN are uppercase. Everything else is sentence case.
+
+**CSS** (ready to use; colours are the existing tokens from §2.1):
+
+```css
+:root {
+  --font: "Figtree", "Segoe UI", Helvetica, Arial, sans-serif;
+}
+
+body { font-family: var(--font); }
+
+.type-display { font-size: 64px; line-height: 1.1;  font-weight: 600; letter-spacing: -0.01em; color: var(--black); }
+.type-h2-lg   { font-size: 48px; line-height: 1.1;  font-weight: 600; letter-spacing: -0.01em; color: var(--black); }
+.type-h2      { font-size: 32px; line-height: 1.25; font-weight: 600; letter-spacing: -0.01em; color: var(--black); }
+.type-h4      { font-size: 24px; line-height: 1.33; font-weight: 600; letter-spacing: 0;       color: var(--black); }
+.type-h3      { font-size: 21px; line-height: 1.4;  font-weight: 500; letter-spacing: 0;       color: var(--black); }
+.type-lead    { font-size: 18px; line-height: 1.4;  font-weight: 400; letter-spacing: 0;       color: var(--gray-500); }
+.type-body    { font-size: 16px; line-height: 1.5;  font-weight: 400; letter-spacing: 0;       color: var(--gray-900); }
+.type-small   { font-size: 14px; line-height: 22px; font-weight: 400; letter-spacing: 0;       color: var(--gray-500); }
+.type-small--nav { font-weight: 500; color: var(--gray-900); }   /* nav links */
+.type-button  { font-size: 14px; line-height: 22px; font-weight: 600; letter-spacing: 0; }   /* colour comes from the button */
+
+.type-display, .type-h2-lg, .type-h2 { text-wrap: balance; }
+
+@media (max-width: 768px) {
+  .type-display { font-size: 56px; }
+  .type-h2-lg   { font-size: 42px; }
+  .type-h2      { font-size: 28px; }
+  .type-h4      { font-size: 21px; }
+  .type-h3      { font-size: 18px; }
+  .type-lead    { font-size: 16px; }
+}
+```
 
 ---
 

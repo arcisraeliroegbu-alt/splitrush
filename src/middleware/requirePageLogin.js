@@ -2,7 +2,7 @@
 // expired or revoked session) is sent to the login screen instead of getting a JSON 401. The page
 // they wanted is passed as `next`, so they come back to it after logging in.
 // A signed-in member whose email isn't verified yet is sent to /home/verify-email (and back afterwards).
-const authenticate = require('./authenticate');
+const authenticate = require('./authenticate').allowUnverified;   // unverified members are redirected below
 const { loginUrlFor, verifyUrlFor } = require('../utils/returnPath');
 
 module.exports = (req, res, next) => authenticate(req, res, (error) => {

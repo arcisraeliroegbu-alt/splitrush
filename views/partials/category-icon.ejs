@@ -1,6 +1,7 @@
 <%#
   22px line icon for a category pill (DESIGN.md §5.4, §5.14). Categories come from the database, so the
   icon is picked from the slug's keywords; an admin-uploaded icon is the fallback, then a neutral tag.
+  uploadFirst: true (landing) shows the admin-uploaded image first, the keyword icon only without one.
 %>
 <%
   const key = String(locals.slug || '').toLowerCase();
@@ -16,7 +17,9 @@
     [/cloud|storage|backup/, '<path d="M7 18a4.5 4.5 0 0 1-.5-9 6 6 0 0 1 11.6 1.5A3.75 3.75 0 0 1 17.5 18z"/>'],
   ].find(function (entry) { return entry[0].test(key); });
 %>
-<% if (iconFor) { %>
+<% if (locals.uploadFirst && locals.iconPath) { %>
+  <img src="<%= iconPath %>" alt="" aria-hidden="true" width="22" height="22">
+<% } else if (iconFor) { %>
   <svg viewBox="0 0 24 24" aria-hidden="true"><%- iconFor[1] %></svg>
 <% } else if (locals.iconPath) { %>
   <img src="<%= iconPath %>" alt="" aria-hidden="true" width="22" height="22">

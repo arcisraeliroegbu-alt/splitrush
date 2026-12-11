@@ -31,9 +31,15 @@ app.use(cookieParser());
 if (configureGoogleStrategy()) {
   app.use('/api/auth/google', createGoogleOAuthSession(), passport.initialize());
 }
-app.use('/api', rateLimit({ windowMs: 60 * 1000, limit: 120, standardHeaders: true, legacyHeaders: false }));
+// General API limit per IP. Generous, because many Nigerian mobile users share one carrier IP (audit F2);
+// the sensitive routes have their own tighter, per-account limits. Payment webhooks are left out of it
+// (audit F4: a busy minute from Flutterwave or Paystack must never be refused) and get their own ceiling.
+// Express paths ignore case, so the webhook check does too.
+const isWebhook = (req) => /^\/webhooks(\/|$)/i.test(req.path);
+app.use('/api', rateLimit({ windowMs: 60 * 1000, limit: 600, standardHeaders: true, legacyHeaders: false, skip: isWebhook }));
 
-app.use('/api/webhooks', require('./routes/webhookRoutes'));  // signature-verified instead of CSRF
+app.use('/api/webhooks', rateLimit({ windowMs: 60 * 1000, limit: 3000, standardHeaders: true, legacyHeaders: false }),
+  require('./routes/webhookRoutes'));  // signature-verified instead of CSRF
 app.use(csrf);
 app.use(express.static(path.join(__dirname, '..', 'public')));
 // Business facts (src/config/site.js) and footer links for every view; no database access.

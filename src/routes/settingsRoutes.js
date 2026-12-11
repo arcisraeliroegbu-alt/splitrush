@@ -2,6 +2,7 @@
 // rate-limited per USER (§12.4). The user id comes from the session; no route takes one.
 const router = require('express').Router();
 const { z } = require('zod');
+const { text } = require('../utils/zodText');
 const rateLimit = require('express-rate-limit');
 const authenticate = require('../middleware/authenticate');
 const validate = require('../middleware/validate');
@@ -43,7 +44,7 @@ const confirmWrong = perUser(15 * MINUTE, 5, {
 });
 const purpose = z.enum(['payout_account', 'legal_name', 'pin_set', 'pin_reset']);
 
-const password = z.string({ required_error: 'Enter your current password' }).min(1, 'Enter your current password').max(128);
+const password = text('Enter your current password').min(1, 'Enter your current password').max(128);
 const accountFields = {
   bankCode: z.string().trim().min(2).max(20).regex(/^[A-Za-z0-9]+$/, 'Choose your bank from the list'),
   accountNumber: z.string().trim().regex(/^\d{10}$/, 'Account numbers are 10 digits'),
@@ -53,7 +54,7 @@ router.use(authenticate);
 
 router.get('/', c.overview);
 router.patch('/profile', limits.profile, validate(z.object({
-  displayName: z.string({ required_error: 'Enter your display name' }).max(200),
+  displayName: text('Enter your display name').max(200),
 }).strict()), c.updateProfile);
 
 router.post('/email/change', limits.emailChange, wrongPassword, validate(z.object({
@@ -82,7 +83,7 @@ router.post('/pin/change', limits.pin, validate(z.object({ currentPin: pinField,
 router.post('/pin/reset', limits.pin, validate(z.object({ pin: pinField, confirmPin: z.string() }).strict()), c.resetPin);
 // Legal name: first set needs nothing; a later change needs a legal_name grant.
 router.put('/legal-name', limits.legalName, validate(z.object({
-  legalName: z.string({ required_error: 'Enter your full name' }).max(200),
+  legalName: text('Enter your full name').max(200),
 }).strict()), c.setLegalName);
 
 router.patch('/notifications', limits.notifications, validate(z.object({ emailReminders: z.boolean() }).strict()), c.setNotifications);

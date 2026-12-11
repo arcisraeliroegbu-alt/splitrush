@@ -102,6 +102,19 @@ it('sign-up emails a 6-digit code (stored only as a hash); nothing else works un
   assert.equal((await call('GET', '/api/wallet', { cookie: u.cookie })).body.code, 'EMAIL_NOT_VERIFIED');
   assert.equal((await call('GET', '/api/auth/email-verification', { cookie: u.cookie })).body.codeSent, true);
 
+  // Express ignores case in paths, so the gate must not depend on how the URL is written.
+  for (const url of ['/API/wallet', '/Api/settings', '/API/memberships', '/API/admin/members']) {
+    const res = await call('GET', url, { cookie: u.cookie });
+    assert.deepEqual([res.status, res.body.code], [403, 'EMAIL_NOT_VERIFIED'], url);
+  }
+  assert.equal((await call('PATCH', '/API/settings/profile', { cookie: u.cookie, body: { displayName: 'Sneaky Name' } })).body.code, 'EMAIL_NOT_VERIFIED');
+  const raw = await new Promise((resolve, reject) => {     // a full URL in the request line
+    const socket = require('net').connect(server.address().port, '127.0.0.1', () => socket.write(`GET http://x/api/wallet HTTP/1.1\r\nHost: x\r\nCookie: ${u.cookie}\r\nConnection: close\r\n\r\n`));
+    let data = ''; socket.on('data', (d) => { data += d; }); socket.on('end', () => resolve(data)); socket.on('error', reject);
+  });
+  assert.match(raw, /^HTTP\/1\.1 403/);
+  assert.equal((await call('GET', '/', { cookie: u.cookie })).status, 200, 'public pages still open');
+
   // A wrong code counts; the right one verifies, sends the welcome email, and opens everything.
   const wrong = mail.code === '000000' ? '111111' : '000000';
   const bad = await call('POST', '/api/auth/email-verification', { cookie: u.cookie, body: { code: wrong } });

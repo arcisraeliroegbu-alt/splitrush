@@ -62,6 +62,8 @@
       delete status.dataset.state;
     });
     dialog.querySelectorAll('[aria-invalid="true"]').forEach((field) => field.removeAttribute('aria-invalid'));
+    // Live hints start hidden; each appears once its field is typed in (see liveHint below).
+    dialog.querySelectorAll('[data-live-hint]').forEach((hint) => { delete hint.dataset.state; hint.hidden = true; });
     window.requestAnimationFrame(() => {
       dialog.querySelector(`[data-auth-view="${mode}"] input`)?.focus({ preventScroll: true });
     });
@@ -214,6 +216,32 @@
   dialog.querySelectorAll('[data-auth-form]').forEach((form) => {
     form.addEventListener('input', (event) => event.target.removeAttribute('aria-invalid'));
     form.addEventListener('change', (event) => event.target.removeAttribute('aria-invalid'));
+    // Live hints: a field whose hint has [data-live-hint] is checked as the member types, against the
+    // rules already on the input (minlength, maxlength, pattern), so there is one set of rules, not two.
+    // Hidden until the member starts typing in that field (the form opens clean); then it stays, updating
+    // live: empty = normal, breaks the rule = red, meets it = green. The server still checks everything
+    // (including "too easy to guess", which only it can judge).
+    const liveHint = (input, typed) => {
+      const hint = input.getAttribute('aria-describedby') && document.getElementById(input.getAttribute('aria-describedby'));
+      if (!hint || !hint.hasAttribute('data-live-hint')) return;
+      if (typed) hint.hidden = false;
+      if (hint.hidden) return;                     // not typed in yet: no hint, no error
+      if (!input.value) {
+        delete hint.dataset.state;
+        input.removeAttribute('aria-invalid');
+        return;
+      }
+      // Browsers only report minlength/maxlength for some kinds of typing, so the lengths are read here too.
+      const { length } = input.value;
+      const valid = input.checkValidity()
+        && (input.minLength < 0 || length >= input.minLength)
+        && (input.maxLength < 0 || length <= input.maxLength);
+      hint.dataset.state = valid ? 'ok' : 'error';
+      if (valid) input.removeAttribute('aria-invalid');
+      else input.setAttribute('aria-invalid', 'true');
+    };
+    form.addEventListener('input', (event) => liveHint(event.target, true));
+    form.addEventListener('change', (event) => liveHint(event.target, false));
     form.addEventListener('submit', async (event) => {
       event.preventDefault();
       if (!form.reportValidity()) return;

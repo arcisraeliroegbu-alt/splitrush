@@ -46,7 +46,7 @@ exports.cancelEmailChange = asyncHandler(async (req, res) => res.json(await sett
 exports.verifyEmailChange = asyncHandler(async (req, res) => {
   const { state } = await settings.completeEmailChange(req.query.token);
   const messages = {
-    changed: { heading: 'Email address changed', message: 'Your new email address is confirmed and is now the email for your SplitRush account.' },
+    changed: { heading: 'Email address changed', message: 'Your new email address is confirmed and is now the email for your SplitRush account. For your security you were signed out everywhere: sign in again with your new email address.' },
     expired: { heading: 'Link expired', message: 'This link has expired. Start the email change again from Settings.' },
     taken: { heading: 'Email already in use', message: 'Another account now uses this email address, so it could not be changed. Your email was not changed.' },
     invalid: { heading: 'Invalid link', message: 'This link is invalid or has already been used.' },

@@ -1,0 +1,164 @@
+<%#
+  Landing: "Why People Love SplitRush" (six advantages, each true to the app: see CLAUDE.md).
+  Order (owner, 2026-12-11): earn, wallet, fixed or refunded, pay a fraction, verified sellers, money protected.
+  Each card's top is a solid colour with a faint white grid and a drawn illustration: a floating white card
+  (sometimes with a small floating chip) showing the part of SplitRush it stands for. Decorative, aria-hidden;
+  the pills, buttons and charts are pictures, not controls; the amounts are examples. At most three emoji in
+  all six (owner): 🎉 ⚡ 🍿. The SplitRush ring (logo mark) appears where SplitRush itself is speaking.
+  Styles: .ill in home.css. Scrolling sideways: home.js (section 6).
+  Numbers that are rules come from the controller's `rules` (same constants the code enforces), never typed.
+%>
+<%
+  const fixHours = (locals.rules && rules.fixHours) || 24;
+  const check = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>';
+  // The SplitRush ring (the logo mark, same artwork as partials/site-logo.ejs).
+  const ring = '<svg class="ill__ring" viewBox="0 0 330.89 330.89" aria-hidden="true"><path d="M165.45,0c-11.55,0-22.83,1.19-33.72,3.46l-51.21,104.39V23.52C32.32,52.46,0,105.25,0,165.45c0,91.23,74.22,165.45,165.45,165.45,11.55,0,22.83-1.19,33.72-3.46l51.21-104.39v84.34c48.2-28.95,80.52-81.73,80.52-141.93C330.89,74.22,256.67,0,165.45,0Zm0,267.42c-56.23,0-101.97-45.74-101.97-101.97S109.22,63.48,165.45,63.48s101.97,45.74,101.97,101.97-45.74,101.97-101.97,101.97Z"/></svg>';
+%>
+<section class="adv" id="why" aria-labelledby="adv-title">
+  <div class="container">
+    <div class="section-head">
+      <h2 id="adv-title">Why People Love SplitRush</h2>
+      <p class="lead">Everything that makes sharing a subscription simple and safe.</p>
+    </div>
+
+    <div class="adv__frame">
+      <button class="adv__arrow adv__arrow--prev" type="button" aria-label="Previous reasons" aria-controls="adv-track" hidden data-adv-prev>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg>
+      </button>
+      <ul class="adv__track" id="adv-track" tabindex="0" aria-label="Reasons to use SplitRush" data-adv-track>
+
+        <%# 1. A host's earnings: released to the wallet, seats filled. %>
+        <li class="adv__card" style="--adv-bg:#27d3bc">
+          <div class="adv__art" aria-hidden="true">
+            <div class="ill">
+              <span class="ill__chip ill__chip--tr"><span class="ill__dot"></span>New member joined</span>
+              <div class="ill__head"><%- ring %><b>Earnings</b><span class="ill__pill ill__pill--ok">Released 🎉</span></div>
+              <div class="ill__big ill__plus">+₦6,375</div>
+              <div class="ill__bars"><i style="--h:35%"></i><i style="--h:50%"></i><i style="--h:42%"></i><i style="--h:65%"></i><i style="--h:58%"></i><i style="--h:80%"></i><i class="is-now" style="--h:100%"></i></div>
+              <div class="ill__line">
+                <span class="ill__faces"><i class="f1">A</i><i class="f2">T</i><i class="f3">K</i><i class="f4"></i></span>
+                <span class="ill__muted"><b class="ill__dark">3 of 4</b> seats filled</span>
+              </div>
+            </div>
+          </div>
+          <div class="adv__copy">
+            <h3>Earn from empty seats</h3>
+            <p>List your empty seats. Members pay upfront, and your earnings reach your wallet after each month.</p>
+          </div>
+        </li>
+
+        <%# 2. The SplitRush wallet after a bank-transfer top-up. %>
+        <li class="adv__card" style="--adv-bg:#5746b2">
+          <div class="adv__art" aria-hidden="true">
+            <div class="ill">
+              <span class="ill__chip ill__chip--br">Joined in seconds ⚡</span>
+              <div class="ill__head"><%- ring %><b>SplitRush wallet</b></div>
+              <div class="ill__big">₦12,500</div>
+              <svg class="ill__chart" viewBox="0 0 220 56" preserveAspectRatio="none">
+                <defs><linearGradient id="ill-wallet-line" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#27d3bc"/><stop offset="1" stop-color="#0040dc"/></linearGradient></defs>
+                <path d="M2 46 C30 50 44 30 70 36 S110 44 132 30 S180 22 218 6" fill="none" stroke="url(#ill-wallet-line)" stroke-width="4" stroke-linecap="round"/>
+                <path d="M2 40 C30 36 50 44 76 38 S120 30 140 34 S190 24 218 18" fill="none" stroke="#c9d4f6" stroke-width="2.5" stroke-dasharray="5 6" stroke-linecap="round"/>
+              </svg>
+              <div class="ill__line">
+                <span class="ill__tag"><span class="ill__icon ill__icon--sm"><svg viewBox="0 0 24 24"><path d="M3 10 12 4l9 6"/><path d="M5 10v8M9.5 10v8M14.5 10v8M19 10v8M3 20h18"/></svg></span>Bank transfer</span>
+                <b class="ill__plus">+₦10,000</b>
+              </div>
+            </div>
+          </div>
+          <div class="adv__copy">
+            <h3>A wallet that's yours</h3>
+            <p>Top up your SplitRush wallet by bank transfer, then join any plan in seconds. Refunds land here too.</p>
+          </div>
+        </li>
+
+        <%# 3. A reported problem with the host's fix window counting down. %>
+        <li class="adv__card" style="--adv-bg:#ff492c">
+          <div class="adv__art" aria-hidden="true">
+            <div class="ill">
+              <div class="ill__head">
+                <span class="ill__icon ill__icon--alert"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7.5v5.5M12 16.5h.01"/></svg></span>
+                <b>Access problem reported</b>
+              </div>
+              <div class="ill__line">
+                <span class="ill__tag ill__muted"><svg class="ill__glyph" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg>Host's fix window</span>
+                <b><%= fixHours %>h</b>
+              </div>
+              <span class="ill__bar"><i style="--fill:40%"></i></span>
+              <div class="ill__btns"><span class="ill__btn ill__btn--ghost">Wait</span><span class="ill__btn">Leave &amp; refund</span></div>
+            </div>
+          </div>
+          <div class="adv__copy">
+            <h3>Fixed or refunded</h3>
+            <p>If access stops, the host has <%= fixHours %> hours to fix it. If not, leave and get your unused time refunded.</p>
+          </div>
+        </li>
+
+        <%# 4. One seat's price next to the whole plan's. %>
+        <li class="adv__card" style="--adv-bg:#5746b2">
+          <div class="adv__art" aria-hidden="true">
+            <div class="ill">
+              <span class="ill__chip ill__chip--tr ill__chip--save">75% less</span>
+              <div class="ill__head">
+                <span class="ill__app"><svg viewBox="0 0 24 24"><path d="M9 7.5v9l7.5-4.5z"/></svg></span>
+                <span class="ill__who"><b>Movie night 🍿</b><small>Premium family plan</small></span>
+              </div>
+              <div class="ill__line ill__line--end"><span class="ill__big">₦2,125<small>/mo</small></span><s class="ill__muted">₦8,500</s></div>
+              <div class="ill__line">
+                <span class="ill__faces"><i class="f1">A</i><i class="f2">T</i><i class="f3">K</i><i class="is-you">You</i></span>
+                <span class="ill__muted">4 seats</span>
+              </div>
+            </div>
+          </div>
+          <div class="adv__copy">
+            <h3>Pay a fraction of the price</h3>
+            <p>Pay only for your seat, in naira. A shared plan costs a fraction of what you'd pay for it alone.</p>
+          </div>
+        </li>
+
+        <%# 5. A host with SplitRush's verified badge and the checks behind it. %>
+        <li class="adv__card" style="--adv-bg:#27d3bc">
+          <div class="adv__art" aria-hidden="true">
+            <div class="ill">
+              <div class="ill__head">
+                <span class="ill__avatar">AO</span>
+                <span class="ill__who"><b>ada_obi</b><small>Host</small></span>
+                <span class="ill__pill ill__pill--brand"><%- ring %>Verified</span>
+              </div>
+              <ul class="ill__checks">
+                <li><span class="ill__icon ill__icon--sm ill__icon--ok"><%- check %></span>Service approved</li>
+                <li><span class="ill__icon ill__icon--sm ill__icon--ok"><%- check %></span>Listing reviewed</li>
+                <li><span class="ill__icon ill__icon--sm ill__icon--ok"><%- check %></span>Seller verified</li>
+              </ul>
+            </div>
+          </div>
+          <div class="adv__copy">
+            <h3>Verified sellers</h3>
+            <p>Every listing is reviewed before it goes live, and verified sellers carry a badge you can trust.</p>
+          </div>
+        </li>
+
+        <%# 6. The payment held by SplitRush until access works; the host is paid last. %>
+        <li class="adv__card" style="--adv-bg:#ffc800">
+          <div class="adv__art" aria-hidden="true">
+            <div class="ill">
+              <div class="ill__head"><%- ring %><b>Protected by SplitRush</b></div>
+              <ol class="ill__steps">
+                <li class="is-done"><span><%- check %></span>Paid</li>
+                <li class="is-done"><span><%- check %></span>Access confirmed</li>
+                <li><span></span>Host paid <em class="ill__pill">after your month</em></li>
+              </ol>
+            </div>
+          </div>
+          <div class="adv__copy">
+            <h3>Your money is protected</h3>
+            <p>Your payment is held until your access works. Hosts only get paid after your month is over.</p>
+          </div>
+        </li>
+
+      </ul>
+      <button class="adv__arrow adv__arrow--next" type="button" aria-label="More reasons" aria-controls="adv-track" data-adv-next>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
+      </button>
+    </div>
+  </div>
+</section>
