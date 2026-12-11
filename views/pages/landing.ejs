@@ -58,11 +58,62 @@
   </section>
 
   <!-- How it works (DESIGN.md §5.8–5.9) -->
-  <section class="how" id="how">
+  <%# Join banner (owner's light blue #c2e7ff): one-line heading and line, Find your seat (sign-up dialog, or
+      Explore when signed in) and an illustration: SplitRush linked to three popular services. %>
+  <section class="cta-banner cta-banner--join" aria-labelledby="join-cta-title">
+    <div class="container">
+      <div class="cta-banner__panel">
+        <div class="cta-banner__copy">
+          <h2 id="join-cta-title">Pay less for the apps you love</h2>
+          <p>Grab a seat and pay in naira.</p>
+          <% if (user) { %>
+            <a class="btn btn--dark cta-banner__btn" href="/home/explore">Find your seat</a>
+          <% } else { %>
+            <a class="btn btn--dark cta-banner__btn" href="/?auth=signup" data-auth="signup">Find your seat</a>
+          <% } %>
+        </div>
+        <%# Illustration (after the owner's reference): SplitRush in the middle of the services members join,
+            linked by dashed lines. Simplified marks of popular services (SplitRush isn't affiliated with them;
+            the footer says so). One inline SVG, trimmed to its drawing, so it scales cleanly. %>
+        <div class="cta-banner__art" aria-hidden="true">
+          <svg viewBox="24 38 370 224" focusable="false">
+            <defs>
+              <filter id="ja-shadow" x="-20%" y="-30%" width="140%" height="170%"><feDropShadow dx="0" dy="6" stdDeviation="7" flood-color="#101840" flood-opacity=".14"/></filter>
+            </defs>
+            <g fill="none" stroke="#5b6bb0" stroke-width="1.6" stroke-dasharray="4 5" opacity=".7">
+              <path d="M150 150 C198 150 196 73 244 73"/>
+              <path d="M150 150 H244"/>
+              <path d="M150 150 C198 150 196 227 244 227"/>
+            </g>
+            <circle cx="197" cy="150" r="4" fill="#5746b2"/>
+            <circle cx="197" cy="189" r="4" fill="#5746b2"/>
+            <circle cx="92" cy="150" r="60" fill="#0040dc"/>
+            <path transform="translate(62 120) scale(0.1813)" fill="#fff" d="M165.45,0c-11.55,0-22.83,1.19-33.72,3.46l-51.21,104.39V23.52C32.32,52.46,0,105.25,0,165.45c0,91.23,74.22,165.45,165.45,165.45,11.55,0,22.83-1.19,33.72-3.46l51.21-104.39v84.34c48.2-28.95,80.52-81.73,80.52-141.93C330.89,74.22,256.67,0,165.45,0Zm0,267.42c-56.23,0-101.97-45.74-101.97-101.97S109.22,63.48,165.45,63.48s101.97,45.74,101.97,101.97-45.74,101.97-101.97,101.97Z"/>
+          <g transform="translate(244 50)">
+            <rect width="140" height="46" rx="12" fill="#fff" filter="url(#ja-shadow)"/>
+            <g transform="translate(9 9)"><rect width="28" height="28" rx="7" fill="#111"/><path d="M8.5 5.5h4l3 9.5v-9.5h4v17h-4l-3-9.5v9.5h-4z" fill="#e50914"/></g>
+            <text x="48" y="29" class="cta-art__name">Netflix</text>
+          </g>
+          <g transform="translate(244 127)">
+            <rect width="140" height="46" rx="12" fill="#fff" filter="url(#ja-shadow)"/>
+            <g transform="translate(9 9)"><rect width="28" height="28" rx="7" fill="#fff" stroke="#e9ecf3"/><circle cx="14" cy="14" r="11" fill="#1db954"/><g fill="none" stroke="#111" stroke-linecap="round"><path d="M8 11.2c4.3-1.5 8.7-1.2 12.4.9" stroke-width="2.1"/><path d="M8.8 14.6c3.6-1.1 7.2-.8 10.4.9" stroke-width="1.8"/><path d="M9.6 17.8c2.9-.8 5.7-.6 8.2.7" stroke-width="1.5"/></g></g>
+            <text x="48" y="29" class="cta-art__name">Spotify</text>
+          </g>
+          <g transform="translate(244 204)">
+            <rect width="140" height="46" rx="12" fill="#fff" filter="url(#ja-shadow)"/>
+            <g transform="translate(9 9)"><rect width="28" height="28" rx="7" fill="#fff" stroke="#e9ecf3"/><rect x="3" y="7" width="22" height="14" rx="4.5" fill="#ff0033"/><path d="M11.5 10.5v7l6-3.5z" fill="#fff"/></g>
+            <text x="48" y="29" class="cta-art__name">YouTube</text>
+          </g>
+          </svg>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="how" id="how" aria-labelledby="how-title">
     <div class="container">
       <div class="section-head">
-        <h2>How it works</h2>
-        <p class="lead">Two sides, one simple loop. Pick yours.</p>
+        <h2 id="how-title">Two sides, one simple loop. Pick yours.</h2>
       </div>
 
       <%# Pixel icons (owner's reference style), used by How it works, the features and the share banner: a grid
@@ -160,19 +211,19 @@
 
   <%# Share banner: a one-line pitch to list a plan, Get started (sign-up dialog, or the Share page when signed
       in) and a large black pixel icon: an armchair with a plus, an empty seat to fill. %>
-  <section class="share-cta" id="share" aria-labelledby="share-cta-title">
+  <section class="cta-banner cta-banner--share" id="share" aria-labelledby="share-cta-title">
     <div class="container">
-      <div class="share-cta__panel">
-        <div class="share-cta__copy">
+      <div class="cta-banner__panel">
+        <div class="cta-banner__copy">
           <h2 id="share-cta-title">Your empty seats can pay for your plan</h2>
           <p>Get paid back for every empty seat.</p>
           <% if (user) { %>
-            <a class="btn btn--dark share-cta__btn" href="/home/share">Get started</a>
+            <a class="btn btn--dark cta-banner__btn" href="/home/share">Get started</a>
           <% } else { %>
-            <a class="btn btn--dark share-cta__btn" href="/?auth=signup" data-auth="signup">Get started</a>
+            <a class="btn btn--dark cta-banner__btn" href="/?auth=signup" data-auth="signup">Get started</a>
           <% } %>
         </div>
-        <span class="share-cta__icon" aria-hidden="true"><%- pixel('seat') %></span>
+        <span class="cta-banner__icon" aria-hidden="true"><%- pixel('seat') %></span>
       </div>
     </div>
   </section>

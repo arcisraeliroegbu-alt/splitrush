@@ -149,9 +149,9 @@ h3 { font-size: var(--fs-h3); font-weight: 500; line-height: 1.4; letter-spacing
   position: relative;
   padding: clamp(32px, 4.5vw, 72px) 0 calc(var(--space-4) + var(--cards-overlap));
   border-radius: 0 0 var(--hero-r) var(--hero-r); text-align: center; color: var(--black);
-  background:
-    radial-gradient(ellipse 55% 100% at 50% 0%, rgba(234, 243, 255, .85) 0%, rgba(234, 243, 255, 0) 100%),
-    linear-gradient(180deg, #dce1f6 0%, #e5eafa 25%, #e9eefb 40%, #eff3fd 55%, #f6f8fe 80%, #fbfcff 100%);
+  /* The owner's gradient artwork (bf.svg → its embedded image), stretched over the whole hero; the
+     colour underneath shows only while it loads. */
+  background: #e5eafa url("/images/hero-bg/hero-gradient.png") center / cover no-repeat;
 }
 .hero__inner { display: flex; flex-direction: column; align-items: center; }
 /* At most 67px on desktop; scales down with the screen. */
@@ -237,6 +237,7 @@ h3 { font-size: var(--fs-h3); font-weight: 500; line-height: 1.4; letter-spacing
    join / host switch (soft shadow), then light-grey rounded step cards with a numbered white circle,
    a title and left-aligned text (style after the owner's reference). */
 .how { padding: 0 0 var(--section-y); background: var(--white); }
+.how .section-head { margin-bottom: var(--space-3); }   /* the heading sits close to the join / host switch */
 
 .switch {
   display: flex; width: max-content; max-width: 100%; margin: 0 auto 48px;
@@ -285,28 +286,36 @@ h3 { font-size: var(--fs-h3); font-weight: 500; line-height: 1.4; letter-spacing
 .feature p { max-width: 380px; }
 
 /* ---------- FAQ ---------- */
-/* ---------- Share banner (before the FAQ) ----------
-   A soft peach panel (a light tint of the owner's orange-red #ff492c): the heading, a one-line pitch and a dark,
-   fully rounded Get started on the left; a large black pixel icon (an armchair with a plus) on the right. */
-.share-cta { padding: 0 0 var(--section-y); }
-.share-cta__panel {
-  display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: clamp(32px, 4vw, 64px);
-  padding: clamp(32px, 5vw, 80px) clamp(24px, 4vw, 56px); border-radius: 24px;
-  background: color-mix(in srgb, #ff492c 28%, var(--white));
+/* ---------- Banners: join (light blue, above How it works) and share (peach, before the FAQ) ----------
+   A full-colour panel with square corners: a one-line heading and line and a dark, fully rounded button on the
+   left; on the right the join banner's illustration or the share banner's large
+   black pixel icon. Stacks on phones. */
+.cta-banner { padding: 0 0 var(--section-y); }
+.cta-banner__panel {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: clamp(24px, 4vw, 56px);
+  padding: clamp(16px, 2vw, 24px) clamp(24px, 3.5vw, 48px);
+  aspect-ratio: 1347 / 376;   /* the owner's reference banner shape (about 3.6:1); grows if the content needs more */
 }
-.share-cta__copy h2 { font-size: var(--fs-h2); line-height: 1.25; text-align: left; }
-.share-cta__copy p { margin-top: var(--space-2); color: var(--gray-900); font-size: var(--fs-lead); line-height: 1.5; }
+/* Join: the copy takes what its one-line heading needs; the illustration (SplitRush linked to three services)
+   sits on the right, sized to fill most of the banner's height. */
+.cta-banner--join .cta-banner__panel { grid-template-columns: auto minmax(0, 1fr); }
+.cta-banner__art { width: min(100%, 28vw); aspect-ratio: 370 / 224; justify-self: end; }
+.cta-banner__art svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.cta-art__name { fill: var(--black); font: 600 15px var(--font); }
+.cta-banner--join .cta-banner__panel { background: #c2e7ff; }   /* owner's light blue */
+.cta-banner--share .cta-banner__panel { background: color-mix(in srgb, #ff492c 28%, var(--white)); }
+.cta-banner__copy h2 { font-size: var(--fs-h2); line-height: 1.25; text-align: left; }
+.cta-banner__copy p { margin-top: var(--space-1); color: var(--gray-900); font-size: var(--fs-lead); line-height: 1.5; }
 .btn--dark { background: var(--black); border-color: var(--black); color: var(--white); }
 .btn--dark:hover { background: var(--ink-800); border-color: var(--ink-800); }
-.share-cta__btn { margin-top: var(--space-4); height: 52px; padding: 0 32px; border-radius: var(--r-pill); }
-.share-cta__icon { display: block; width: clamp(140px, 16vw, 220px); aspect-ratio: 1; color: var(--black); }
-.share-cta__icon svg { display: block; width: 100%; height: 100%; fill: currentColor; }
+.cta-banner__btn { margin-top: var(--space-3); height: 52px; padding: 0 32px; border-radius: var(--r-pill); }
+.cta-banner__icon { display: block; width: clamp(120px, 13vw, 180px); aspect-ratio: 1; color: var(--black); }
+.cta-banner__icon svg { display: block; width: 100%; height: 100%; fill: currentColor; }
 @media (max-width: 760px) {
-  .share-cta__panel { grid-template-columns: 1fr; }
-  .share-cta__icon { order: -1; width: 112px; }   /* phones: the icon above the copy */
-}
-@media (max-width: 760px) {
-  .share-cta__btn { width: 100%; }
+  .cta-banner__panel, .cta-banner--join .cta-banner__panel { grid-template-columns: 1fr; aspect-ratio: auto; }   /* phones: stacked, natural height */
+  .cta-banner--join .cta-banner__copy h2 { font-size: clamp(20px, 5.6vw, 28px); }   /* keeps the join heading on one line */
+  .cta-banner__art { width: min(100%, 360px); justify-self: center; }   /* phones: under the button */
+  .cta-banner__icon { order: -1; width: 96px; }   /* phones: the share icon above the copy */
 }
 
 .faq { padding: 0 0 var(--section-y); }
@@ -393,10 +402,12 @@ h3 { font-size: var(--fs-h3); font-weight: 500; line-height: 1.4; letter-spacing
   flex: 0 0 calc((100% - 48px) / 3); scroll-snap-align: start;
   display: flex; flex-direction: column; overflow: hidden;
   border: 0; border-radius: var(--r-card); background: var(--white);
-  transition: box-shadow .2s ease-out, transform .2s ease-out;
+  outline: 2px solid transparent; outline-offset: -2px;   /* hover: a blue outline just inside the edge (no shadow) */
+  transition: outline-color .15s ease-out;
 }
-.adv__card:hover { box-shadow: 0 16px 40px rgba(17, 17, 18, .08); transform: translateY(-2px); }
-.adv__copy { display: grid; gap: 8px; padding: 24px 24px 28px; text-align: left; justify-items: start; }
+.adv__card:hover { outline-color: var(--brand-600); }
+/* The text under the picture sits on light grey, down to the bottom of the card. */
+.adv__copy { flex: 1; display: grid; align-content: start; gap: 8px; padding: 24px 24px 28px; text-align: left; justify-items: start; background: var(--gray-50); }
 .adv__copy h3 { font-size: 17px; font-weight: 600; letter-spacing: .01em; text-transform: uppercase; color: var(--black); }
 .adv__copy p { color: var(--gray-500); font-size: 16px; line-height: 1.4; }
 
