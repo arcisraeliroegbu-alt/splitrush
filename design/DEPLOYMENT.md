@@ -32,9 +32,15 @@ Render (render.staging.yaml / render.yaml, autoDeployTrigger: checksPass)
 | Staging | `staging` | `splitrush-staging` | `splitrush-staging-db` | staging |
 | Production | `main` | `splitrush` | `splitrush-db` | production |
 
-Staging and production each have their own database, secrets, Paystack keys (test vs live) and disk, and
-their own Blueprint file: `render.staging.yaml` (staging) and `render.yaml` (production). Creating one never
+Staging and production each have their own database, secrets and Paystack keys (test vs live), and their
+own Blueprint file: `render.staging.yaml` (staging) and `render.yaml` (production). Creating one never
 creates or bills the other.
+
+**Staging runs on Render's free plans** (owner decision, 13 December 2026): no pre-deploy step, so its start
+command is `npm run db:deploy && npm start` (same command and checks; a failure means the new version never
+starts); no disk, so uploads are lost on each redeploy; it sleeps after about 15 idle minutes (the next
+request wakes it in about a minute, and jobs pause meanwhile); the free database expires after Render's
+free-tier limit and has no backups. Production is paid and uses the pre-deploy step and the disk.
 
 ---
 
@@ -63,7 +69,7 @@ in this repository.**
 | `APP_ENV` | `staging` | `production` | from render.yaml; the database is stamped with it |
 | `DATABASE_URL` | from database | from database | Render's **internal** URL (render.yaml `fromDatabase`) |
 | `DATABASE_SSL` | `require` | `require` | encrypted; Render's internal certificates can't be verified |
-| `UPLOADS_ROOT` | `/var/data/uploads` | `/var/data/uploads` | on the persistent disk |
+| `UPLOADS_ROOT` | not set (no disk on free) | `/var/data/uploads` | on the persistent disk |
 | `APP_URL` | `https://<staging>.onrender.com` | `https://<your domain>` | you type it |
 | `JWT_SECRET` | generated | generated | Render generates it |
 | `PAYMENT_PROVIDER` | `paystack` | `paystack` | |
@@ -115,19 +121,19 @@ bank numbers unreadable; changing the second stops duplicate-account detection f
 
 ## 3. First-time setup on Render (staging first, then production)
 
-Costs: the pre-deploy step and the disk need a **paid web service**, and backups/recovery need a **paid
-database**. Free databases have no recovery at all.
+Costs: staging is free. For production, the pre-deploy step and the disk need a **paid web service**, and
+backups/recovery need a **paid database**. Free databases have no recovery at all. Render asks for a card
+(billed in US dollars) before creating anything paid.
 
 1. **GitHub:**
    - The repository, a `staging` branch and the "tests" workflow (GitHub → Actions) are in place; the workflow passes.
 2. **Render account:** sign up, then connect your GitHub account (Render asks for access to this repository).
 3. **Apply the staging Blueprint:**
-   - Render Dashboard → New → Blueprint → choose the repository, and set **Blueprint Path** to `render.staging.yaml`. Render lists 1 web service, 1 database and 1 disk.
-   - Pick **plans**: a paid web service (pre-deploy and disk need it); the database plan is your choice for staging.
+   - Render Dashboard → New → Blueprint → choose the repository, and set **Blueprint Path** to `render.staging.yaml`. Render lists 1 free web service and 1 free database.
    - Type every `sync: false` value (§2) with **test** Paystack keys.
    - The region is Frankfurt (closest to Nigeria). It can't be changed later.
    - Production later: the same with the default path `render.yaml`, live keys, and a paid database.
-4. **First deploy:** Render builds, then the pre-deploy runs `npm run db:deploy`. On the new, empty database it creates the schema from `schema.sql` and stamps the environment. Watch the deploy log for `Created the schema and recorded … migrations` and `[startup] database … ready (staging)`.
+4. **First deploy:** Render builds, then `npm run db:deploy` runs (staging: as the start command begins; production: as the pre-deploy step). On the new, empty database it creates the schema from `schema.sql` and stamps the environment. Watch the deploy log for `Created the schema and recorded … migrations` and `[startup] database … ready (staging)`.
 5. **Check staging** with §8.
 6. **Webhooks:**
    - **Paystack:** Dashboard → Settings → API Keys & Webhooks. Set the test-mode URL to `https://<staging>/api/webhooks/paystack` and the live-mode URL to `https://<production domain>/api/webhooks/paystack`.
@@ -345,9 +351,8 @@ After every production deploy (✓ quick, ★ also after setup changes):
 
 ## 12. Still open before launch (manual)
 
-- Create the Render workspace, services, databases and disks; choose paid plans.
-- Run the GitHub workflow once and confirm it passes.
-- Verify on staging: the SSL check, the disk check, a Paystack test top-up, and a full restore drill (§7.3–7.4).
+- Create the Render workspace and the staging Blueprint (free), then production (paid service, database and disk).
+- Verify on staging: the SSL check and a Paystack test top-up. Staging is free (no disk, no backups), so do the disk check and a full restore drill (§7.3–7.4) on production before opening it to the public.
 - Set up a regular off-Render export copy (§7.1).
 - Decide whether production needs a Pro workspace (7-day PITR) or Hobby (3-day).
 - Verify a sending domain in Resend and set `EMAIL_FROM` on it (§3 step 6).
