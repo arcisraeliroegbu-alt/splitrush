@@ -1,11 +1,11 @@
-# Render Blueprint for SplitRush: staging and production, each with its own database and disk.
+# Render Blueprint for SplitRush PRODUCTION only (its own database and disk). Staging is a separate
+# Blueprint in render.staging.yaml, so each can be created and billed on its own.
 # Read design/DEPLOYMENT.md first. NO SECRETS IN THIS FILE: every `sync: false` value is typed into the
 # Render Dashboard when the Blueprint is first applied (and later under Environment).
 #
 # Each deploy: build -> pre-deploy (`npm run db:deploy`: migrations, once, on a separate instance; a failure cancels
 # the deploy and the previous version keeps serving) -> start -> /health must answer 200 before traffic
-# moves. Staging deploys from the `staging` branch, production from `main`, each only after the GitHub
-# checks (.github/workflows/test.yml) pass.
+# moves. Production deploys from `main`, only after the GitHub checks (.github/workflows/test.yml) pass.
 #
 # Plans are not set here: choose them in the Dashboard. Pre-deploy commands and disks need a PAID web
 # service, and backups/point-in-time recovery need a PAID database (never the free one).
@@ -86,81 +86,9 @@ services:
       - key: SENTRY_ENVIRONMENT
         value: production
 
-  - type: web
-    runtime: node
-    name: splitrush-staging
-    region: frankfurt
-    branch: staging
-    autoDeployTrigger: checksPass
-    buildCommand: npm ci --omit=dev
-    preDeployCommand: npm run db:deploy
-    startCommand: npm start
-    healthCheckPath: /health
-    numInstances: 1
-    disk:
-      name: uploads-staging
-      mountPath: /var/data
-      sizeGB: 1
-    envVars:
-      - key: NODE_ENV
-        value: production             # same code paths as production (secure cookies, no dev switches)
-      - key: APP_ENV
-        value: staging
-      - key: NODE_VERSION
-        value: "22"
-      - key: DATABASE_URL
-        fromDatabase:
-          name: splitrush-staging-db
-          property: connectionString
-      - key: DATABASE_SSL
-        value: require
-      - key: UPLOADS_ROOT
-        value: /var/data/uploads
-      - key: RUN_JOBS
-        value: "true"
-      - key: APP_URL                  # e.g. https://splitrush-staging.onrender.com
-        sync: false
-      - key: JWT_SECRET
-        generateValue: true
-      - key: PAYMENT_PROVIDER
-        value: paystack
-      - key: SEAT_BANK_TRANSFER_ENABLED
-        value: "false"
-      - key: WALLET_CHECKOUT_ENABLED
-        value: "true"
-      - key: PAYOUTS_ENABLED
-        value: "true"
-      - key: DEV_SHOW_EMAIL_CODES
-        value: "false"
-      - key: PAYSTACK_SECRET_KEY      # sk_test_... (staging never uses live keys)
-        sync: false
-      - key: PAYSTACK_WEBHOOK_SIGNING_SECRET
-        sync: false
-      - key: PAYSTACK_DVA_PREFERRED_BANK
-        value: test-bank
-      - key: SUBSCRIPTION_CREDENTIALS_KEY   # a DIFFERENT key from production
-        sync: false
-      - key: PAYOUT_FINGERPRINT_KEY
-        sync: false
-      - key: RESEND_API_KEY
-        sync: false
-      - key: EMAIL_FROM
-        sync: false
-      - key: RESEND_TEST_RECIPIENT
-        sync: false
-      - key: SENTRY_DSN
-        sync: false
-      - key: SENTRY_ENVIRONMENT
-        value: staging
-
 databases:
   - name: splitrush-db
     databaseName: splitrush
     user: splitrush
     region: frankfurt
     ipAllowList: []                   # reachable only from Render services in this region (internal URL)
-  - name: splitrush-staging-db
-    databaseName: splitrush_staging
-    user: splitrush
-    region: frankfurt
-    ipAllowList: []

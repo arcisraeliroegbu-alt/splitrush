@@ -1,0 +1,87 @@
+# Render Blueprint for SplitRush STAGING only (Paystack test mode, no real money). Production is in
+# render.yaml, a separate Blueprint, so creating staging never creates (or bills) production.
+# In Render: New -> Blueprint -> this repository -> Blueprint Path: render.staging.yaml.
+# Read design/DEPLOYMENT.md first. NO SECRETS IN THIS FILE: every `sync: false` value is typed into the
+# Render Dashboard when the Blueprint is first applied (and later under Environment).
+#
+# Each deploy: build -> pre-deploy (`npm run db:deploy`: migrations, once, on a separate instance; a failure
+# cancels the deploy and the previous version keeps serving) -> start -> /health must answer 200 before
+# traffic moves. Deploys from the `staging` branch, only after the GitHub checks pass.
+#
+# Plans are not set here: choose them in the Dashboard. Pre-deploy commands and disks need a PAID web
+# service, and backups need a PAID database.
+
+services:
+  - type: web
+    runtime: node
+    name: splitrush-staging
+    region: frankfurt                 # closest Render region to Nigeria; cannot be changed later
+    branch: staging
+    autoDeployTrigger: checksPass
+    buildCommand: npm ci --omit=dev
+    preDeployCommand: npm run db:deploy
+    startCommand: npm start
+    healthCheckPath: /health
+    numInstances: 1                   # a service with a disk can't run more than one instance
+    disk:
+      name: uploads-staging
+      mountPath: /var/data
+      sizeGB: 1
+    envVars:
+      - key: NODE_ENV
+        value: production             # same code paths as production (secure cookies, no dev switches)
+      - key: APP_ENV
+        value: staging
+      - key: NODE_VERSION
+        value: "22"
+      - key: DATABASE_URL
+        fromDatabase:
+          name: splitrush-staging-db
+          property: connectionString
+      - key: DATABASE_SSL
+        value: require
+      - key: UPLOADS_ROOT
+        value: /var/data/uploads
+      - key: RUN_JOBS
+        value: "true"
+      - key: APP_URL                  # e.g. https://splitrush-staging.onrender.com (no trailing slash)
+        sync: false
+      - key: JWT_SECRET
+        generateValue: true
+      - key: PAYMENT_PROVIDER
+        value: paystack
+      - key: SEAT_BANK_TRANSFER_ENABLED
+        value: "false"
+      - key: WALLET_CHECKOUT_ENABLED
+        value: "true"
+      - key: PAYOUTS_ENABLED
+        value: "true"
+      - key: DEV_SHOW_EMAIL_CODES
+        value: "false"
+      - key: PAYSTACK_SECRET_KEY      # sk_test_... (staging never uses live keys)
+        sync: false
+      - key: PAYSTACK_WEBHOOK_SIGNING_SECRET   # test-mode whsec_...
+        sync: false
+      - key: PAYSTACK_DVA_PREFERRED_BANK
+        value: test-bank
+      - key: SUBSCRIPTION_CREDENTIALS_KEY   # base64 32 bytes; a DIFFERENT key from production and local
+        sync: false
+      - key: PAYOUT_FINGERPRINT_KEY         # 32+ random characters; different from production
+        sync: false
+      - key: RESEND_API_KEY
+        sync: false
+      - key: EMAIL_FROM                     # SplitRush <onboarding@resend.dev> is fine on staging...
+        sync: false
+      - key: RESEND_TEST_RECIPIENT          # ...with this set to the email your Resend account uses
+        sync: false
+      - key: SENTRY_DSN                     # optional on staging (a warning only)
+        sync: false
+      - key: SENTRY_ENVIRONMENT
+        value: staging
+
+databases:
+  - name: splitrush-staging-db
+    databaseName: splitrush_staging
+    user: splitrush
+    region: frankfurt
+    ipAllowList: []                   # reachable only from Render services in this region (internal URL)
