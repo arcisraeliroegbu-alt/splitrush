@@ -36,8 +36,26 @@
           <ul class="notif__list" data-notif-list><li class="notif__empty">Loading…</li></ul>
         </div>
       </div>
-      <a class="dashboard-avatar" href="/home/settings" aria-label="Settings for <%= user.full_name %>"<% if (activeNav === 'settings') { %> aria-current="page"<% } %>><%- include('avatar', { id: user.id, size: 40 }) %></a>
-      <button class="dashboard-logout" type="button" data-logout>Log out</button>
+      <%# Account menu (owner, 2026-12-13): the avatar opens a dropdown with the member's name and email, then
+          My subs, Transactions, Settings and a red Log out. Opened by dashboard-shared.js (which also logs out). %>
+      <div class="account-menu" data-account-menu>
+        <button class="account-menu__toggle" type="button" aria-expanded="false" aria-controls="account-menu-panel" aria-label="Account menu" data-account-toggle>
+          <span class="dashboard-avatar"><%- include('avatar', { id: user.id, size: 40 }) %></span>
+          <svg class="account-menu__chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+        </button>
+        <div class="account-menu__panel" id="account-menu-panel" data-account-panel hidden>
+          <div class="account-menu__who">
+            <strong><%= user.full_name %></strong>
+            <span><%= user.email %></span>
+          </div>
+          <ul class="account-menu__list">
+            <li><a href="/home/subs"<% if (activeNav === 'subs') { %> aria-current="page"<% } %>>My subs</a></li>
+            <li><a href="/home/transactions"<% if (activeNav === 'transactions') { %> aria-current="page"<% } %>>Transactions</a></li>
+            <li><a href="/home/settings"<% if (activeNav === 'settings') { %> aria-current="page"<% } %>>Settings</a></li>
+            <li class="account-menu__end"><button class="account-menu__logout" type="button" data-logout>Log out</button></li>
+          </ul>
+        </div>
+      </div>
     </div>
   </div>
 </header>

@@ -42,6 +42,9 @@
   /* Type scale (design/DESIGN.md §3): Figtree 400/500/600. Mobile sizes below 768px are set in the
      @media block after :root. */
   --font: "Figtree", "Segoe UI", Helvetica, Arial, sans-serif;
+  /* Money amounts on subscription and wallet cards (owner, 2026-12-13): Inter 700 for the big amounts,
+     Inter 400 for the light ones (period, crossed-out price, pending line). */
+  --font-money: "Inter", "Segoe UI", Helvetica, Arial, sans-serif;
   --fs-display: 64px;   /* hero headline (H1) */
   --fs-h2-lg: 48px;     /* large section headline */
   --fs-h2: 32px;        /* standard section heading */

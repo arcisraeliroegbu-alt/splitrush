@@ -10,11 +10,28 @@
 .dashboard-nav__icon{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}  /* outline icons (dashboard-header.ejs) */
 .dashboard-nav__account{display:flex;align-items:center;gap:12px}
 .dashboard-avatar{display:grid;place-items:center;flex:none;width:40px;height:40px;border-radius:50%}
-a.dashboard-avatar{text-decoration:none;transition:box-shadow var(--ease)}  /* links to Settings */
-a.dashboard-avatar:hover,a.dashboard-avatar[aria-current=page]{box-shadow:0 0 0 2px var(--brand-600)}
-a.dashboard-avatar:focus-visible{outline:3px solid var(--brand-200);outline-offset:2px}
-.dashboard-logout{padding:8px 0;border:0;border-bottom:2px solid transparent;background:none;font-size:.875rem;font-weight:600;cursor:pointer}
-.dashboard-logout:hover{border-color:var(--magenta-dark);color:var(--magenta-dark)}
+/* Account menu: avatar + chevron opens a dropdown (name, email, My subs, Transactions, Settings). */
+.account-menu{position:relative}
+.account-menu__toggle{display:flex;align-items:center;gap:4px;padding:0;border:0;border-radius:var(--r-pill);background:none;color:var(--gray-900);cursor:pointer}
+.account-menu__toggle .dashboard-avatar{transition:box-shadow var(--ease)}
+.account-menu__toggle:hover .dashboard-avatar,.account-menu__toggle[aria-expanded=true] .dashboard-avatar{box-shadow:0 0 0 2px var(--brand-600)}
+.account-menu__toggle:focus-visible{outline:3px solid var(--brand-200);outline-offset:2px}
+.account-menu__chevron{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;transition:transform var(--ease)}
+.account-menu__toggle[aria-expanded=true] .account-menu__chevron{transform:rotate(180deg)}
+.account-menu__panel[hidden]{display:none!important}
+.account-menu__panel{position:absolute;top:calc(100% + 10px);right:0;z-index:2100;width:min(280px,calc(100vw - 24px));padding:8px;border:1px solid var(--gray-100);border-radius:var(--r-card);background:var(--white);box-shadow:0 12px 32px rgba(17,17,18,.14)}
+.account-menu__who{display:grid;gap:2px;padding:10px 12px 12px;margin-bottom:6px;border-bottom:1px solid var(--gray-100);min-width:0}
+.account-menu__who strong{color:var(--gray-900);font-size:.9375rem;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.account-menu__who span{color:var(--gray-500);font-size:.8125rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.account-menu__list{display:grid;margin:0;padding:0;list-style:none}
+.account-menu__list a{display:block;padding:10px 12px;border-radius:10px;color:var(--gray-900);font-size:.9375rem;font-weight:500;text-decoration:none}
+.account-menu__list a:hover,.account-menu__list a[aria-current=page]{background:var(--page-inner);color:var(--brand-600)}
+.account-menu__list a:focus-visible{outline:3px solid var(--brand-200);outline-offset:-3px}
+.account-menu__end{margin-top:6px;padding-top:6px;border-top:1px solid var(--gray-100)}
+.account-menu__logout{display:block;width:100%;padding:10px 12px;border:0;border-radius:10px;background:none;color:var(--danger-700);font:500 .9375rem/1.5 var(--font);text-align:left;cursor:pointer}
+.account-menu__logout:hover:not(:disabled){background:var(--danger-100)}
+.account-menu__logout:focus-visible{outline:3px solid var(--brand-200);outline-offset:-3px}
+.account-menu__logout:disabled{opacity:.6;cursor:wait}
 /* Reusable centered content container for everything below the dashboard header (header stays full-width). */
 .dashboard-page .container{width:55%;max-width:920px;margin-left:auto;margin-right:auto;box-sizing:border-box;padding-left:16px;padding-right:16px}
 @media(max-width:1024px){.dashboard-page .container{width:88%}}
@@ -60,6 +77,9 @@ a.dashboard-avatar:focus-visible{outline:3px solid var(--brand-200);outline-offs
    the heading's line, on the right, disabled at each end of the row. */
 .offer-rail__head{align-items:flex-end}
 .offer-rail__arrows{display:flex;flex:none;gap:10px}
+/* Phones swipe the row: no arrows; the subheading stays on one line (owner, 2026-12-13). */
+.offer-rail__heading{min-width:0}
+@media(max-width:760px){.offer-rail__arrows{display:none}.offer-rail__sub{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}}
 .offer-rail__arrow{display:grid;place-items:center;width:44px;height:44px;border:1px solid var(--gray-100);border-radius:50%;background:var(--white);color:var(--black);cursor:pointer;transition:background-color .15s ease-out,color .15s ease-out,border-color .15s ease-out}
 .offer-rail__arrow:hover:not(:disabled){border-color:var(--brand-600);background:var(--brand-600);color:var(--white)}
 .offer-rail__arrow:disabled{opacity:.35;cursor:default}
@@ -138,51 +158,48 @@ a.dashboard-avatar:focus-visible{outline:3px solid var(--brand-200);outline-offs
 .dashboard-wallet__main{min-width:0}
 .dashboard-wallet__label{margin-bottom:6px;color:var(--gray-900);font-size:.9375rem;font-weight:500}
 .dashboard-wallet__balance-row{display:flex;align-items:center;gap:14px}
-.dashboard-wallet__balance{color:var(--gray-900);font:600 clamp(2.25rem,6vw,3.5rem)/1 var(--font);letter-spacing:-.04em;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.dashboard-wallet__balance{color:var(--gray-900);font:700 clamp(2.25rem,6vw,3.5rem)/1 var(--font-money);letter-spacing:-.04em;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
 .dashboard-wallet__kobo{font-size:.4em;letter-spacing:0}
 .dashboard-wallet__eye{display:grid;place-items:center;flex:none;width:44px;height:44px;padding:0;border:0;border-radius:50%;background:transparent;color:var(--gray-900);cursor:pointer;transition:background-color var(--ease)}
 .dashboard-wallet__eye:hover{background:rgba(255,255,255,.6)}
 .dashboard-wallet__eye svg{width:28px;height:28px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .dashboard-wallet__eye-hidden,.dashboard-wallet__eye[aria-pressed=true] .dashboard-wallet__eye-shown{display:none}
 .dashboard-wallet__eye[aria-pressed=true] .dashboard-wallet__eye-hidden{display:block}
-.dashboard-wallet__pending{margin-top:10px;color:var(--gray-900);font-size:.875rem}
+.dashboard-wallet__pending{margin-top:10px;font-family:var(--font-money);font-weight:400;color:var(--gray-900);font-size:.875rem}
 .dashboard-wallet__pending:empty{display:none}
 .dashboard-wallet__fund{display:inline-flex;align-items:center;justify-content:center;gap:10px;flex:none;height:56px;padding:0 32px;border:0;border-radius:var(--r-btn);background:var(--brand-600);color:var(--white);font:600 15px/1 var(--font);letter-spacing:.04em;text-transform:uppercase;cursor:pointer;transition:background-color var(--ease),border-color var(--ease)}
 .dashboard-wallet__fund svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round}
 .dashboard-wallet__fund:hover:not(:disabled){background:var(--brand-700)}
 .dashboard-wallet__fund:disabled{opacity:.6;cursor:wait}
-/* Home top row: the wallet card and the "Join a shared subscription" card side by side (stacked below 760px). */
-.dashboard-cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:clamp(14px,2vw,20px);align-items:stretch}
-/* Wallet cards (.dashboard-wallet here, .wallet-card on Earnings) are --sky-200 with dark text.
-   Home: label, balance with the eye in a white circle, then a blue Add money button underneath. */
-.dashboard-wallet--home{display:flex;flex-direction:column;justify-content:center;align-items:stretch;border:0;background:var(--sky-200);color:var(--gray-900)}
-.dashboard-wallet--home :focus-visible{outline:3px solid var(--brand-200);outline-offset:2px}
-.dashboard-wallet--home .dashboard-wallet__label{color:var(--gray-900)}
+/* Home top row: the wallet card alone, full width (owner, 2026-12-13: the "Join a shared subscription"
+   card is gone; its link is the wallet's "Join a subscription" button). */
+.dashboard-cards{display:grid;grid-template-columns:minmax(0,1fr)}
+/* Home wallet: brand blue with white text (owner, 2026-12-13). Other wallet cards (My subs, share wizard,
+   Earnings) stay --sky-200 with dark text. Label, balance with the eye in a light circle, then two
+   buttons: Add money (white) and Join a subscription (white outline) side by side, stacked on phones. */
+.dashboard-wallet--home{display:flex;flex-direction:column;justify-content:center;align-items:stretch;border:0;background:var(--brand-600);color:var(--white)}
+.dashboard-wallet--home :focus-visible{outline:3px solid var(--white);outline-offset:2px}
+.dashboard-wallet--home .dashboard-wallet__label{color:var(--white)}
 .dashboard-wallet--home{padding:clamp(24px,3vw,32px)}
-.dashboard-wallet--home .dashboard-wallet__balance{color:var(--gray-900);font-size:clamp(1.875rem,2.6vw,2.5rem);white-space:nowrap;overflow-wrap:normal}
+.dashboard-wallet--home .dashboard-wallet__balance{color:var(--white);font-size:clamp(1.875rem,2.6vw,2.5rem);white-space:nowrap;overflow-wrap:normal}
 .dashboard-wallet--home .dashboard-wallet__balance-row{flex-wrap:wrap}
-.dashboard-wallet--home .dashboard-wallet__eye{background:var(--sky-300);color:var(--gray-900)}
-.dashboard-wallet--home .dashboard-wallet__eye:hover{background:#8ed2fb}
+.dashboard-wallet--home .dashboard-wallet__eye{background:rgba(255,255,255,.18);color:var(--white)}
+.dashboard-wallet--home .dashboard-wallet__eye:hover{background:rgba(255,255,255,.3)}
 .dashboard-wallet--home .dashboard-wallet__eye svg{width:24px;height:24px}
-.dashboard-wallet--home .dashboard-wallet__pending{color:var(--gray-900)}
-.dashboard-wallet--home .dashboard-wallet__fund{margin-top:22px;border:0;background:var(--brand-600);color:var(--white)}
-.dashboard-wallet--home .dashboard-wallet__fund:hover:not(:disabled){background:var(--brand-700)}
-/* Join card: same grey and radius as the wallet; a slightly darker top band with a small notch, centred content. */
-.dashboard-join{display:flex;flex-direction:column;overflow:hidden;border-radius:var(--r-card);background:#ffe2dd;text-align:center}
-.dashboard-join__band{flex:none;height:clamp(44px,6vw,64px);background:#ffccc4}
-.dashboard-join__body{position:relative;display:grid;justify-items:center;align-content:center;gap:8px;flex:1;padding:clamp(22px,3vw,30px) clamp(20px,3vw,32px) clamp(24px,4vw,32px)}
-.dashboard-join__body::before{content:"";position:absolute;top:0;left:50%;width:76px;height:12px;border-radius:0 0 38px 38px/0 0 12px 12px;background:#ffccc4;transform:translateX(-50%)}
-.dashboard-join__title{color:var(--gray-900);font-size:clamp(1.25rem,2.2vw,1.5rem);letter-spacing:-.02em}
-.dashboard-join__text{max-width:34ch;color:var(--gray-500);font-size:.9375rem;line-height:1.5}
-.dashboard-join__add{display:grid;place-items:center;width:56px;height:56px;margin-top:10px;border-radius:50%;background:var(--brand-600);color:var(--white);transition:background-color var(--ease)}
-.dashboard-join__add:hover{background:var(--brand-700)}
-.dashboard-join__add:focus-visible{outline:3px solid var(--brand-200);outline-offset:3px}
-.dashboard-join__add svg{width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round}
-@media(max-width:760px){.dashboard-cards{grid-template-columns:1fr}}
+.dashboard-wallet--home .dashboard-wallet__pending{color:var(--white)}
+.dashboard-wallet__actions{display:flex;flex-wrap:wrap;gap:12px;margin-top:22px}
+.dashboard-wallet--home .dashboard-wallet__fund{border:2px solid var(--white);background:var(--white);color:var(--brand-600)}
+.dashboard-wallet--home .dashboard-wallet__fund:hover:not(:disabled){border-color:var(--sky-200);background:var(--sky-200)}
+.dashboard-wallet__join{display:inline-flex;align-items:center;justify-content:center;flex:none;height:56px;padding:0 32px;border:2px solid var(--white);border-radius:var(--r-btn);background:transparent;color:var(--white);font:600 15px/1 var(--font);letter-spacing:.04em;text-transform:uppercase;text-decoration:none;transition:background-color var(--ease)}
+.dashboard-wallet__join:hover{background:rgba(255,255,255,.14)}
 
 @media(max-width:560px){
   .dashboard-wallet{flex-direction:column;align-items:stretch;gap:20px}
-  .dashboard-wallet__fund{width:100%;height:52px}}
+  .dashboard-wallet__fund{width:100%;height:52px}
+  /* Home: the two wallet buttons share one line on phones (owner, 2026-12-13): equal halves, one line of
+     text each ("Join a sub" is short enough). */
+  .dashboard-wallet__actions{flex-wrap:nowrap;gap:10px}
+  .dashboard-wallet__actions .dashboard-wallet__fund,.dashboard-wallet__join{flex:1 1 0;min-width:0;width:auto;height:52px;padding:0 10px;font-size:14px;line-height:1;letter-spacing:.02em;text-align:center;white-space:nowrap}}
 
 /* Recent Transactions */
 .dashboard-tx{display:grid}

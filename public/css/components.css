@@ -687,9 +687,9 @@
 .price { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-top: 8px; }
 .price__main { display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px 8px; min-width: 0; white-space: nowrap; }
 .price__main > *, .price__off { flex-shrink: 0; }
-.price__cur { font-size: 22px; font-weight: 600; line-height: 1; color: var(--gray-900); }
-.price strong { font-size: 44px; font-weight: 700;   /* bold: owner exception to the 600 cap (2026-12-06) */ letter-spacing: -.03em; line-height: 1; font-variant-numeric: tabular-nums; padding-right: .06em; }
-.price__per, .price s { font-size: 18px; line-height: 1; color: var(--gray-900); font-variant-numeric: tabular-nums; }
+.price__cur { font-family: var(--font-money); font-size: 22px; font-weight: 700; line-height: 1; color: var(--gray-900); }
+.price strong { font-family: var(--font-money); font-size: 44px; font-weight: 700;   /* bold: owner exception to the 600 cap (2026-12-06) */ letter-spacing: -.03em; line-height: 1; font-variant-numeric: tabular-nums; padding-right: .06em; }
+.price__per, .price s { font-family: var(--font-money); font-weight: 400; font-size: 18px; line-height: 1; color: var(--gray-900); font-variant-numeric: tabular-nums; }
 .price s { margin-left: 8px; }
 .price__off {
   flex-shrink: 0;

@@ -306,6 +306,24 @@
     });
   }
 
+  // Header: account menu (avatar → name, email, My subs, Transactions, Settings). Closes on an outside
+  // click or Escape; opening it closes the notifications panel and the other way round.
+  const accountRoot = document.querySelector('[data-account-menu]');
+  if (accountRoot) {
+    const accountToggle = accountRoot.querySelector('[data-account-toggle]');
+    const accountPanel = accountRoot.querySelector('[data-account-panel]');
+    const closeAccount = () => { accountPanel.hidden = true; accountToggle.setAttribute('aria-expanded', 'false'); };
+    accountToggle.addEventListener('click', () => {
+      const open = accountPanel.hidden;
+      accountPanel.hidden = !open;
+      accountToggle.setAttribute('aria-expanded', String(open));
+    });
+    document.addEventListener('click', (event) => { if (!accountRoot.contains(event.target)) closeAccount(); });
+    document.addEventListener('keydown', (event) => {
+      if (event.key === 'Escape' && !accountPanel.hidden) { closeAccount(); accountToggle.focus(); }
+    });
+  }
+
   // Header: notifications bell (GET /api/notifications; links are built by the server from our own ids).
   const notifRoot = document.querySelector('[data-notifications]');
   if (notifRoot) {

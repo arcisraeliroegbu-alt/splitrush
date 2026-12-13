@@ -73,7 +73,7 @@ White text is **not** readable on `#F01DD8`, so text, borders behind text and bu
 
 ## 3. Typography
 
-**Font:** Figtree (Google Fonts), weights 400, 500, 600 and 700. **Semibold (600) is the heaviest weight, except H1 and H2 (700).**
+**Font:** Figtree (Google Fonts), weights 400, 500, 600 and 700. **Semibold (600) is the heaviest weight, except H1 and H2 (700).** **Money on subscription and wallet cards uses Inter** (`--font-money`): Inter 700 for the big amounts, Inter 400 for the light ones (period, crossed-out price, pending line); owner decision 2026-12-13.
 
 ```html
 <link rel="preconnect" href="https://fonts.googleapis.com">

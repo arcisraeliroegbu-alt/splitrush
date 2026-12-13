@@ -28,22 +28,15 @@
             <div class="dashboard-wallet__balance-row">
               <h2 class="dashboard-wallet__balance" data-wallet-balance>Loading…</h2>
               <button class="dashboard-wallet__eye" type="button" data-balance-toggle aria-pressed="false" aria-label="Hide balance">
-                <svg class="dashboard-wallet__eye-shown" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10c2.4 3 5.4 4.5 9 4.5s6.6-1.5 9-4.5"/><path d="m5.5 12.6-1.6 2.2M9.3 14.2l-.7 2.6M14.7 14.2l.7 2.6M18.5 12.6l1.6 2.2"/></svg>
-                <svg class="dashboard-wallet__eye-hidden" viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/></svg>
+                <svg class="dashboard-wallet__eye-shown" viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/></svg>
+                <svg class="dashboard-wallet__eye-hidden" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10c2.4 3 5.4 4.5 9 4.5s6.6-1.5 9-4.5"/><path d="m5.5 12.6-1.6 2.2M9.3 14.2l-.7 2.6M14.7 14.2l.7 2.6M18.5 12.6l1.6 2.2"/></svg>
               </button>
             </div>
             <p class="dashboard-wallet__pending" data-wallet-pending></p>
-            <button class="dashboard-wallet__fund" type="button" data-fund-wallet disabled>Add money</button>
-          </div>
-        </section>
-        <section class="dashboard-join" aria-labelledby="join-title">
-          <div class="dashboard-join__band" aria-hidden="true"></div>
-          <div class="dashboard-join__body">
-            <h2 class="dashboard-join__title" id="join-title">Join a shared subscription</h2>
-            <p class="dashboard-join__text">Access subscriptions you are interested in and enjoy it. No strings attached.</p>
-            <a class="dashboard-join__add" href="/home/explore" aria-label="Explore subscriptions to join">
-              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
-            </a>
+            <div class="dashboard-wallet__actions">
+              <button class="dashboard-wallet__fund" type="button" data-fund-wallet disabled>Add money</button>
+              <a class="dashboard-wallet__join" href="/home/explore" aria-label="Join a subscription">Join a sub</a>
+            </div>
           </div>
         </section>
       </div>
@@ -53,16 +46,16 @@
     <%# Two sideways rows of offer cards (dashboard.js): Best Selling (most purchases, from GET
         /api/subscriptions?sort=best_selling) and New Offers (newest, ?sort=newest). Both lists hold up to 10
         listings with a free seat, chosen on the server. The ‹ › buttons beside each heading scroll the row and
-        are disabled at each end. %>
+        are disabled at each end, and hidden on phones (swipe instead). Subheadings stay short: one line on phones. %>
     <% [
-         { key: 'best-selling', title: 'Best Selling', sub: '' },
-         { key: 'new-offers', title: 'New Offers', sub: 'Fresh offers just added. Find a new way to save on your favourite subscriptions.' },
+         { key: 'best-selling', title: 'Best Selling', emoji: '🔥', sub: 'What members join most' },
+         { key: 'new-offers', title: 'New Offers', emoji: '🚀', sub: 'Fresh offers, just added' },
        ].forEach((rail) => { %>
       <section class="dashboard-section offer-rail" aria-labelledby="<%= rail.key %>-title" data-offer-rail="<%= rail.key %>">
         <div class="dashboard-section__head offer-rail__head">
-          <div>
-            <h2 id="<%= rail.key %>-title"><%= rail.title %></h2>
-            <% if (rail.sub) { %><p class="dashboard-section__sub"><%= rail.sub %></p><% } %>
+          <div class="offer-rail__heading">
+            <h2 id="<%= rail.key %>-title"><%= rail.title %> <span aria-hidden="true"><%= rail.emoji %></span></h2>
+            <p class="dashboard-section__sub offer-rail__sub"><%= rail.sub %></p>
           </div>
           <div class="offer-rail__arrows">
             <button class="offer-rail__arrow" type="button" data-rail-prev aria-label="Scroll <%= rail.title %> left" disabled>

@@ -6,8 +6,8 @@
 .wallet-card, .wallet-tiles, .wallet-panel { margin-bottom: 16px; }
 .wallet-card { display: grid; gap: 6px; padding: clamp(20px, 4vw, 32px); border: 0; border-radius: var(--r-card); background: var(--sky-200); }
 .wallet-card__label { margin: 0; color: var(--gray-900); font-size: 1.125rem; font-weight: 600; }
-.wallet-card__balance { margin: 0; color: var(--brand-600); font-size: clamp(2rem, 5vw, 2.5rem); font-weight: 600; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
-.wallet-card__pending { display: flex; align-items: center; gap: 6px; margin: 0; color: var(--gray-900); font-size: .875rem; font-variant-numeric: tabular-nums; }
+.wallet-card__balance { margin: 0; color: var(--brand-600); font-family: var(--font-money); font-size: clamp(2rem, 5vw, 2.5rem); font-weight: 700; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+.wallet-card__pending { display: flex; font-family: var(--font-money); font-weight: 400; align-items: center; gap: 6px; margin: 0; color: var(--gray-900); font-size: .875rem; font-variant-numeric: tabular-nums; }
 .wallet-card__notice { margin: 10px 0 0; }
 .wallet-card__actions { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 12px 20px; margin-top: 14px; }
 .wallet-card__withdraw { display: grid; gap: 10px; }
@@ -27,7 +27,7 @@
 .wallet-tile { display: grid; gap: 6px; padding: 16px; border: 1px solid var(--gray-100); border-radius: var(--r-card); background: var(--white); }
 .wallet-tile dt { display: flex; align-items: center; gap: 6px; color: var(--gray-500); font-size: .8125rem; font-weight: 600; }
 .wallet-tile { min-width: 0; }
-.wallet-tile dd { margin: 0; color: var(--gray-900); font-size: clamp(1rem, 2.2vw, 1.25rem); font-weight: 600; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.wallet-tile dd { margin: 0; color: var(--gray-900); font-family: var(--font-money); font-size: clamp(1rem, 2.2vw, 1.25rem); font-weight: 700; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 @media (max-width: 760px) { .wallet-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 
 /* Earnings page rhythm: 16px between the card, tiles and panels; the earnings lists below follow at 40px. */
