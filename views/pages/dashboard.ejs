@@ -3,7 +3,8 @@
   <%- include('../partials/dashboard-header', { user, active: 'home' }) %>
 
   <main class="container dashboard-container" data-user-id="<%= user.id %>">
-    <h1 class="sr">Home</h1>
+    <%# Fun greeting by Lagos time of day (src/utils/greeting.js, chosen on the server; owner, 2026-12-13). %>
+    <h1 class="dashboard-greeting" data-greeting-slot="<%= locals.greeting ? greeting.slot : '' %>"><%= locals.greeting ? greeting.text : 'Home' %></h1>
     <% const tasks = locals.sharerTasks || {}; const taskParts = [
          [tasks.deliveries, 'seat waiting for access', 'seats waiting for access'],
          [tasks.problems, 'access problem to fix', 'access problems to fix'],
@@ -38,6 +39,12 @@
               <a class="dashboard-wallet__join" href="/home/explore" aria-label="Join a subscription">Join a sub</a>
             </div>
           </div>
+          <%# Pixel wallet in the landing page's pixel style (landing.ejs PIXEL_ICONS.wallet, same 10x10 grid),
+              a slightly darker blue than the card (owner, 2026-12-13). %>
+          <% const walletRows = ['..........', '.######...', '#......#..', '##########', '#........#', '#.....####', '#.....##.#', '#.....####', '#........#', '##########'];
+             let walletRects = '';
+             walletRows.forEach(function (row, y) { row.replace(/#+/g, function (run, x) { walletRects += '<rect x="' + x + '" y="' + y + '" width="' + run.length + '" height="1"/>'; return run; }); }); %>
+          <span class="dashboard-wallet__pixel" aria-hidden="true"><svg viewBox="0 0 10 10" shape-rendering="crispEdges" focusable="false"><%- walletRects %></svg></span>
         </section>
       </div>
       <p class="dashboard-status" data-wallet-status role="status" aria-live="polite"></p>

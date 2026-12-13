@@ -1,27 +1,20 @@
 <%
   // Shared header for signed-in dashboard pages. Pass `active`: 'home' | 'explore' | 'subs'.
   const activeNav = locals.active || 'home';
+  // Owner decision (2026-12-13): an emoji before each label instead of icons, and these exact labels.
   const navItems = [
-    { key: 'home', href: '/home', icon: 'dashboard-home', label: 'Home' },
-    { key: 'explore', href: '/home/explore', icon: 'dashboard-explore', label: 'Explore subs' },
-    { key: 'subs', href: '/home/subs', icon: 'dashboard-subs', label: 'My subs' },
+    { key: 'home', href: '/home', emoji: '🏠', label: 'Home' },
+    { key: 'explore', href: '/home/explore', emoji: '🧭', label: 'Explore' },
+    { key: 'subs', href: '/home/subs', emoji: '🎟️', label: 'My subs' },
   ];
 %>
-<svg class="dashboard-icons" aria-hidden="true" focusable="false">
-  <%# Nav icons: outline shapes on a 24px grid, coloured by currentColor (stroke set in dashboard.css). %>
-  <symbol id="dashboard-home" viewBox="0 0 24 24"><path d="M3.5 10.2 12 3.5l8.5 6.7"/><path d="M5.5 8.8V19a1.5 1.5 0 0 0 1.5 1.5h3V15h4v5.5h3a1.5 1.5 0 0 0 1.5-1.5V8.8"/></symbol>
-  <symbol id="dashboard-explore" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.75"/><path d="m15.6 8.4-2.1 5.1-5.1 2.1 2.1-5.1z"/></symbol>
-  <symbol id="dashboard-subs" viewBox="0 0 24 24"><rect x="3.5" y="9" width="17" height="11.5" rx="2.5"/><path d="M6 5.75h12"/><path d="M8.5 2.75h7"/></symbol>
-  <symbol id="dashboard-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></symbol>
-</svg>
-
 <header class="site-header dashboard-header">
   <div class="dashboard-nav">
     <%- include('./site-logo', { href: '/home', extraClass: 'dashboard-logo' }) %>
     <nav aria-label="Main navigation">
       <ul class="dashboard-nav__list">
         <% navItems.forEach(function (item) { %>
-          <li><a class="dashboard-nav__link" href="<%= item.href %>"<% if (item.key === activeNav) { %> aria-current="page"<% } %>><svg class="dashboard-nav__icon" aria-hidden="true"><use href="#<%= item.icon %>"></use></svg><span><%= item.label %></span></a></li>
+          <li><a class="dashboard-nav__link" href="<%= item.href %>"<% if (item.key === activeNav) { %> aria-current="page"<% } %>><span class="dashboard-nav__emoji" aria-hidden="true"><%= item.emoji %></span><span class="dashboard-nav__label"><%= item.label %></span></a></li>
         <% }) %>
       </ul>
     </nav>

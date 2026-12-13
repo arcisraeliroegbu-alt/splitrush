@@ -8,6 +8,7 @@ const C = require('../config/constants');
 const { asyncHandler, AppError } = require('../utils/errors');
 const listingPages = require('../controllers/memberListingPageController');
 const { isSafeReturnPath } = require('../utils/returnPath');
+const { homeGreeting } = require('../utils/greeting');
 
 const ACCESS_CSS = ['dashboard', 'share', 'access'];
 const WITHDRAW_CSS = [...ACCESS_CSS, 'settings', 'withdraw'];     // + the Withdraw window (settings dialogs)
@@ -51,6 +52,7 @@ router.get('/', authenticate, asyncHandler(async (req, res) => {
     pageCss: ['dashboard'],
     shareableServices: shareableServices.map((service) => service.name),
     sharerTasks: tasks,
+    greeting: homeGreeting(req.user),
   });
 }));
 

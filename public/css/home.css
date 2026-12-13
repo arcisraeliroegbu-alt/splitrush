@@ -332,8 +332,8 @@ h3 { font-size: var(--fs-h3); font-weight: 500; line-height: 1.4; letter-spacing
 .cta-banner__art { width: min(100%, 28vw); aspect-ratio: 370 / 224; justify-self: end; }
 .cta-banner__art svg { display: block; width: 100%; height: 100%; overflow: visible; }
 .cta-art__name { fill: var(--black); font: 600 15px var(--font); }
-.cta-banner--join .cta-banner__panel { background: #c2e7ff; }   /* owner's light blue */
-.cta-banner--share .cta-banner__panel { background: color-mix(in srgb, #ff492c 28%, var(--white)); }
+.cta-banner--join .cta-banner__panel { border-radius: var(--r-card); background: #c2e7ff; }   /* owner's light blue; rounded (owner, 2026-12-14) */
+.cta-banner--share .cta-banner__panel { border-radius: var(--r-card); background: color-mix(in srgb, #ff492c 28%, var(--white)); }   /* rounded (owner, 2026-12-13) */
 .cta-banner__copy h2 { font-size: var(--fs-h2); line-height: 1.25; text-align: left; }
 .cta-banner__copy p { margin-top: var(--space-1); color: var(--gray-900); font-size: var(--fs-lead); line-height: 1.5; }
 .btn--dark { background: var(--black); border-color: var(--black); color: var(--white); }
