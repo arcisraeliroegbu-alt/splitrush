@@ -1,5 +1,5 @@
 # Runs the whole test suite on every push and pull request. Render deploys staging/production only when
-# this passes (autoDeployTrigger: checksPass in render.yaml). No secrets are needed: the tests create
+# this passes (autoDeployTrigger: checksPass in render.yaml and render.production.yaml). No secrets are needed: the tests create
 # and drop their own throwaway databases on this job's PostgreSQL and fake Paystack/Flutterwave/Resend.
 name: tests
 

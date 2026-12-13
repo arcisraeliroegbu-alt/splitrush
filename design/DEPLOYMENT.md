@@ -3,7 +3,7 @@
 Runbook for running SplitRush on **Render** (owner decision, 13 December 2026), with a staging and a
 production copy. It covers setup, deploys, migrations, backups, rollback and recovery.
 
-**Status:** the code, the two Render Blueprints (`render.staging.yaml`, `render.yaml`) and the GitHub test
+**Status:** the code, the two Render Blueprints (`render.yaml` = staging, `render.production.yaml`) and the GitHub test
 workflow are written; the workflow passes on GitHub (since commit 6a4ed5b). **Nothing on Render has been
 created or tested yet.** No Render service, database, backup, point-in-time recovery or
 restore exists until you set it up (§3). Don't treat any of it as working until you have done the checks in §8.
@@ -19,7 +19,7 @@ so check the linked pages before paying.
 GitHub push ──> GitHub Actions: tests (.github/workflows/test.yml)
                      │ pass
                      ▼
-Render (render.staging.yaml / render.yaml, autoDeployTrigger: checksPass)
+Render (render.yaml = staging / render.production.yaml, autoDeployTrigger: checksPass)
   build      npm ci --omit=dev
   pre-deploy npm run db:deploy      once per deploy, on a separate machine; a failure cancels the deploy
   start      npm start              refuses to start on the wrong database or with migrations missing
@@ -33,7 +33,7 @@ Render (render.staging.yaml / render.yaml, autoDeployTrigger: checksPass)
 | Production | `main` | `splitrush` | `splitrush-db` | production |
 
 Staging and production each have their own database, secrets and Paystack keys (test vs live), and their
-own Blueprint file: `render.staging.yaml` (staging) and `render.yaml` (production). Creating one never
+own Blueprint file: `render.yaml` (staging, the default Render loads first, so the free file never triggers a card request) and `render.production.yaml` (production). Creating one never
 creates or bills the other.
 
 **Staging runs on Render's free plans** (owner decision, 13 December 2026): no pre-deploy step, so its start
@@ -65,9 +65,9 @@ in this repository.**
 
 | Variable | Staging | Production | Notes |
 |---|---|---|---|
-| `NODE_ENV` | `production` | `production` | from render.yaml |
-| `APP_ENV` | `staging` | `production` | from render.yaml; the database is stamped with it |
-| `DATABASE_URL` | from database | from database | Render's **internal** URL (render.yaml `fromDatabase`) |
+| `NODE_ENV` | `production` | `production` | from the Blueprint file |
+| `APP_ENV` | `staging` | `production` | from the Blueprint file; the database is stamped with it |
+| `DATABASE_URL` | from database | from database | Render's **internal** URL (Blueprint `fromDatabase`) |
 | `DATABASE_SSL` | `require` | `require` | encrypted; Render's internal certificates can't be verified |
 | `UPLOADS_ROOT` | not set (no disk on free) | `/var/data/uploads` | on the persistent disk |
 | `APP_URL` | `https://<staging>.onrender.com` | `https://<your domain>` | you type it |
@@ -129,10 +129,10 @@ backups/recovery need a **paid database**. Free databases have no recovery at al
    - The repository, a `staging` branch and the "tests" workflow (GitHub → Actions) are in place; the workflow passes.
 2. **Render account:** sign up, then connect your GitHub account (Render asks for access to this repository).
 3. **Apply the staging Blueprint:**
-   - Render Dashboard → New → Blueprint → choose the repository, and set **Blueprint Path** to `render.staging.yaml`. Render lists 1 free web service and 1 free database.
+   - Render Dashboard → New → Blueprint → choose the repository, branch `staging`; leave **Blueprint Path** as `render.yaml` (the staging file). Render lists 1 free web service and 1 free database.
    - Type every `sync: false` value (§2) with **test** Paystack keys.
    - The region is Frankfurt (closest to Nigeria). It can't be changed later.
-   - Production later: the same with the default path `render.yaml`, live keys, and a paid database.
+   - Production later: the same with branch `main` and **Blueprint Path** `render.production.yaml`, live keys, and a paid database.
 4. **First deploy:** Render builds, then `npm run db:deploy` runs (staging: as the start command begins; production: as the pre-deploy step). On the new, empty database it creates the schema from `schema.sql` and stamps the environment. Watch the deploy log for `Created the schema and recorded … migrations` and `[startup] database … ready (staging)`.
 5. **Check staging** with §8.
 6. **Webhooks:**
@@ -313,7 +313,7 @@ After every production deploy (✓ quick, ★ also after setup changes):
 3. **Recover into a new database** (§7.3, PITR at that time) and **check it** (§7.4).
 4. **Switch over:**
    - In the service's Environment, point `DATABASE_URL` at the recovered database's internal URL.
-   - Update `render.yaml`'s `fromDatabase.name` too (production Blueprint), so the next Blueprint sync agrees.
+   - Update `render.production.yaml`'s `fromDatabase.name` too, so the next Blueprint sync agrees.
    - The recovered copy keeps the `production` stamp, so the app accepts it.
 5. **Deploy** (pre-deploy runs `db:deploy`; nothing should be pending), check §8, then turn maintenance mode off.
 6. **Reconcile the gap.** Anything that happened between the recovery time and the switch-over is **not** in the recovered database:
