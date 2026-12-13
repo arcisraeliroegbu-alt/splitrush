@@ -19,7 +19,7 @@ jobs:
         image: postgres:16
         env:
           POSTGRES_USER: splitrush
-          POSTGRES_PASSWORD: splitrush
+          POSTGRES_PASSWORD: ci-only-pw-7Qx2   # throwaway CI container; distinct so the "never prints the password" tests mean something
           POSTGRES_DB: splitrush
         ports:
           - 5432:5432
@@ -29,7 +29,7 @@ jobs:
           --health-timeout 5s
           --health-retries 10
     env:
-      DATABASE_URL: postgres://splitrush:splitrush@localhost:5432/splitrush
+      DATABASE_URL: postgres://splitrush:ci-only-pw-7Qx2@localhost:5432/splitrush
       NODE_ENV: test
     steps:
       - uses: actions/checkout@v4

@@ -196,7 +196,15 @@ it('the db command exits 1 when it refuses, so a deploy stops; status is read-on
     const migrate = run('migrate');
     assert.equal(migrate.status, 1);
     assert.match(migrate.stderr, /FAILED: .*db:baseline/);
-    assert.ok(!`${migrate.stdout}${migrate.stderr}`.includes(new URL(db.url).password || '\u0000'), 'never prints the password');
+    // The password must not appear. (A password that is also part of the database name, like CI's old
+    // "splitrush", would match the name we do print, so only a password absent from host/name is checked
+    // on its own; the credential form "user:password@" is always checked.)
+    const u = new URL(db.url);
+    const printed = `${migrate.stdout}${migrate.stderr}`;
+    if (u.password) {
+      assert.ok(!printed.includes(`:${decodeURIComponent(u.password)}@`), 'never prints user:password@');
+      if (!`${u.host}${u.pathname}`.includes(decodeURIComponent(u.password))) assert.ok(!printed.includes(decodeURIComponent(u.password)), 'never prints the password');
+    }
     const status = run('status');
     assert.equal(status.status, 0);
     assert.match(status.stdout, /not tracked here yet/);
