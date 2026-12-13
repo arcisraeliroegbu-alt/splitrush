@@ -73,7 +73,7 @@ White text is **not** readable on `#F01DD8`, so text, borders behind text and bu
 
 ## 3. Typography
 
-**Font:** Figtree (Google Fonts), weights 400, 500 and 600. **Semibold (600) is the heaviest weight.**
+**Font:** Figtree (Google Fonts), weights 400, 500, 600 and 700. **Semibold (600) is the heaviest weight, except H1 and H2 (700).**
 
 ```html
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -106,7 +106,7 @@ Mobile sizes apply below 768px (`@media (max-width: 768px)`).
 | Link | `--link` |
 
 **Principles:**
-1. **H1 and H2 are bold** (600, the heaviest weight loaded; owner decision 2026-12-11), with a tight line height (1.1 for `display` and `h2-lg`) and slight negative tracking (-0.01em).
+1. **H1 and H2 are bold** (700; owner decision 2026-12-13), with a tight line height (1.1 for `display` and `h2-lg`) and slight negative tracking (-0.01em).
 2. **Titles** (`h3`) use 500. **Buttons, labels and card headings** (`h4`) use 600 for emphasis.
 3. **Body text** uses a line height of 1.4–1.5 for readability.
 4. **Muted colour** (`--gray-500`) for lead paragraphs and secondary copy; **subtle colour** for fine print and footer text (`--gray-500` on white, `--text-dark` on the dark footer).

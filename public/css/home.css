@@ -37,8 +37,8 @@ svg { display: block; }
 /* ---------- Type ---------- */
 /* Type scale (design/DESIGN.md §3). Landing and info-page section headlines are the large size (h2-lg);
    inner headings (info prose, FAQ groups, CTAs) use h2 in info.css. */
-h1 { font-size: var(--fs-display); font-weight: 600; line-height: 1.1; letter-spacing: -0.01em; text-wrap: balance; }   /* bold (owner, 2026-12-11) */
-h2 { font-size: var(--fs-h2-lg); font-weight: 600; line-height: 1.1; letter-spacing: -0.01em; text-wrap: balance; }
+h1 { font-size: var(--fs-display); font-weight: 700; line-height: 1.1; letter-spacing: -0.01em; text-wrap: balance; }   /* bold 700 (owner, 2026-12-13) */
+h2 { font-size: var(--fs-h2-lg); font-weight: 700; line-height: 1.1; letter-spacing: -0.01em; text-wrap: balance; }
 h3 { font-size: var(--fs-h3); font-weight: 500; line-height: 1.4; letter-spacing: 0; }
 .lead { font-size: var(--fs-lead); line-height: 1.4; color: var(--gray-500); }
 /* Spacing scale for the landing page. Sections are var(--section-y) apart (base.css); a white section
@@ -146,8 +146,8 @@ h3 { font-size: var(--fs-h3); font-weight: 500; line-height: 1.4; letter-spacing
   position: relative;
   padding: clamp(32px, 4.5vw, 72px) 0 calc(var(--space-4) + var(--cards-overlap));
   border-radius: 0 0 var(--hero-r) var(--hero-r); text-align: center; color: var(--black);
-  /* Owner decision (2026-12-13): no gradient; the same flat grey as the inner pages. */
-  background: var(--page-inner);
+  /* Owner decision (2026-12-13): no gradient; a flat light blue. */
+  background: #dbeeff;
 }
 .hero__inner { display: flex; flex-direction: column; align-items: center; }
 /* At most 67px on desktop; scales down with the screen. */

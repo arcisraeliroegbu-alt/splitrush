@@ -120,7 +120,7 @@ a {
 ul {
   list-style: none;
 }
-/* h1 and h2: bold (600), tight line height, slight negative tracking. Titles (h3): 500. Card / promo
+/* h1 and h2: bold (700, owner 2026-12-13; the only weight above 600), tight line height, slight negative tracking. Titles (h3): 500. Card / promo
    headings (h4): 600. */
 h1,
 h2,
@@ -132,13 +132,13 @@ h4 {
 }
 h1 {
   font-size: var(--fs-display);
-  font-weight: 600;   /* h1 and h2 bold (owner, 2026-12-11): 600, the heaviest weight loaded */
+  font-weight: 700;   /* h1 and h2 bold (owner, 2026-12-13): 700 is loaded for them */
   line-height: 1.1;
   letter-spacing: -0.01em;
 }
 h2 {
   font-size: var(--fs-h2);
-  font-weight: 600;
+  font-weight: 700;
   line-height: 1.25;
   letter-spacing: -0.01em;
 }
