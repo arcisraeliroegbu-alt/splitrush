@@ -128,13 +128,18 @@
 .dashboard-account-details dd{font-weight:600;overflow-wrap:anywhere}
 .dashboard-wallet-unavailable a{display:inline-block;margin-top:8px;color:var(--magenta-dark);font-weight:600}
 @media(max-width:900px){
-  .dashboard-header{position:static;box-shadow:none}
-  .dashboard-nav{grid-template-columns:1fr auto;width:calc(100% - var(--gutter) - var(--gutter));padding:8px 0}
+  /* The top header stays fixed at the top on phones too (owner, 2026-12-14); sticky comes from .site-header. */
+  .dashboard-header{box-shadow:var(--shadow-nav)}
+  /* No row gap: the nav row is empty here (its links float at the bottom), so logo, bell and avatar sit in
+     the middle of the header instead of above a blank strip. */
+  .dashboard-nav{grid-template-columns:1fr auto;row-gap:0;width:calc(100% - var(--gutter) - var(--gutter));padding:10px 0}
   .dashboard-nav>nav{grid-column:1/-1;grid-row:2}
   /* Phones/tablets: a floating pill of frosted white glass with a hairline edge (owner, 2026-12-13). */
   .dashboard-nav__list{position:fixed;right:max(12px,env(safe-area-inset-right));bottom:calc(12px + env(safe-area-inset-bottom));left:max(12px,env(safe-area-inset-left));z-index:2000;justify-content:space-around;gap:0;max-width:480px;height:64px;margin-inline:auto;padding:6px;box-sizing:border-box;border:1px solid rgba(17,17,18,.08);border-radius:var(--r-pill);background:rgba(255,255,255,.72);-webkit-backdrop-filter:blur(18px) saturate(180%);backdrop-filter:blur(18px) saturate(180%);box-shadow:0 8px 24px rgba(17,17,18,.12)}
-  .dashboard-nav__list>li{display:flex;flex:1 1 0;min-width:0;justify-content:center}
-  .dashboard-nav__link{flex-direction:column;justify-content:center;gap:2px;padding:4px 8px;font-size:.6875rem;text-align:center;white-space:nowrap}
+  /* Each item takes an equal slot, with its emoji and label centred in it. */
+  .dashboard-nav__list>li{display:flex;flex:1 1 0;min-width:0;justify-content:center;align-items:center}
+  .dashboard-nav__link{flex-direction:column;align-items:center;justify-content:center;gap:2px;width:100%;height:100%;padding:4px 8px;box-sizing:border-box;font-size:.6875rem;text-align:center;white-space:nowrap}
+  .dashboard-nav__emoji,.dashboard-nav__label{display:block;text-align:center}
   .dashboard-nav__link:hover,.dashboard-nav__link[aria-current=page]{background:transparent}
   .dashboard-nav__emoji{font-size:1.75rem}
   .dashboard-container{padding-top:24px;padding-bottom:calc(64px + 12px + env(safe-area-inset-bottom) + 32px)}
@@ -195,15 +200,13 @@
 .dashboard-wallet--home .dashboard-wallet__fund:hover:not(:disabled){border-color:var(--sky-200);background:var(--sky-200)}
 .dashboard-wallet__join{display:inline-flex;align-items:center;justify-content:center;flex:none;height:56px;padding:0 32px;border:2px solid var(--white);border-radius:var(--r-btn);background:transparent;color:var(--white);font:600 15px/1 var(--font);letter-spacing:.04em;text-transform:uppercase;text-decoration:none;transition:background-color var(--ease)}
 .dashboard-wallet__join:hover{background:rgba(255,255,255,.14)}
-/* Pixel wallet on the right of the Home wallet card (slightly darker blue). Phones: smaller, top right,
-   with room kept beside the balance. */
+/* Pixel wallet on the right of the Home wallet card (slightly darker blue). Hidden on phones (owner, 2026-12-14). */
 .dashboard-wallet--home{position:relative;display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;column-gap:clamp(16px,3vw,40px)}
 .dashboard-wallet__pixel{display:block;width:clamp(96px,11vw,150px);aspect-ratio:1;color:var(--brand-700)}
 .dashboard-wallet__pixel svg{display:block;width:100%;height:100%;fill:currentColor}
 @media(max-width:560px){
   .dashboard-wallet--home{grid-template-columns:minmax(0,1fr)}
-  .dashboard-wallet__pixel{position:absolute;top:24px;right:24px;width:52px}
-  .dashboard-wallet--home .dashboard-wallet__balance-row{padding-right:64px}}
+  .dashboard-wallet__pixel{display:none}}
 
 @media(max-width:560px){
   .dashboard-wallet{flex-direction:column;align-items:stretch;gap:20px}
@@ -217,7 +220,7 @@
 .dashboard-tx{display:grid}
 .dashboard-tx__row{display:flex;align-items:center;gap:16px;padding:14px 0;border-top:1px solid var(--rule)}
 .dashboard-tx__row:first-child{border-top:0}
-.dashboard-tx__icon{display:grid;place-items:center;flex:none;width:52px;height:52px;border-radius:50%;background:var(--gray-50)}
+.dashboard-tx__icon{display:grid;place-items:center;flex:none;width:52px;height:52px;border-radius:50%;background:var(--white)}  /* white (owner, 2026-12-14) */
 .dashboard-tx__icon svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .dashboard-tx__row.is-credit .dashboard-tx__icon{color:var(--success-700)}
 .dashboard-tx__row.is-debit .dashboard-tx__icon{color:var(--danger-700)}
