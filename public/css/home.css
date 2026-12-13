@@ -152,7 +152,8 @@ h3 { font-size: var(--fs-h3); font-weight: 500; line-height: 1.4; letter-spacing
 .hero__inner { display: flex; flex-direction: column; align-items: center; }
 /* At most 67px on desktop; scales down with the screen. */
 .hero h1 { margin: 0; color: var(--black); font-size: var(--fs-display); line-height: 1.1; text-wrap: balance; }   /* display: 64px, 56px on phones */
-.hero__line { display: block; white-space: nowrap; }   /* "of" + the rotating word, always one line */
+.hero__first { white-space: nowrap; }                  /* "Share the price of": never splits */
+.hero__line { display: block; white-space: nowrap; }   /* the rotating word, on its own line */
 .rotator { display: inline-block; transition: opacity .2s ease-out, transform .2s ease-out; }
 .rotator.is-out { opacity: 0; transform: translateY(8px); }
 .hero .lead { max-width: 620px; margin: var(--space-2) auto 0; color: var(--gray-500); font-size: var(--fs-lead); line-height: 1.4; }
@@ -184,6 +185,9 @@ h3 { font-size: var(--fs-h3); font-weight: 500; line-height: 1.4; letter-spacing
   .hero { --hero-x: max(5vw, 20px); }                    /* pills scroll edge to edge on phones */
 }
 @media (max-width: 640px) {
+  /* Smaller headline on phones so "Share the price of" fits on one line (about 36px on a 375px phone,
+     30px at 320px). */
+  .hero h1 { font-size: clamp(28px, 9.5vw, 44px); }
   .site-search--hero { height: 56px; margin-top: var(--space-3); padding: 0 6px 0 var(--space-2); gap: 8px; }
   .site-search--hero svg { width: 20px; height: 20px; }
   .site-search--hero input { font-size: 16px; }   /* 16px stops iOS zooming in */

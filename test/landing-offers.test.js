@@ -69,7 +69,8 @@ test('landing template renders listings, categories and the join hook; escapes t
   assert.match(hero, /<form class="site-search site-search--hero"(?:(?!<\/form>)[\s\S])*<button class="btn btn--primary site-search__button" type="submit">Search<\/button>\s*<\/form>/);
   assert.equal((hero.match(/<button[^>]*type="submit"/g) || []).length, 1, 'the Search button is the only submit button in the hero');
   assert.doesNotMatch(html.slice(0, html.indexOf('<main')), /site-search/, 'no search in the landing nav');
-  assert.match(html, /<h1>Share the price&nbsp;of <span class="hero__line"><span class="rotator" id="rotator">/);   // "Share the price of" together
+  assert.match(html, /<h1><span class="hero__first">Share the price of<\/span> <span class="hero__line"><span class="rotator" id="rotator">/);   // "Share the price of" on one line, the word below
+  assert.match(html, /<p class="lead">Save on the subscriptions you already use<\/p>/);
   assert.match(html, /data-join-id="11111111-1111-4111-8111-111111111111"/);
   assert.match(html, /<div class="grid" id="grid" data-card-opens-join>/, 'a click on a card opens its details');
   assert.match(html, /<span class="price__cur">₦<\/span><strong>2,200<\/strong><span class="price__per">\/mo<\/span>/);
@@ -84,5 +85,5 @@ test('landing template renders listings, categories and the join hook; escapes t
   assert.doesNotMatch(html, /<b>Evil<\/b>/);
   assert.match(html, /data-cat="streaming"/);
   assert.match(html, /data-auth="signup"/);                             // signed out: the nav's Sign up opens the auth dialog
-  assert.match(html, /save up to 74% on the subscriptions/);   // one colour and weight for the whole sentence
+  assert.doesNotMatch(html, /save up to \d+%/, 'the subheading is only "Save on the subscriptions you already use" (owner, 2026-12-13)');
 });

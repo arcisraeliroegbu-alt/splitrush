@@ -7,10 +7,10 @@
        (home.js) and bring them into view. -->
   <section class="hero">
     <div class="container hero__inner">
-      <%# "Share the price of" on the first line ("price of" never splits), the rotating word on its own line
+      <%# "Share the price of" always on ONE line (phones too), the rotating word on its own line below
           (home.js swaps only the word, so nothing else moves). %>
-      <h1>Share the price&nbsp;of <span class="hero__line"><span class="rotator" id="rotator">Netflix</span></span></h1>
-      <p class="lead">Join a shared plan or list your empty seats. Pay in naira and save<% if (maxDiscount > 0) { %> up to <%= maxDiscount %>%<% } %> on the subscriptions you already use.</p>
+      <h1><span class="hero__first">Share the price of</span> <span class="hero__line"><span class="rotator" id="rotator">Netflix</span></span></h1>
+      <p class="lead">Save on the subscriptions you already use</p>
       <%- include('../partials/site-search', { variant: 'hero', search }) %>
       <div class="cats" id="cats">
         <button class="cats__arrow cats__arrow--prev" type="button" aria-label="Scroll categories left" hidden>
