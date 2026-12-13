@@ -140,7 +140,7 @@ it('the full footer shows only confirmed facts, and Account links depend on who 
   assert.match(guest, /Payments are processed by Paystack and Flutterwave\./);
   assert.match(guest, /<p>Nigeria<\/p>/);
   assert.match(guest, new RegExp(`© ${new Date().getFullYear()} SplitRush\\. All rights reserved\\.`));
-  assert.doesNotMatch(guest, /operated by/i);                     // D1: no legal entity yet
+  assert.match(guest, /SplitRush is operated by Redbox Communication/);   // D1: the registered business
   assert.match(guest, /href="\/\?auth=login">Sign In</);
   assert.doesNotMatch(guest, />Dashboard</);
   const member = await makeUser('footer');
@@ -187,14 +187,15 @@ it('pages quote the live rules and the confirmed decisions', async () => {
   assert.doesNotMatch(faqs, /contact the Sharer/i);                            // no member–host messaging
   const terms = (await page('/terms')).text;
   assert.match(terms, /at least 18 years old/);                               // D11
-  assert.match(terms, /Draft — pending legal review/);                         // non-production notice
-  assert.match(terms, /id="liability"/);
+  assert.doesNotMatch(terms, /Draft — pending legal review|Pending legal review/);  // reviewed: same text everywhere
+  assert.match(terms, /SplitRush is operated by Redbox Communication/);
+  assert.match(terms, /Last updated: 13 December 2026/);
   const contactPage = (await page('/contact')).text;
   assert.match(contactPage, /href="https:\/\/wa\.me\/2348011112222"/);        // D9
   assert.doesNotMatch(contactPage, /mailto:/);                                 // D2: no email set
 });
 
-it('in production the draft notice and the lawyer-only clauses are not shown; canonical URLs use APP_URL', async () => {
+it('production shows the reviewed text with its date and operator; canonical URLs use APP_URL', async () => {
   process.env.NODE_ENV = 'production';
   try {
     const terms = (await page('/terms')).text;
@@ -202,7 +203,14 @@ it('in production the draft notice and the lawyer-only clauses are not shown; ca
     assert.doesNotMatch(terms, /id="liability"/);
     assert.doesNotMatch(terms, /Pending legal review/);
     assert.match(terms, /<link rel="canonical" href="https:\/\/splitrush\.example\/terms">/);
-    assert.doesNotMatch(terms, /Last updated/);                               // no publication date set yet
+    assert.match(terms, /Last updated: 13 December 2026/);
+    assert.match(terms, /SplitRush is operated by Redbox Communication/);
+    for (const url of ['/privacy', '/refund-policy']) {
+      const text = (await page(url)).text;
+      assert.match(text, /Last updated: 13 December 2026/, url);
+      assert.doesNotMatch(text, /Pending legal review|Draft — pending/, url);
+    }
+    assert.match((await page('/privacy')).text, /Redbox Communication \("SplitRush"\) respects your privacy/);
   } finally {
     process.env.NODE_ENV = 'test';
   }

@@ -2,7 +2,6 @@
 <%
   // Every item below matches what the application actually collects (checked against db/schema.sql,
   // the auth, payment and email code on 2026-12-04). Update this page when that changes.
-  const draft = !site.isProduction;
   const sections = [
     { id: 'introduction', title: 'Introduction' },
     { id: 'information-we-collect', title: 'Information we collect' },
@@ -90,7 +89,6 @@
     <tr><td>Keep financial records</td><td>Legal obligation</td></tr>
   </tbody>
 </table>
-<% if (draft) { %><p class="legal-pending">Pending legal review: confirm the legal bases.</p><% } %>
 
 <h2 id="payment-information"><%= h['payment-information'] %></h2>
 <p>SplitRush uses payment providers to process transactions:</p>
@@ -110,15 +108,13 @@
   <li><strong>Email provider</strong> (Resend): to send account and notification emails.</li>
   <li><strong>Google</strong>: if you choose to sign in with Google.</li>
   <li><strong>Hosting and infrastructure providers</strong>: to run the platform.</li>
-  <li><strong>Other users</strong>, only what is needed for a seat: Joiners see the Sharer's name on offers; Sharers see their members' names and, for invitation offers, the email a member chose for the invitation.</li>
+  <li><strong>Other users</strong>, only what is needed for a seat: Joiners see the Sharer's name on offers; Sharers see their members' names and, for invitation offers, the email a member chose for the invitation. If a Sharer turns on "Members can WhatsApp me" for an offer, members with a paid, active seat on it get a WhatsApp button that opens a chat with the Sharer's registered phone number; it is off unless the Sharer turns it on, and can be turned off at any time.</li>
   <li><strong>Authorities</strong>: where required by law or a valid legal request.</li>
 </ul>
 <p>We never disclose your password or sign-in tokens. We do not publicly display bank details, and we do not show your email address or phone number to unrelated users. We do not sell your personal information.</p>
-<% if (draft) { %><p class="legal-pending">Pending: name the hosting provider once confirmed.</p><% } %>
 
 <h2 id="international"><%= h.international %></h2>
 <p>Some of our providers may process data outside Nigeria. Where this happens, we rely on the safeguards permitted under the NDPA.</p>
-<% if (draft) { %><p class="legal-pending">Pending legal review: list providers and locations once confirmed.</p><% } %>
 
 <h2 id="security"><%= h.security %></h2>
 <p>We use reasonable technical and organisational measures, including access controls, password hashing, encryption of saved login details and invite links, secure sessions, encrypted connections (HTTPS), parameterised database queries and restricted access to sensitive data.</p>
@@ -131,7 +127,6 @@
   <li>Transaction and financial records: for as long as required by law, even after account closure.</li>
   <li>Problem reports, cases and contact messages: as long as needed to resolve the matter and defend legal claims.</li>
 </ul>
-<% if (draft) { %><p class="legal-pending">Pending legal review: confirm retention periods.</p><% } %>
 
 <h2 id="rights"><%= h.rights %></h2>
 <p>Under the NDPA you may have the right to:</p>

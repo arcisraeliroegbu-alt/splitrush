@@ -1,7 +1,6 @@
 <%
   // Shared header for signed-in dashboard pages. Pass `active`: 'home' | 'explore' | 'subs'.
   const activeNav = locals.active || 'home';
-  const headerFirstName = String(user.full_name || user.email || 'there').trim().split(/\s+/)[0];
   const navItems = [
     { key: 'home', href: '/home', icon: 'dashboard-home', label: 'Home' },
     { key: 'explore', href: '/home/explore', icon: 'dashboard-explore', label: 'Explore subs' },
@@ -37,7 +36,7 @@
           <ul class="notif__list" data-notif-list><li class="notif__empty">Loading…</li></ul>
         </div>
       </div>
-      <a class="dashboard-avatar" href="/home/settings" aria-label="Settings for <%= user.full_name %>"<% if (activeNav === 'settings') { %> aria-current="page"<% } %>><%= headerFirstName.charAt(0).toUpperCase() %></a>
+      <a class="dashboard-avatar" href="/home/settings" aria-label="Settings for <%= user.full_name %>"<% if (activeNav === 'settings') { %> aria-current="page"<% } %>><%- include('avatar', { id: user.id, size: 40 }) %></a>
       <button class="dashboard-logout" type="button" data-logout>Log out</button>
     </div>
   </div>

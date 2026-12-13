@@ -111,9 +111,9 @@
     window.history.replaceState(null, '', url);
   }
 
-  // A suggestion was chosen: that service, from that kind of seller.
+  // A search result was chosen: the cards behind narrow to that service from that kind of seller, and
+  // (not prevented here) search-suggest.js opens that exact listing's details window on top.
   searchInput.addEventListener('splitrush:suggest-select', (event) => {
-    event.preventDefault();                       // stay on this page
     const { slug, name, source: chosen } = event.detail;
     serviceSlug = slug;
     serviceName = name;
@@ -122,7 +122,6 @@
     query = normalize(name);
     syncUrl();
     render();
-    grid.scrollIntoView({ behavior: 'smooth', block: 'start' });
   });
   sourceNote.querySelector('[data-source-clear]').addEventListener('click', () => {
     source = '';

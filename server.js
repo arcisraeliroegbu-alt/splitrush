@@ -2,15 +2,26 @@
 require('dotenv').config();
 
 // Fail fast: a missing secret must stop the server, never silently run insecurely.
-['DATABASE_URL', 'JWT_SECRET', 'FLW_SECRET_KEY', 'FLW_SECRET_HASH'].forEach((k) => {
+['DATABASE_URL', 'JWT_SECRET'].forEach((k) => {
   if (!process.env[k]) { console.error(`Missing required env var: ${k}`); process.exit(1); }
 });
 // PAYMENT_PROVIDER picks the flow for NEW wallet top-ups. Paystack needs its key and the bank for
-// dedicated accounts; Flutterwave stays configured either way for older payments and withdrawals.
+// dedicated accounts.
 const provider = process.env.PAYMENT_PROVIDER || 'flutterwave';
 if (!['flutterwave', 'paystack'].includes(provider)) {
   console.error('PAYMENT_PROVIDER must be "flutterwave" or "paystack"');
   process.exit(1);
+}
+// Flutterwave is needed for Flutterwave top-ups, seat bank transfers (on unless
+// SEAT_BANK_TRANSFER_ENABLED=false) and dedicated payout subaccounts. With none of them on (Paystack
+// top-ups, wallet-only checkout) it may be left unconfigured: its webhook then refuses everything and any
+// call to it fails safely as "not configured".
+const flutterwaveNeeded = provider === 'flutterwave' || process.env.SEAT_BANK_TRANSFER_ENABLED !== 'false'
+  || process.env.FLW_PAYOUT_SUBACCOUNTS_ENABLED === 'true';
+if (flutterwaveNeeded) {
+  ['FLW_SECRET_KEY', 'FLW_SECRET_HASH'].forEach((k) => {
+    if (!process.env[k]) { console.error(`Missing required env var: ${k} (or set SEAT_BANK_TRANSFER_ENABLED=false with PAYMENT_PROVIDER=paystack)`); process.exit(1); }
+  });
 }
 if (provider === 'paystack') {
   ['PAYSTACK_SECRET_KEY', 'PAYSTACK_DVA_PREFERRED_BANK'].forEach((k) => {

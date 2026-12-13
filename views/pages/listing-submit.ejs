@@ -98,6 +98,19 @@
               </label>
             </fieldset>
 
+            <% if (shareConfig.whatsappReady) { %>
+              <%# "DM Vendor" (opt-in, off by default): paying members of a live seat get a WhatsApp button to the
+                  phone number on this account. Shown only when that number is one WhatsApp can open. %>
+              <fieldset class="share-fieldset">
+                <legend class="share-label">Can members contact you?</legend>
+                <label class="share-toggle">
+                  <span class="share-toggle__text" id="whatsapp-toggle-label"><strong>Members can WhatsApp me</strong><span>Members with a paid, active seat see a DM Vendor button that opens WhatsApp to the phone number on your account.</span></span>
+                  <input class="share-toggle__input" type="checkbox" role="switch" data-key="whatsapp" aria-labelledby="whatsapp-toggle-label">
+                  <span class="share-toggle__track" aria-hidden="true"></span>
+                </label>
+              </fieldset>
+            <% } %>
+
             <fieldset class="share-fieldset">
               <legend class="share-label">How will members get access?</legend>
               <div class="join-methods share-options">

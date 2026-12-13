@@ -228,6 +228,10 @@
       renewDialog.querySelector('[data-renew-summary]').replaceChildren(
         row('Seat price', naira(quote.seatPrice)), row('SplitRush fee (10%)', naira(quote.platformFee)), row('Total', naira(quote.total), true));
       if (wallet) renewDialog.querySelector('[data-renew-wallet-line]').textContent = `Balance ${naira(wallet.availableBalance)}`;
+      // Bank transfer only when the server has it on (SEAT_BANK_TRANSFER_ENABLED); otherwise wallet only.
+      const bankOption = renewDialog.querySelector('[data-renew-bank-option]');
+      bankOption.hidden = !(wallet && wallet.bankTransferEnabled === true);
+      if (bankOption.hidden) renewDialog.querySelector('input[name="renew-method"][value="wallet"]').checked = true;
       renewPay.textContent = `Pay ${naira(quote.total)}`;
       renewPay.disabled = false;
     } catch (error) { err.textContent = error.message; }
@@ -262,6 +266,30 @@
   renewDialog.addEventListener('close', () => window.clearInterval(renewPoll));
 
   // ---- rendering ---------------------------------------------------------------------------------------
+  // "DM Vendor": a WhatsApp link the SERVER built (GET /api/memberships/:id -> contact), present only for a
+  // live paid seat whose host switched it on (or SplitRush support for Official Store seats). No link, no button.
+  function contactLink() {
+    const c = detail.contact;
+    if (!c || typeof c.url !== 'string' || !c.url.startsWith('https://wa.me/')) return null;
+    const a = document.createElement('a');
+    a.className = 'button button--secondary sub-dm';
+    a.href = c.url;
+    a.target = '_blank';
+    a.rel = 'noopener noreferrer';
+    const ns = 'http://www.w3.org/2000/svg';
+    const svg = document.createElementNS(ns, 'svg');
+    svg.setAttribute('viewBox', '0 0 24 24');
+    svg.setAttribute('aria-hidden', 'true');
+    ['M20.5 11.6a8.5 8.5 0 0 1-12.6 7.5L3.5 20.5l1.4-4.3A8.5 8.5 0 1 1 20.5 11.6z', 'M9 8.5c.3 2.6 2.9 5.2 5.5 5.5l1.2-1.2-1.8-1-1 .6a4.4 4.4 0 0 1-2.3-2.3l.6-1-1-1.8z'].forEach((d) => {
+      const path = document.createElementNS(ns, 'path');
+      path.setAttribute('d', d);
+      svg.append(path);
+    });
+    a.append(svg, document.createTextNode(c.label || 'DM Vendor'));
+    a.setAttribute('aria-label', `${c.label || 'DM Vendor'} on WhatsApp (opens in a new tab)`);
+    return a;
+  }
+
   function header() {
     const { membership: m, listing } = detail;
     document.querySelector('[data-sub-title]').textContent = listing.serviceName;
@@ -287,10 +315,13 @@
     if (key === 'waiting') {
       const box = card('Waiting for access',
         para(`Your host must deliver access by ${shortDateTime(m.deliveryDeadline)}. We will notify you and email you.`));
-      if (listing.sharingMethod === 'invitation') {
-        box.append(para(`The invite will be sent to ${m.inviteEmail}.`, 'share-hint'),
-          button('Change invite email', 'button button--secondary share-btn-sm', () => { emailForm.email.value = m.inviteEmail || ''; emailForm.querySelector('[data-email-error]').textContent = ''; openDialog(emailDialog); }));
-      }
+      const invited = listing.sharingMethod === 'invitation';
+      if (invited) box.append(para(`The invite will be sent to ${m.inviteEmail}.`, 'share-hint'));
+      const actions = [
+        invited ? button('Change invite email', 'button button--secondary', () => { emailForm.email.value = m.inviteEmail || ''; emailForm.querySelector('[data-email-error]').textContent = ''; openDialog(emailDialog); }) : null,
+        contactLink(),
+      ].filter(Boolean);
+      if (actions.length) box.append(el('div', 'sub-actions', actions));
       return box;
     }
     if (key === 'overdue') {
@@ -306,6 +337,7 @@
         el('div', 'sub-actions', [
           button('It works', 'button', () => act(() => send(`/api/memberships/${encodeURIComponent(id)}/confirm-access`, 'POST'), 'Thanks! Enjoy your subscription.')),
           button(key === 'fixed' ? 'Still not working' : 'Report a problem', 'button button--secondary', openReport),
+          contactLink(),
         ]));
     }
     if ((key === 'problem' || key === 'fix_overdue') && interruption) {
@@ -315,6 +347,8 @@
       if (interruption.sharer_note) box.append(para(`Host replied (${shortDateTime(interruption.sharer_note_at)}): ${interruption.sharer_note}`, 'sub-quote'));
       if (key === 'problem') {
         box.append(para(`Your host has until ${shortDateTime(interruption.fix_deadline)} to fix it.`, 'share-hint'));
+        const dm = contactLink();
+        if (dm) box.append(el('div', 'sub-actions', [dm]));
       } else {
         if (interruption.joiner_choice === 'wait') box.append(para('You chose to keep waiting. You can still leave or ask SplitRush at any time.', 'share-hint'));
         const leaveText = leaveQuote && leaveQuote.amount > 0 ? `Leave and get ${naira(leaveQuote.amount)} back` : 'Leave this seat';
@@ -348,6 +382,7 @@
     return el('div', 'sub-actions sub-actions--plain', [
       key === 'ending_soon' ? button('Renew', 'button', openRenew) : null,
       button('Report a problem', 'button button--secondary', openReport),
+      contactLink(),
       key === 'active' ? button('Renew early', 'button button--secondary', openRenew) : null,
     ]);
   }

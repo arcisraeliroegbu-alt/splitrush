@@ -8,6 +8,14 @@ const trust = require('../services/trustService');
 const memberships = require('../services/membershipService');
 const { asyncHandler } = require('../utils/errors');
 const site = require('../config/site');
+const { whatsappDigits } = require('../utils/phone');
+
+// "DM Vendor": the switch is offered only when the sharer's registered phone is one WhatsApp can open.
+// Only this yes/no reaches the page, never the number.
+async function whatsappReady(userId) {
+  const { rows: [u] } = await db.query('SELECT phone FROM users WHERE id=$1', [userId]);
+  return Boolean(u && whatsappDigits(u.phone));
+}
 
 // Drop-in category icons live at public/images/categories/<category-slug>.svg (or .png/.webp).
 // An icon uploaded through the admin catalogue (categories.icon_path) always takes precedence.
@@ -133,7 +141,7 @@ exports.mySubs = asyncHandler(async (req, res) => {
 // Share flow (5-step wizard). The catalogue, plan limits and price rules come from the database and
 // settings; the browser only uses them for guidance. POST /api/subscriptions re-checks everything.
 exports.share = asyncHandler(async (req, res) => {
-  const [{ rows: services }, { rows: plans }, profit, limits, openListings] = await Promise.all([
+  const [{ rows: services }, { rows: plans }, profit, limits, openListings, canWhatsapp] = await Promise.all([
     db.query(
       `SELECT id,name,category_id,logo_path,invitation_sharing_allowed,credential_sharing_allowed,invite_link_sharing_allowed
          FROM services WHERE status='active' AND eligibility_status='approved' ORDER BY name`),
@@ -146,6 +154,7 @@ exports.share = asyncHandler(async (req, res) => {
     pricing.profitLimits(),
     trust.getLimits(db, req.user.id),
     trust.openListingCount(db, req.user.id),
+    whatsappReady(req.user.id),
   ]);
   // How many more listings this sharer may open now (null = no limit). The server checks again on POST.
   const listingAllowance = Number.isFinite(limits.listingCap) ? Math.max(0, limits.listingCap - openListings) : null;
@@ -158,7 +167,7 @@ exports.share = asyncHandler(async (req, res) => {
     plans,
     // Prices are never worked out in the browser: the wizard asks GET /api/plans/:id/pricing.
     shareConfig: {
-      feeBps: COMMISSION_BPS, listingAllowance, listingCap: Number.isFinite(limits.listingCap) ? limits.listingCap : null,
+      feeBps: COMMISSION_BPS, listingAllowance, whatsappReady: canWhatsapp, listingCap: Number.isFinite(limits.listingCap) ? limits.listingCap : null,
       profit: { minPercent: profit.minBps / 100, maxPercent: profit.maxBps / 100, defaultPercent: profit.defaultBps / 100 },
     },
   });
@@ -166,7 +175,8 @@ exports.share = asyncHandler(async (req, res) => {
 
 // Members are shown to a sharer as "First L." (first name + last initial), never the full name.
 const MEMBER_NAME_SQL = `trim(COALESCE(NULLIF(u.first_name,''), split_part(u.full_name,' ',1))
-              || COALESCE(' ' || left(NULLIF(u.last_name,''),1) || '.', '')) AS member_name`;
+              || COALESCE(' ' || left(NULLIF(u.last_name,''),1) || '.', '')) AS member_name,
+              u.id AS member_user_id`;   // only for the avatar (partials/avatar.ejs); never printed
 
 // The sharer's to-do list, most urgent first: invites to send, problems to fix, cases to answer,
 // join requests to review.
@@ -193,6 +203,7 @@ exports.mine = asyncHandler(async (req, res) => {
     db.query(
       `SELECT s.id,s.title,s.description,s.plan_price,s.original_price,s.total_seats,s.status,s.approval_status,
               s.approval_mode,s.sharing_method,s.billing_period,s.is_featured,s.paused_reason,s.plan_id,s.service_id,
+              s.member_whatsapp_enabled,
               s.pricing_model,s.pricing_review_required,s.profit_bps,s.original_cost,s.gross_profit,s.profit_fee_bps,
               s.profit_fee_per_seat,s.profit_fee_total,s.net_profit,s.selling_price,s.sellable_seats,
               p.name AS plan_name,sv.name AS service_name,sv.logo_path,
@@ -248,5 +259,6 @@ exports.mine = asyncHandler(async (req, res) => {
     })),
     needsAction: needsActionFor(listings, requests, members),
     profitLimits: await pricing.profitLimits(),
+    whatsappReady: await whatsappReady(req.user.id),
   });
 });

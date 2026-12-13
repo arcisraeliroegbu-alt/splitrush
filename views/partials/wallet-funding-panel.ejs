@@ -60,25 +60,26 @@
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
       </button>
     </div>
-    <%# Paystack mode only: first-time setup of the reusable wallet account (phone and/or Terms), then a
-        short wait while Paystack creates it. The server decides which fields are needed. %>
+    <%# Paystack mode only: the first Add money / Fund wallet without a wallet account (sign-up never asks).
+        The phone number Paystack needs (shown only when the profile has none), CONTINUE / Cancel and the
+        consent line; Continue saves the number and asks Paystack for the account (POST
+        /api/wallet/dedicated-account, which never creates a second one). Then a short wait, then the account. %>
     <div class="funding-setup" data-funding-setup hidden>
-      <p class="funding-dialog__note">We’ll ask our payment partner Paystack to open a bank account number for your SplitRush wallet. You can reuse it for every top-up.</p>
+      <p class="funding-setup__lead" data-funding-setup-lead>SplitRush needs your phone number to create your personal wallet account with Paystack. Your number will also be saved to your profile.</p>
       <form class="auth__form" data-funding-setup-form novalidate>
-        <div class="auth__field" data-funding-setup-phone hidden>
-          <label for="<%= fid %>-setup-phone">Phone Number (+234) <span class="auth__required" aria-hidden="true">*</span></label>
+        <div class="auth__field funding-setup__phone" data-funding-setup-phone hidden>
+          <label for="<%= fid %>-setup-phone">Phone number</label>
           <div class="auth__phone-control">
             <span class="auth__phone-prefix" aria-hidden="true">+234</span>
-            <input class="auth__phone-input" id="<%= fid %>-setup-phone" name="phone" type="tel" inputmode="numeric" autocomplete="tel-national" placeholder="8012345678" minlength="10">
+            <input class="auth__phone-input" id="<%= fid %>-setup-phone" name="phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="801 234 5678" maxlength="17" aria-describedby="<%= fid %>-setup-phone-hint">
           </div>
+          <p class="auth__hint" id="<%= fid %>-setup-phone-hint">For example 08012345678 or +2348012345678.</p>
         </div>
-        <div class="auth__field" data-funding-setup-terms hidden>
-          <div class="auth__consent">
-            <input id="<%= fid %>-setup-terms" name="termsAccepted" type="checkbox" value="true">
-            <label for="<%= fid %>-setup-terms">I agree to the updated <a href="/terms" target="_blank" rel="noopener noreferrer">Terms</a> and <a href="/privacy" target="_blank" rel="noopener noreferrer">Privacy Policy</a>, including sharing my name, email and phone number with Paystack to open my wallet account.</label>
-          </div>
+        <div class="funding-setup__actions">
+          <button class="button" type="submit" data-funding-setup-submit>Continue</button>
+          <button class="button button--secondary" type="button" data-funding-close>Cancel</button>
         </div>
-        <button class="button" type="submit" data-funding-setup-submit>Create my wallet account</button>
+        <p class="funding-setup__consent">By continuing, you agree to share your name, email address and phone number with Paystack to create your dedicated virtual account. See our <a href="/terms" target="_blank" rel="noopener noreferrer">Terms</a> and <a href="/privacy" target="_blank" rel="noopener noreferrer">Privacy Policy</a>.</p>
       </form>
     </div>
     <div class="funding-preparing" data-funding-preparing hidden>

@@ -36,3 +36,29 @@ test('an APP_URL that is not a URL is refused', () => {
   assert.equal(run.code, 1);
   assert.match(run.output, /must be a full URL/);
 });
+
+// P1-2: Flutterwave keys are needed only while something uses Flutterwave.
+const noFlw = { FLW_SECRET_KEY: '', FLW_SECRET_HASH: '', NODE_ENV: 'development', APP_URL: 'http://localhost:3000' };
+const paystack = { PAYMENT_PROVIDER: 'paystack', PAYSTACK_SECRET_KEY: 'x', PAYSTACK_DVA_PREFERRED_BANK: 'test-bank' };
+
+test('Flutterwave keys are required while seat bank transfers are on', () => {
+  const run = start({ ...noFlw, ...paystack });
+  assert.equal(run.code, 1);
+  assert.match(run.output, /Missing required env var: FLW_SECRET_KEY/);
+});
+
+test('Flutterwave keys are required for Flutterwave top-ups', () => {
+  const run = start({ ...noFlw, SEAT_BANK_TRANSFER_ENABLED: 'false' });
+  assert.match(run.output, /Missing required env var: FLW_SECRET_KEY/);
+});
+
+test('Flutterwave keys are required for dedicated payout subaccounts', () => {
+  const run = start({ ...noFlw, ...paystack, SEAT_BANK_TRANSFER_ENABLED: 'false', FLW_PAYOUT_SUBACCOUNTS_ENABLED: 'true' });
+  assert.match(run.output, /Missing required env var: FLW_SECRET_KEY/);
+});
+
+test('Paystack top-ups with seat bank transfers off start without Flutterwave keys', () => {
+  const run = start({ ...noFlw, ...paystack, SEAT_BANK_TRANSFER_ENABLED: 'false' });
+  assert.doesNotMatch(run.output, /Missing required env var/);
+  assert.doesNotMatch(run.output, /APP_URL|NODE_ENV must/, 'got past every startup check');
+});

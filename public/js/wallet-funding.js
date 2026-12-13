@@ -238,7 +238,7 @@
       done.hidden = true;
       finish.hidden = true;
       title.textContent = {
-        setup: 'Set up your wallet account',
+        setup: 'Add Your Phone Number',
         preparing: 'Preparing your account',
         account: mode === 'paystack' ? 'Your wallet account' : 'Bank transfer',
         message: 'Your wallet account',
@@ -421,12 +421,16 @@
       openTransfer();
     }
 
+    // The phone field shows only when the profile has no number; otherwise Continue just confirms the
+    // consent line and sends the request.
     function showSetup(accountState) {
       const phoneField = t('[data-funding-setup-phone]');
-      const termsField = t('[data-funding-setup-terms]');
       phoneField.hidden = !accountState.needsPhone;
-      termsField.hidden = !accountState.needsTerms;
       showView('setup');
+      if (!accountState.needsPhone) {
+        title.textContent = 'Create your wallet account';
+        t('[data-funding-setup-lead]').textContent = 'SplitRush will ask Paystack to create your personal wallet account. You can reuse it for every top-up.';
+      }
       setStatus(accountState.status === 'failed'
         ? 'We couldn’t create your wallet account last time. Try again.'
         : '', accountState.status === 'failed' ? 'error' : undefined);
@@ -496,9 +500,9 @@
 
     setupForm.addEventListener('submit', async (event) => {
       event.preventDefault();
-      const payload = {};
+      // Continue sits under the consent line, so it is the agreement (recorded only if still needed).
+      const payload = { termsAccepted: true };
       const phoneField = t('[data-funding-setup-phone]');
-      const termsField = t('[data-funding-setup-terms]');
       if (!phoneField.hidden) {
         const input = phoneField.querySelector('input');
         const digits = normalizePhone(input.value);
@@ -508,33 +512,34 @@
           input.focus();
           return;
         }
-        payload.phone = `+234${digits}`;
-      }
-      if (!termsField.hidden) {
-        const box = termsField.querySelector('input');
-        if (!box.checked) {
-          setStatus('Please agree to the updated Terms to create your wallet account.', 'error');
-          box.focus();
-          return;
-        }
-        payload.termsAccepted = true;
+        payload.phone = input.value.trim();     // the server checks and normalises it
       }
       const button = t('[data-funding-setup-submit]');
       button.disabled = true;
-      setStatus('Setting up…');
+      button.setAttribute('aria-busy', 'true');
+      setStatus('Creating your wallet account…');
       try {
         const state = await postJson('/api/wallet/dedicated-account', payload);
         await handleAccountState(state.status === 'not_started' ? { ...state, status: 'pending' } : state);
       } catch (error) {
-        setStatus(error.message, 'error');
+        const phoneProblem = ['PHONE_REQUIRED', 'PHONE_IN_USE', 'VALIDATION'].includes(error.code);
+        if (phoneProblem && !phoneField.hidden) {
+          const input = phoneField.querySelector('input');
+          input.setAttribute('aria-invalid', 'true');
+          input.focus();
+        }
+        const message = error.code === 'VALIDATION' ? 'Enter a valid Nigerian phone number.' : error.message;
+        setStatus(message || 'Your wallet account could not be created. Try again.', 'error');
       } finally {
         button.disabled = false;
+        button.removeAttribute('aria-busy');
       }
     });
     const setupPhone = t('[data-funding-setup-phone] input');
     setupPhone.addEventListener('input', () => {
-      setupPhone.value = normalizePhone(setupPhone.value);
       setupPhone.removeAttribute('aria-invalid');
+      if (t('[data-funding-setup]').hidden) return;
+      setStatus('');
     });
 
     form.addEventListener('submit', async (event) => {

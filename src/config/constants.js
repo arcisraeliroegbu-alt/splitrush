@@ -38,7 +38,7 @@ module.exports = {
   // Version of the Terms/Privacy text accepted at signup. Bump it whenever that text changes in a way
   // users must accept again. 2026-12-04 added the Paystack wallet account (consent is in the Terms):
   // a Paystack account is only requested for users who accepted this version or later.
-  TERMS_VERSION: '2026-12-04',
+  TERMS_VERSION: '2026-12-13',
   HOUR, MIN,
   // Seats are "taken" by memberships in these states...
   LIVE_MEMBERSHIP: ['pending_invitation', 'active', 'disputed'],

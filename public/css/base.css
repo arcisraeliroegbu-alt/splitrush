@@ -7,9 +7,9 @@
   --brand-200: #b3c6f5; /* focus ring */
   --brand-100: #f6f6f6; /* badge / step-number background */
   /* Deal accent — "% off", "Filling fast", "Last seat" only */
-  --deal-500: #ff6b00; /* icons only */
-  --deal-700: #a84300; /* text */
-  --deal-100: #fff1e6; /* pill background */
+  --deal-500: #3a8a6e; /* icons only */
+  --deal-700: #3a8a6e; /* text */
+  --deal-100: #bbe5d6; /* pill background */
   /* Neutrals */
   --black: #111112;
   --ink-800: #1c1e21;
@@ -24,6 +24,9 @@
   --link: #385898;
   --white: #ffffff;
   --page: #ffffff;
+  --sky-200: #c2e7ff; /* back-arrow buttons and wallet cards */
+  --sky-300: #a6dcfd; /* their hover */
+  --page-inner: #f8f8f8; /* very light blue: every page except the landing page */
   --text-dark: #dadde1;
   --line-dark: #ffffff1a;
   --logo: var(--brand-500);
@@ -102,6 +105,10 @@ body {
   background: var(--page);
   font: 400 var(--fs-body)/1.5 var(--font);
   -webkit-font-smoothing: antialiased;
+}
+body:not(.page-home),
+body.page-info {
+  background: var(--page-inner);
 }
 svg {
   display: block;

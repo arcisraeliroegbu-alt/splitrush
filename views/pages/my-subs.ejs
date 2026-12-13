@@ -83,7 +83,7 @@
 
   <main class="container dashboard-container" data-my-subs data-server-now="<%= serverNow %>">
     <div class="subs-head">
-      <h1 class="dashboard-greeting">My subs</h1>
+      <h1 class="explore-hero__title">My subs</h1>
       <a class="button subs-head__create" href="/home/share"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Create</a>
     </div>
     <p class="dashboard-status" data-my-subs-status role="status" aria-live="polite"></p>
@@ -99,11 +99,11 @@
       </div>
     </section>
 
-    <div class="cats subs-tabs-wrap">
-      <div class="chips chips--cats chips--wrap subs-tabs" role="tablist" aria-label="Filter my subscriptions" data-subs-tabs>
+    <div class="cats explore-cats subs-tabs-wrap">
+      <div class="chips chips--cats subs-tabs" role="tablist" aria-label="Filter my subscriptions" data-subs-tabs>
         <% TABS.forEach(function (t, i) { %>
           <button class="chip chip--cat" type="button" role="tab" aria-selected="<%= i === 0 ? 'true' : 'false' %>" aria-controls="subs-cards" data-subs-tab="<%= t[0] %>">
-            <%= t[1] %> <span class="subs-tabs__count">· <span data-subs-count="<%= t[0] %>"><%= counts[t[0]] %></span></span>
+            <%= t[1] %> <span class="subs-tabs__count"><span data-subs-count="<%= t[0] %>"><%= counts[t[0]] %></span></span>
           </button>
         <% }) %>
       </div>
@@ -128,7 +128,7 @@
               <% if (off) { %><em class="price__off"><%= off %>% off</em><% } %>
             </div>
             <div class="subs-card__people">
-              <p class="subs-card__owner"><span class="subs-card__avatar" aria-hidden="true"><%= String(user.full_name || 'Y').charAt(0).toUpperCase() %></span>Created by you<%- ICON.check %></p>
+              <p class="subs-card__owner"><span class="subs-card__avatar" aria-hidden="true"><%- include('../partials/avatar', { id: user.id, size: 28 }) %></span>Created by you<%- ICON.check %></p>
               <% if (Number(l.on_hold) > 0) { %>
                 <p class="subs-card__meta">Pending payout <%= naira(l.on_hold) %><%= l.next_release ? ' · next release ' + day(l.next_release) : '' %></p>
               <% } else { %>
@@ -270,7 +270,7 @@
               <span class="seats__line" role="img" aria-label="<%= taken %> of <%= total %> seats taken"><span class="seats__fill" style="width:<%= total ? Math.round(taken / total * 100) : 0 %>%"></span></span>
             </div>
             <div class="subs-card__actions">
-              <a class="btn btn--primary subs-card__main" href="/subscriptions/<%= b.id %>">View offer</a>
+              <a class="btn btn--primary subs-card__main" href="/home/explore?listing=<%= b.id %>">View offer</a>
               <button class="subs-card__icon" type="button" data-bookmark="<%= b.id %>" aria-pressed="true" aria-label="Remove bookmark"><%- ICON.bookmark %></button>
               <button class="subs-card__icon" type="button" data-share="<%= b.id %>" data-share-name="<%= b.service_name %>" aria-label="Share <%= b.service_name %>"><%- ICON.share %></button>
             </div>

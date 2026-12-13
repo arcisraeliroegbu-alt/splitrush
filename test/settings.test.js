@@ -472,8 +472,10 @@ it('phone numbers never appear on public pages or in listing responses', async (
      VALUES ($1,$2,'Phone check plan',300000,3,'active','approved','invitation') RETURNING id`, [host.id, service.id]);
   const digits = phone.replace(/\D/g, '').slice(-10);
   const viewer = await makeUser({ first: 'Viewer', last: 'One' });
-  for (const [who, url] of [[null, '/'], [null, `/subscriptions/${listing.id}`], [null, '/api/subscriptions'], [null, `/api/subscriptions/${listing.id}`],
-    [viewer, '/home/explore'], [viewer, `/subscriptions/${listing.id}`]]) {
+  // Listing details open in the details window over the landing page or Explore (?listing=<id>);
+  // /subscriptions/<id> only redirects there.
+  for (const [who, url] of [[null, '/'], [null, `/?listing=${listing.id}`], [null, '/api/subscriptions'], [null, `/api/subscriptions/${listing.id}`],
+    [viewer, '/home/explore'], [viewer, `/home/explore?listing=${listing.id}`]]) {
     const res = await api(who, 'GET', url);
     assert.equal(res.status, 200, url);
     assert.ok(!res.text.replace(/\D/g, ' ').includes(digits) && !res.text.includes(phone), `phone in ${url}`);

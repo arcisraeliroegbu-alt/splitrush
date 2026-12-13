@@ -2,39 +2,55 @@
 <div class="dashboard-page">
   <%- include('../partials/dashboard-header', { user, active: 'explore' }) %>
 
-  <main class="container dashboard-container" data-user-id="<%= user.id %>" data-subs-catalog>
-    <h1 class="dashboard-greeting">Explore subs</h1>
-
-    <div class="dashboard-search-wrap search-container">
-      <form class="dashboard-search" id="search-form" role="search">
-        <div class="dashboard-search__field">
-          <svg class="dashboard-search__icon" aria-hidden="true"><use href="#dashboard-search"></use></svg>
-          <label class="sr" for="search-input">Search subscriptions</label>
-          <input id="search-input" class="dashboard-search__input" type="search" placeholder="Search Netflix, Spotify, Canva…" autocomplete="off" data-suggest>
-          <button class="button dashboard-search__submit" type="submit">Search</button>
+  <%# Header on the page background: title, a short promo banner (currently CapCut: headline + a link
+      that filters Explore to that service, fanned picture cards), full-width search pill, then the
+      categories as underlined text tabs that scroll with ‹ ›; styled in dashboard.css under
+      .explore-hero / .explore-banner / .explore-cats. %>
+  <section class="explore-hero" aria-labelledby="explore-title">
+    <div class="container explore-hero__inner">
+      <h1 id="explore-title" class="explore-hero__title">Explore subs</h1>
+      <div class="explore-banner">
+        <div class="explore-banner__text">
+          <h2 class="explore-banner__title">Get CapCut Pro on a shared plan</h2>
+          <p class="explore-banner__lead">Join a CapCut Pro seat and split the cost of the plan with other members.</p>
+          <a class="explore-banner__link" href="/home/explore?service=capcut">See CapCut offers
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
+          </a>
         </div>
+        <div class="explore-banner__art" aria-hidden="true">
+          <span class="explore-banner__card explore-banner__card--back"></span>
+          <span class="explore-banner__card explore-banner__card--mid"></span>
+          <img class="explore-banner__card explore-banner__card--photo" src="/images/hero/hero.jpg" alt="" width="1100" height="1408">
+        </div>
+      </div>
+      <form class="explore-search" id="search-form" role="search">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+        <label class="sr" for="search-input">Search subscriptions</label>
+        <input id="search-input" type="search" placeholder="Search Netflix, Spotify, Canva…" autocomplete="off" data-suggest>
+        <button class="btn btn--primary explore-search__button" type="submit">Search</button>
       </form>
-      <p class="dashboard-status" data-offers-status role="status" aria-live="polite">Loading subscriptions…</p>
-    </div>
+      <p class="dashboard-status explore-hero__status" data-offers-status role="status" aria-live="polite">Loading subscriptions…</p>
 
-    <% if (categories.length) { %>
-      <section class="dashboard-section subs-categories" aria-label="Categories">
-        <div class="cats">
-          <div class="chips chips--cats chips--wrap" role="tablist" aria-label="Filter subscriptions by category" data-category-list>
-            <button class="chip chip--cat" type="button" role="tab" aria-selected="true" data-category="" data-category-name="">
-              All plans
-              <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
-            </button>
+      <% if (categories.length) { %>
+        <div class="cats explore-cats">
+          <button class="cats__arrow cats__arrow--prev" type="button" aria-label="Scroll categories left" hidden>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg>
+          </button>
+          <div class="chips chips--cats" role="tablist" aria-label="Filter subscriptions by category" tabindex="0" data-category-list>
+            <button class="chip chip--cat" type="button" role="tab" aria-selected="true" data-category="" data-category-name="">All plans</button>
             <% categories.forEach(function (category) { %>
-              <button class="chip chip--cat" type="button" role="tab" aria-selected="false" data-category="<%= category.id %>" data-category-slug="<%= category.slug %>" data-category-name="<%= category.name %>">
-                <%= category.name %>
-                <%- include('../partials/category-icon', { slug: category.slug, iconPath: category.icon }) %>
-              </button>
+              <button class="chip chip--cat" type="button" role="tab" aria-selected="false" data-category="<%= category.id %>" data-category-slug="<%= category.slug %>" data-category-name="<%= category.name %>"><%= category.name %></button>
             <% }) %>
           </div>
+          <button class="cats__arrow cats__arrow--next" type="button" aria-label="Scroll categories right" hidden>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
+          </button>
         </div>
-      </section>
-    <% } %>
+      <% } %>
+    </div>
+  </section>
+
+  <main class="container dashboard-container" data-user-id="<%= user.id %>" data-subs-catalog>
 
     <section class="dashboard-section" aria-labelledby="subs-title">
       <div class="dashboard-section__head">
@@ -43,10 +59,10 @@
       </div>
       <%# Set by a search suggestion (?source=official|verified); cleared with the button. %>
       <p class="subs-source" data-source-filter hidden>Sold by <strong data-source-name></strong> <button class="subs-source__clear" type="button" data-source-clear>Show all sellers</button></p>
-      <div class="dashboard-offers" id="subs-grid" aria-live="polite"><p class="dashboard-empty">Loading subscriptions…</p></div>
+      <div class="dashboard-offers" id="subs-grid" aria-live="polite" data-card-opens-join><p class="dashboard-empty">Loading subscriptions…</p></div>
     </section>
 
   </main>
   <%- include('../partials/join-checkout') %>
 </div>
-<%- include('../partials/scripts', { pageJs: ['dashboard-shared', 'search-suggest', 'explore', 'wallet-funding', 'join-checkout'] }) %>
+<%- include('../partials/scripts', { pageJs: ['dashboard-shared', 'search-suggest', 'category-row', 'explore', 'wallet-funding', 'join-checkout'] }) %>

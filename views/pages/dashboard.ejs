@@ -50,11 +50,33 @@
       <p class="dashboard-status" data-wallet-status role="status" aria-live="polite"></p>
     </div>
 
-    <section class="dashboard-section" aria-labelledby="popular-title" id="popular-section">
-      <div class="dashboard-section__head"><h2 id="popular-title">Popular Offers</h2><a class="dashboard-section__link" href="/home/explore" aria-label="View all offers">View all</a></div>
-      <div class="dashboard-offers" id="popular" aria-live="polite"><p class="dashboard-empty">Loading offers…</p></div>
-      <p class="dashboard-status" data-offers-status role="status" aria-live="polite"></p>
-    </section>
+    <%# Two sideways rows of offer cards (dashboard.js): Best Selling (most purchases, from GET
+        /api/subscriptions?sort=best_selling) and New Offers (newest, ?sort=newest). Both lists hold up to 10
+        listings with a free seat, chosen on the server. The ‹ › buttons beside each heading scroll the row and
+        are disabled at each end. %>
+    <% [
+         { key: 'best-selling', title: 'Best Selling', sub: '' },
+         { key: 'new-offers', title: 'New Offers', sub: 'Fresh offers just added. Find a new way to save on your favourite subscriptions.' },
+       ].forEach((rail) => { %>
+      <section class="dashboard-section offer-rail" aria-labelledby="<%= rail.key %>-title" data-offer-rail="<%= rail.key %>">
+        <div class="dashboard-section__head offer-rail__head">
+          <div>
+            <h2 id="<%= rail.key %>-title"><%= rail.title %></h2>
+            <% if (rail.sub) { %><p class="dashboard-section__sub"><%= rail.sub %></p><% } %>
+          </div>
+          <div class="offer-rail__arrows">
+            <button class="offer-rail__arrow" type="button" data-rail-prev aria-label="Scroll <%= rail.title %> left" disabled>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 6-6 6 6 6"/></svg>
+            </button>
+            <button class="offer-rail__arrow" type="button" data-rail-next aria-label="Scroll <%= rail.title %> right" disabled>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
+            </button>
+          </div>
+        </div>
+        <div class="offer-rail__track" data-rail-track tabindex="0" aria-live="polite"><p class="dashboard-empty">Loading offers…</p></div>
+      </section>
+    <% }) %>
+    <p class="dashboard-status" data-offers-status role="status" aria-live="polite"></p>
 
     <section class="dashboard-section" aria-labelledby="tx-title" id="recent-transactions">
       <div class="dashboard-section__head">
@@ -73,37 +95,17 @@
       </div>
     </section>
 
-    <section class="dashboard-section dashboard-how" aria-labelledby="how-title">
-      <h2 class="dashboard-how__title" id="how-title">How it works</h2>
-      <ol class="dashboard-how__steps">
-        <li class="dashboard-how__step"><span class="dashboard-how__num" aria-hidden="true">01</span><h3>Find a Plan</h3><p>Search or browse categories to find a shared subscription.</p></li>
-        <li class="dashboard-how__step"><span class="dashboard-how__num" aria-hidden="true">02</span><h3>Pay Your Share</h3><p>Fund your wallet and pay only your monthly contribution.</p></li>
-        <li class="dashboard-how__step"><span class="dashboard-how__num" aria-hidden="true">03</span><h3>Start Using It</h3><p>Get access details from the owner and enjoy.</p></li>
-      </ol>
-    </section>
-
-
-    <section class="dashboard-section dashboard-share" aria-labelledby="share-title">
-      <div class="share-banner">
-        <span class="share-banner__icon" aria-hidden="true">
-          <svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0"/><path d="M16 4.5a3.5 3.5 0 0 1 0 7M18.5 14.5a6.5 6.5 0 0 1 3 5.5"/></svg>
-        </span>
-        <div class="share-banner__body">
-          <h2 class="share-banner__title" id="share-title">Share a subscription</h2>
-          <p class="share-banner__text">I have a subscription and would like to offer my available slots to save money.</p>
-          <div class="dashboard-share__actions">
-            <a class="button" href="/home/share">Share a subscription</a>
-            <a class="button button--secondary" href="/home/listings">My shared plans →</a>
-          </div>
+    <%# Share banner: the landing page's "Your empty seats can pay for your plan" banner (peach panel, square
+        corners, dark pill button, the same black pixel seat), worded for members. %>
+    <section class="dashboard-section home-share" aria-labelledby="share-title">
+      <div class="home-share__panel">
+        <div class="home-share__copy">
+          <h2 id="share-title">Share a subscription</h2>
+          <p>I have a subscription and would like to offer my available slots to save money.</p>
+          <a class="btn home-share__btn" href="/home/share">Share a subscription</a>
         </div>
+        <span class="home-share__icon" aria-hidden="true"><svg viewBox="0 0 12 12" shape-rendering="crispEdges" focusable="false"><rect x="2" y="0" width="8" height="1"/><rect x="1" y="1" width="2" height="1"/><rect x="9" y="1" width="2" height="1"/><rect x="1" y="2" width="1" height="1"/><rect x="5" y="2" width="2" height="1"/><rect x="10" y="2" width="1" height="1"/><rect x="1" y="3" width="1" height="1"/><rect x="4" y="3" width="4" height="1"/><rect x="10" y="3" width="1" height="1"/><rect x="1" y="4" width="1" height="1"/><rect x="4" y="4" width="4" height="1"/><rect x="10" y="4" width="1" height="1"/><rect x="1" y="5" width="1" height="1"/><rect x="5" y="5" width="2" height="1"/><rect x="10" y="5" width="1" height="1"/><rect x="0" y="6" width="12" height="1"/><rect x="0" y="7" width="2" height="1"/><rect x="10" y="7" width="2" height="1"/><rect x="0" y="8" width="12" height="1"/><rect x="1" y="9" width="2" height="1"/><rect x="9" y="9" width="2" height="1"/><rect x="1" y="10" width="2" height="1"/><rect x="9" y="10" width="2" height="1"/></svg></span>
       </div>
-      <div class="dashboard-trust dashboard-share__trust">
-        <span>Share by invite or shared login</span>
-        <span>Access details are released only after a member has paid</span>
-      </div>
-      <% if (locals.shareableServices && shareableServices.length) { %>
-        <p class="dashboard-share__supported">Supported: <%= shareableServices.join(', ') %></p>
-      <% } %>
     </section>
 
   </main>

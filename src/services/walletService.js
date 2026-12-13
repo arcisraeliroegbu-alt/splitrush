@@ -80,6 +80,7 @@ async function getWallet(userId) {
     pendingFundingBalance: Number(pendingFunding.amount),
     limits: { minDeposit: MIN_DEPOSIT, maxDeposit: MAX_DEPOSIT, maxBalance: MAX_WALLET_BALANCE },
     walletCheckoutEnabled: walletCheckoutEnabled(),
+    bankTransferEnabled: seatBankTransferEnabled(),
     dedicatedAccountsEnabled: payoutSubaccountsEnabled(),
     virtualAccount: dedicated || null,
     virtualAccountError: null,
@@ -178,6 +179,10 @@ async function provisionPayoutSubaccount(userId) {
 // SplitRush merchant balance (dynamic-account deposits settle there; Payout Subaccount deposits only
 // become spendable after a verified sweep), so no provider debit happens at checkout time.
 const walletCheckoutEnabled = () => process.env.WALLET_CHECKOUT_ENABLED !== 'false';
+// Paying for a seat (join or renewal) by a one-time Flutterwave bank account. Off with
+// SEAT_BANK_TRANSFER_ENABLED=false: members then top up their wallet (Paystack) and pay from it. Transfers
+// already started keep working (the open account is still shown; reconcile jobs and webhooks still apply).
+const seatBankTransferEnabled = () => process.env.SEAT_BANK_TRANSFER_ENABLED !== 'false';
 // Moving Payout Subaccount money into the merchant balance (debit_subaccount transfer).
 const subaccountSweepEnabled = () => process.env.FLW_PAYOUT_SPENDING_ENABLED === 'true';
 const payoutSubaccountsEnabled = () => process.env.FLW_PAYOUT_SUBACCOUNTS_ENABLED === 'true';
@@ -450,6 +455,9 @@ async function startDynamicBankTransfer(userId, subscriptionId, joinRequestId, t
       instructions: open.va_note || null,
       resumed: true,
     });
+  }
+  if (!seatBankTransferEnabled()) {
+    throw new AppError(503, 'Bank transfer is not available. Add money to your wallet and pay from your wallet balance.', 'BANK_TRANSFER_DISABLED');
   }
   const ctx = await db.withTransaction(async (c) => {
     if (renewal) {
@@ -1107,6 +1115,7 @@ module.exports = {
   cancelWalletFunding,
   payWithWallet,
   startDynamicBankTransfer,
+  seatBankTransferEnabled,
   cancelBankTransfer,
   processWalletFundingWebhook,
   handleSubaccountTransferEvent,

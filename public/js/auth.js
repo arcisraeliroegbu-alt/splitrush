@@ -276,13 +276,15 @@
         }
 
         if (formMode === 'signup' || formMode === 'login') {
-          status.textContent = formMode === 'signup' ? 'Account created. Taking you to your dashboard…' : 'Signed in. Redirecting…';
-          status.dataset.state = 'success';
-          // A customer who started joining is returned to that listing with the join modal open.
-          authSucceeded = true;
+          // A customer who started joining comes back to Explore with that listing's details open.
           const join = pendingJoin.get();
+          status.textContent = formMode === 'signup'
+            ? (join ? 'Account created. Taking you back to the subscription…' : 'Account created. Taking you to your dashboard…')
+            : 'Signed in. Redirecting…';
+          status.dataset.state = 'success';
+          authSucceeded = true;
           pendingJoin.clear();
-          const next = join ? `/subscriptions/${join}?join=1` : (returnTo || '/home');
+          const next = join ? `/home/explore?listing=${join}` : (returnTo || '/home');
           window.setTimeout(() => window.location.assign(next), 350);
           return;
         }

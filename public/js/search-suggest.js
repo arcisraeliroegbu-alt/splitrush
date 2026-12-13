@@ -1,9 +1,11 @@
 // Search suggestions under an existing search bar (landing hero, Explore subs). One component for both:
-// any <input data-suggest> inside a <form> gets a dropdown of matching services in two groups,
-// "SplitRush" (Official Store) and "Verified Sellers", from GET /api/services/suggestions (the server
-// applies every listing/seller rule; nothing is decided here). Choosing one fires a cancelable
-// `splitrush:suggest-select` event on the input ({ slug, name, source }); if no page script handles
-// it, the browser goes to Explore subs with that service and seller filter.
+// any <input data-suggest> inside a <form> gets a dropdown of matching subscriptions (one row per
+// listing: service, plan, seat price) in two groups, "SplitRush" (Official Store) and "Verified
+// Sellers", from GET /api/services/suggestions (the server applies every listing/seller rule; nothing
+// is decided here). Choosing one fires a cancelable `splitrush:suggest-select` event on the input
+// ({ listingId, slug, name, source }); unless a page script handles it, that exact listing's details
+// window opens (join-checkout.js), or, on pages without it, /subscriptions/<id> (the server sends
+// members to Explore and guests to the landing page, with the details open).
 // Every name is inserted as text (never innerHTML).
 (() => {
   const GROUPS = [['official', 'SplitRush'], ['verified', 'Verified Sellers']];
@@ -26,6 +28,18 @@
     span.append(document.createTextNode(name.slice(0, at)), el('mark', 'suggest__match', name.slice(at, at + query.length)),
       document.createTextNode(name.slice(at + query.length)));
     return span;
+  }
+
+  const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+  const PERIOD = { monthly: '/mo', '30_days': '/mo', quarterly: '/3 mo', yearly: '/yr', one_time: '' };
+  // "Premium · ₦1,500/mo": which listing this row is (prices are kobo from the server).
+  function meta(item) {
+    const parts = [];
+    if (item.plan) parts.push(item.plan);
+    if (Number.isFinite(item.price) && item.price > 0) {
+      parts.push(`₦${(item.price / 100).toLocaleString('en-NG', { maximumFractionDigits: 2 })}${PERIOD[item.period] ?? ''}`);
+    }
+    return el('span', 'suggest__meta', parts.join(' · '));
   }
 
   function logo(item) {
@@ -92,13 +106,13 @@
 
     function choose(option) {
       close();
-      const detail = { slug: option.item.slug, name: option.item.name, source: option.source };
+      const listingId = String(option.item.id || '');
+      if (!UUID.test(listingId)) return;
+      const detail = { listingId, slug: option.item.slug, name: option.item.name, source: option.source };
       const proceed = input.dispatchEvent(new CustomEvent('splitrush:suggest-select', { detail, bubbles: true, cancelable: true }));
-      if (!proceed) return;                            // the page handled it (Explore subs)
-      const url = new URL('/home/explore', window.location.origin);
-      url.searchParams.set('service', detail.slug);
-      url.searchParams.set('source', detail.source);
-      window.location.assign(url.pathname + url.search);
+      if (!proceed) return;                            // the page handled it
+      if (window.SplitRushJoin) window.SplitRushJoin.open(listingId);
+      else window.location.assign(`/subscriptions/${listingId}`);
     }
 
     function render(query, data) {
@@ -117,10 +131,12 @@
         group.append(heading);
         items.forEach((item) => {
           const node = el('div', 'suggest__option');
-          node.id = `${id}-${source}-${item.slug}`;
+          node.id = `${id}-${source}-${item.id}`;
           node.setAttribute('role', 'option');
           node.setAttribute('aria-selected', 'false');
-          node.append(logo(item), highlighted(item.name, query));
+          const text = el('span', 'suggest__text');
+          text.append(highlighted(item.name, query), meta(item));
+          node.append(logo(item), text);
           const option = { node, item, source };
           const index = options.length;
           node.addEventListener('mousemove', () => { if (active !== index) setActive(index); });
@@ -131,7 +147,7 @@
         });
         parts.push(group);
       });
-      if (!parts.length) { message('No matching services found'); return; }
+      if (!parts.length) { message('No matching subscriptions found'); return; }
       panel.replaceChildren(...parts);
       open();
     }

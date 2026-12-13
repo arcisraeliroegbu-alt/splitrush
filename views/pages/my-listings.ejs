@@ -130,6 +130,16 @@
               <div class="join-summary__total"><dt>Seat price for <%= filled %> filled <%= filled === 1 ? 'seat' : 'seats' %></dt><dd><%= naira(filled * Number(l.plan_price)) %></dd></div>
             </dl>
 
+            <% if (editable && whatsappReady) { %>
+              <%# "DM Vendor" switch: saved at once (PUT /api/subscriptions/:id/whatsapp), never sends the offer to review. %>
+              <label class="share-toggle share-listing__whatsapp">
+                <span class="share-toggle__text" id="whatsapp-<%= l.id %>"><strong>Members can WhatsApp me</strong><span>Members with a paid, active seat see a DM Vendor button that opens WhatsApp to the phone number on your account.</span></span>
+                <input class="share-toggle__input" type="checkbox" role="switch" data-whatsapp-toggle data-id="<%= l.id %>" aria-labelledby="whatsapp-<%= l.id %>"<%= l.member_whatsapp_enabled ? ' checked' : '' %>>
+                <span class="share-toggle__track" aria-hidden="true"></span>
+              </label>
+              <p class="share-small" data-whatsapp-status="<%= l.id %>" role="status" aria-live="polite"></p>
+            <% } %>
+
             <% if (editable) { %>
               <div class="share-listing__actions">
                 <button class="button button--secondary share-btn-sm" type="button" data-action="edit" data-id="<%= l.id %>"
@@ -151,7 +161,7 @@
                 <h3>Join requests</h3>
                 <% l.requests.forEach(function (r) { %>
                   <div class="share-person">
-                    <span class="share-person__avatar" aria-hidden="true"><%= String(r.member_name || '?').charAt(0).toUpperCase() %></span>
+                    <span class="share-person__avatar" aria-hidden="true"><%- include('../partials/avatar', { id: r.member_user_id, size: 40 }) %></span>
                     <div class="share-person__info"><strong><%= r.member_name %></strong><span>Respond by <time datetime="<%= new Date(r.sharer_deadline).toISOString() %>"><%= when(r.sharer_deadline) %></time></span></div>
                     <div class="share-person__actions">
                       <button class="button share-btn-sm" type="button" data-action="approve" data-id="<%= r.id %>" data-name="<%= r.member_name %>">Approve</button>
@@ -167,7 +177,7 @@
                 <h3>Members</h3>
                 <% l.members.forEach(function (m) { %>
                   <div class="share-person" id="member-<%= m.id %>">
-                    <span class="share-person__avatar" aria-hidden="true"><%= String(m.member_name || '?').charAt(0).toUpperCase() %></span>
+                    <span class="share-person__avatar" aria-hidden="true"><%- include('../partials/avatar', { id: m.member_user_id, size: 40 }) %></span>
                     <div class="share-person__info">
                       <strong><%= m.member_name %></strong>
                       <span><%= memberState(m) %> · Paid<% if (m.status === 'pending_invitation') { %> · Deliver by <time datetime="<%= new Date(m.invitation_deadline).toISOString() %>"><%= when(m.invitation_deadline) %></time><% } else if (m.delivered_at) { %> · Obligation ends <time datetime="<%= new Date(m.end_date).toISOString() %>"><%= when(m.end_date) %></time><% } %></span>

@@ -8,7 +8,6 @@ const C = require('../config/constants');
 const { asyncHandler, AppError } = require('../utils/errors');
 const listingPages = require('../controllers/memberListingPageController');
 const { isSafeReturnPath } = require('../utils/returnPath');
-const paystackFunding = require('../services/paystackFundingService');
 
 const ACCESS_CSS = ['dashboard', 'share', 'access'];
 const WITHDRAW_CSS = [...ACCESS_CSS, 'settings', 'withdraw'];     // + the Withdraw window (settings dialogs)
@@ -55,19 +54,13 @@ router.get('/', authenticate, asyncHandler(async (req, res) => {
   });
 }));
 
-// After a new Google sign-up (Paystack on): the phone number (and Terms) the Paystack wallet account
-// needs, asked once, then on to where the user was going. Skippable; Fund Wallet asks again later.
+// The old after-sign-up wallet setup page is gone: the wallet account (and the phone number Paystack
+// needs) is set up the first time a member adds money. Old links go on to where they were heading.
 const JOIN_RETURN = /^\/subscriptions\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\?join=1$/i;
-router.get('/wallet-setup', authenticate, asyncHandler(async (req, res) => {
+router.get('/wallet-setup', authenticate, (req, res) => {
   const requested = String(req.query.next || '');
-  const next = isSafeReturnPath(requested) || JOIN_RETURN.test(requested) ? requested : '/home';
-  const status = await paystackFunding.accountStatus(req.user.id);
-  if (!status.enabled || ['pending', 'active'].includes(status.status)) return res.redirect(next);
-  res.set('Cache-Control', 'private, no-store');
-  return res.render('pages/wallet-setup', {
-    title: 'SplitRush | Set up your wallet', user: req.user, next, needsPhone: status.needsPhone, needsTerms: status.needsTerms, pageJs: ['wallet-setup'],
-  });
-}));
+  res.redirect(isSafeReturnPath(requested) || JOIN_RETURN.test(requested) ? requested : '/home');
+});
 
 // Verify your email (owner decision, 2026-12-06): a password sign-up enters the 6-digit code emailed to
 // them before using SplitRush; every other signed-in page redirects here until then. `next` is only a

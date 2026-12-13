@@ -10,6 +10,8 @@ const { toOffer } = require('../utils/offers');
 const { audit } = require('../utils/audit');
 const credentials = require('../services/credentialService');
 const { isSecretMethod } = require('../utils/accessMethods');
+const { avatarUri } = require('../utils/avatar');
+const { whatsappDigits } = require('../utils/phone');
 
 const AVAILABLE_SQL = `GREATEST(0, s.total_seats - (
   (SELECT count(*) FROM memberships m WHERE m.subscription_id = s.id AND m.status = ANY($1))
@@ -35,14 +37,38 @@ exports.listServices = asyncHandler(async (req, res) => {
 const DEFAULT_LIST_LIMIT = 50;
 const MAX_LIST_LIMIT = 200;
 
+// A purchase that went through: every membership is created only after a verified payment
+// (membershipService.activateFromPayment). Seats cancelled because they were never delivered, and
+// refunded seats, are not counted. Renewals extend the same membership, so they are not counted twice.
+const SOLD_SQL = `(SELECT count(*) FROM memberships sm
+                    WHERE sm.subscription_id = s.id
+                      AND sm.status NOT IN ('cancelled_no_delivery','refunded'))::int AS sold_count`;
+
+// ?sort= for Home's carousels. Both keep only listings with a free seat (filtered here, not in the
+// browser) and leave out the signed-in member's own listings.
+//   best_selling: most purchases first (listings with at least one), newest first on a tie.
+//   newest:       most recently published first.
+const LIST_SORTS = {
+  best_selling: { where: 'q.sold_count > 0', order: 'q.sold_count DESC, q.created_at DESC' },
+  newest: { where: 'TRUE', order: 'q.created_at DESC' },
+};
+
 // Published listings only. ?limit= lets the "My subs" catalogue ask for more than the default page.
 exports.list = asyncHandler(async (req, res) => {
   const requested = Number.parseInt(req.query.limit, 10);
   const limit = Number.isInteger(requested)
     ? Math.min(Math.max(requested, 1), MAX_LIST_LIMIT)
     : DEFAULT_LIST_LIMIT;
+  const sort = Object.prototype.hasOwnProperty.call(LIST_SORTS, req.query.sort) ? LIST_SORTS[req.query.sort] : null;
+  // Unsorted: the original list (featured first, then newest), unchanged.
+  const outer = sort
+    ? { where: `q.available_seats > 0 AND ${sort.where} AND ($4::uuid IS NULL OR q.owner_id IS DISTINCT FROM $4::uuid)`, order: sort.order }
+    : { where: 'TRUE', order: 'q.is_featured DESC, q.created_at DESC' };
+  const params = [C.LIVE_MEMBERSHIP, C.LIVE_RESERVATION, limit];
+  if (sort) params.push((req.user && req.user.id) || null);
   const { rows } = await db.query(
-    `SELECT s.id,s.title,s.description,s.plan_price,s.original_price,s.currency,s.approval_mode,
+    `SELECT * FROM (
+     SELECT s.id,s.title,s.description,s.plan_price,s.original_price,s.currency,s.approval_mode,
             s.created_at,s.total_seats,s.owner_id,s.ownership_type,s.sharing_method,s.is_featured,
             s.billing_period,p.name AS plan_name,u.full_name AS member_host_name,u.username AS host_username,
             CASE WHEN s.ownership_type='official' THEN 'SplitRush Official Store' ELSE u.full_name END AS host_name,
@@ -50,25 +76,26 @@ exports.list = asyncHandler(async (req, res) => {
             sv.name AS service_name,sv.slug AS service_slug,sv.logo_path,cat.name AS category_name,
             CASE WHEN cat.status='active' THEN cat.id END AS category_id,
             CASE WHEN cat.status='active' THEN cat.slug END AS category_slug,${AVAILABLE_SQL},
-            (SELECT ARRAY(SELECT left(ju.full_name,1) FROM memberships jm JOIN users ju ON ju.id=jm.user_id
-                           WHERE jm.subscription_id=s.id AND jm.status='active'
-                           ORDER BY jm.created_at DESC LIMIT 4)) AS member_initials
+            ${SOLD_SQL}
        FROM subscriptions s JOIN services sv ON sv.id = s.service_id
        LEFT JOIN subscription_plans p ON p.id=s.plan_id
        LEFT JOIN categories cat ON cat.id=sv.category_id
        LEFT JOIN users u ON u.id = s.owner_id
        LEFT JOIN owner_profiles op ON op.user_id = s.owner_id
       WHERE ${PUBLISHED_SQL}
-      ORDER BY s.is_featured DESC,s.created_at DESC LIMIT $3`, [C.LIVE_MEMBERSHIP, C.LIVE_RESERVATION, limit]);
+     ) q
+      WHERE ${outer.where}
+      ORDER BY ${outer.order} LIMIT $3`, params);
   // available_seats is display-only; the server re-checks under a lock at purchase time.
   // toOffer adds the plan-card fields (seatsLeft, filledPct, discountPct, hostBadge…) used by the UI.
   res.json(rows.map(toOffer));
 });
 
-// Search suggestions (landing and Explore search bars): services matching the typed text that have at
-// least one published listing with a free seat, grouped by who sells it. "official" = the SplitRush
-// Official Store; "verified" = members whose seller verification is approved and whose account is
-// active. A service appears once per group. Only public service fields are returned.
+// Search suggestions (landing and Explore search bars): the published listings with a free seat whose
+// service matches the typed text, grouped by who sells them. "official" = the SplitRush Official Store;
+// "verified" = members whose seller verification is approved and whose account is active. Each result
+// is ONE listing (its id opens that listing's details window), with public fields only: service name,
+// slug and logo, plan name, seat price (kobo) and billing period. Never the seller.
 const SUGGESTIONS_PER_GROUP = 6;
 const rankOf = (name, q) => {
   const lower = name.toLowerCase();
@@ -80,8 +107,8 @@ exports.suggestions = asyncHandler(async (req, res) => {
   const q = req.query.q.toLowerCase();
   const pattern = `%${q.replace(/[\\%_]/g, (ch) => `\\${ch}`)}%`;   // typed % and _ match literally
   const { rows } = await db.query(
-    `SELECT DISTINCT CASE WHEN s.ownership_type='official' THEN 'official' ELSE 'verified' END AS source,
-            sv.id,sv.name,sv.slug,sv.logo_path
+    `SELECT CASE WHEN s.ownership_type='official' THEN 'official' ELSE 'verified' END AS source,
+            s.id,sv.name,sv.slug,sv.logo_path,p.name AS plan_name,s.plan_price,s.billing_period
        FROM subscriptions s JOIN services sv ON sv.id = s.service_id
        LEFT JOIN subscription_plans p ON p.id=s.plan_id
        LEFT JOIN users u ON u.id = s.owner_id
@@ -94,8 +121,10 @@ exports.suggestions = asyncHandler(async (req, res) => {
                           + (SELECT count(*) FROM seat_reservations r WHERE r.subscription_id = s.id AND r.status = ANY($2))`,
     [C.LIVE_MEMBERSHIP, C.LIVE_RESERVATION, pattern]);
   const group = (source) => rows.filter((row) => row.source === source)
-    .map(({ id, name, slug, logo_path: logoPath }) => ({ id, name, slug, logoPath, rank: rankOf(name, q) }))
-    .sort((a, b) => a.rank - b.rank || a.name.length - b.name.length || a.name.localeCompare(b.name))
+    .map(({ id, name, slug, logo_path: logoPath, plan_name: plan, plan_price: price, billing_period: period }) => ({
+      id, name, slug, logoPath, plan: plan || null, price: Number(price), period, rank: rankOf(name, q),
+    }))
+    .sort((a, b) => a.rank - b.rank || a.name.length - b.name.length || a.name.localeCompare(b.name) || a.price - b.price)
     .slice(0, SUGGESTIONS_PER_GROUP)
     .map(({ rank, ...item }) => item);
   res.set('Cache-Control', 'public, max-age=30');
@@ -108,9 +137,9 @@ exports.get = asyncHandler(async (req, res) => {
             s.status,s.created_at,s.total_seats,s.owner_id,s.ownership_type,s.sharing_method,
             s.billing_period,p.name AS plan_name,COALESCE(p.duration_days,30) AS duration_days,
             p.restrictions AS plan_restrictions,sv.sharing_rules,
-            (SELECT ARRAY(SELECT left(ju.full_name,1) FROM memberships jm JOIN users ju ON ju.id=jm.user_id
+            (SELECT ARRAY(SELECT jm.user_id FROM memberships jm
                            WHERE jm.subscription_id=s.id AND jm.status='active'
-                           ORDER BY jm.created_at DESC LIMIT 4)) AS member_initials,
+                           ORDER BY jm.created_at DESC LIMIT 4)) AS member_ids,
             CASE WHEN s.ownership_type='official' THEN 'SplitRush Official Store' ELSE u.full_name END AS host_name,
             CASE WHEN s.ownership_type='official' THEN 'verified' ELSE op.verification_status END AS verification_status,
             sv.name AS service_name,sv.logo_path,cat.name AS category_name,${AVAILABLE_SQL}
@@ -124,8 +153,13 @@ exports.get = asyncHandler(async (req, res) => {
         AND (p.id IS NULL OR p.status='active')
         AND (s.sharing_method NOT IN ('credentials','invite_link') OR EXISTS (SELECT 1 FROM subscription_credentials sc WHERE sc.subscription_id = s.id))`, [C.LIVE_MEMBERSHIP, C.LIVE_RESERVATION, req.params.id]);
   if (!s) throw new AppError(404, 'Listing not found');
+  // Members are shown only as their generated avatars (src/utils/avatar.js): their ids and names never
+  // leave the server. The Official Store shows the SplitRush badge instead of a member avatar.
+  const { member_ids: memberIds, ...listing } = s;
   res.json({
-    ...s,
+    ...listing,
+    host_avatar: s.ownership_type === 'official' ? null : avatarUri(s.owner_id),
+    member_avatars: (memberIds || []).map(avatarUri),
     checkout: pricing.joinCheckoutBreakdown(s),
   });
 });
@@ -163,6 +197,7 @@ exports.create = asyncHandler(async (req, res) => {
   // wizard); only that method's fields are kept. Invited offers have none: the host emails each
   // member an invite after they pay.
   const accessValue = isSecretMethod(b.sharingMethod) ? credentials.accessValueFor(b.sharingMethod, b.accessDetails) : null;
+  if (b.memberWhatsapp) await assertWhatsappPhone(req.user.id);
   const created = await db.withTransaction(async (c) => {
     const { plan, pricing: p, columns } = await pricing.priceListingFromPlan(c, { planId: b.planId, profitPercent: b.profitPercent, sharingMethod: b.sharingMethod });
     // New and restricted sharers run a limited number of listings at a time (agreed: 1, any plan
@@ -174,14 +209,14 @@ exports.create = asyncHandler(async (req, res) => {
       `INSERT INTO subscriptions(owner_id,service_id,plan_id,title,description,approval_mode,status,approval_status,sharing_method,
               provider_attestation_at,provider_attestation_text,access_instructions,
               plan_price,original_price,total_seats,sellable_seats,pricing_model,profit_bps,original_cost,gross_profit,
-              profit_fee_bps,profit_fee_per_seat,profit_fee_total,net_profit,selling_price,billing_period)
+              profit_fee_bps,profit_fee_per_seat,profit_fee_total,net_profit,selling_price,billing_period,member_whatsapp_enabled)
        VALUES ($1,$2,$3,$4,$5,$6,'pending_review','pending',$7,now(),
               'I confirm I am authorised to share this plan according to the provider terms.',$8,
-              $9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22) RETURNING *`,
+              $9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23) RETURNING *`,
       [req.user.id, plan.service_id, plan.id, title, b.description || null, b.approvalMode, b.sharingMethod, b.accessInstructions || null,
         columns.plan_price, columns.original_price, columns.total_seats, columns.sellable_seats, columns.pricing_model, columns.profit_bps,
         columns.original_cost, columns.gross_profit, columns.profit_fee_bps, columns.profit_fee_per_seat, columns.profit_fee_total,
-        columns.net_profit, columns.selling_price, columns.billing_period]);
+        columns.net_profit, columns.selling_price, columns.billing_period, Boolean(b.memberWhatsapp)]);
     await audit(c, { userId: req.user.id, action: 'listing.create', entityType: 'subscription', entityId: s.id, details: { profitBps: p.profitBps, seatPrice: p.seatPrice, sharingMethod: b.sharingMethod } });
     // Stored encrypted with the offer (same transaction): shown only to paid members once it is live.
     if (accessValue) {
@@ -191,6 +226,29 @@ exports.create = asyncHandler(async (req, res) => {
     return { ...s, pricing: p, accessDetailsSaved: Boolean(accessValue) };
   });
   res.status(201).json(created);
+});
+
+// "DM Vendor" needs a registered phone that WhatsApp can open (a valid Nigerian number).
+async function assertWhatsappPhone(userId) {
+  const { rows: [u] } = await db.query('SELECT phone FROM users WHERE id=$1', [userId]);
+  if (!u || !whatsappDigits(u.phone)) {
+    throw new AppError(422, 'Your account has no phone number WhatsApp can open. Contact support to add one.', 'PHONE_REQUIRED');
+  }
+}
+
+// The sharer switches "Members can WhatsApp me" for one of their own member offers.
+exports.setWhatsapp = asyncHandler(async (req, res) => {
+  const enabled = req.body.enabled;
+  if (enabled) await assertWhatsappPhone(req.user.id);
+  const result = await db.withTransaction(async (c) => {
+    const { rows: [s] } = await c.query('SELECT id,owner_id,ownership_type,status FROM subscriptions WHERE id=$1 FOR UPDATE', [req.params.id]);
+    if (!s || s.owner_id !== req.user.id || s.ownership_type !== 'member') throw new AppError(404, 'Listing not found');
+    if (s.status === 'closed') throw new AppError(409, 'This offer is closed', 'LISTING_CLOSED');
+    await c.query('UPDATE subscriptions SET member_whatsapp_enabled=$2,updated_at=now() WHERE id=$1', [s.id, enabled]);
+    await audit(c, { userId: req.user.id, action: 'listing.whatsapp', entityType: 'subscription', entityId: s.id, details: { enabled } });
+    return { id: s.id, memberWhatsapp: enabled };
+  });
+  res.json(result);
 });
 
 exports.update = asyncHandler(async (req, res) => {

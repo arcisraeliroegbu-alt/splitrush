@@ -8,6 +8,7 @@
 //   approve / reject     POST  /api/join-requests/:id/approve|reject
 //   deliver invite       POST  /api/memberships/:id/invitation-sent (after confirming the exact email)
 //   access fixed / reply POST  /api/memberships/:id/access-restored, /reply
+//   WhatsApp switch      PUT   /api/subscriptions/:id/whatsapp {enabled} (saved at once, no reload)
 (() => {
   const page = document.querySelector('[data-my-listings]');
   if (!page || !window.SplitRushDashboard) return;
@@ -43,6 +44,25 @@
       button.disabled = false;
     }
   }
+
+  // ---- "Members can WhatsApp me" switch ----------------------------------------------------------
+  page.addEventListener('change', async (event) => {
+    const toggle = event.target.closest('[data-whatsapp-toggle]');
+    if (!toggle) return;
+    const enabled = toggle.checked;
+    const status = page.querySelector(`[data-whatsapp-status="${CSS.escape(toggle.dataset.id)}"]`);
+    toggle.disabled = true;
+    if (status) status.textContent = '';
+    try {
+      await send(`/api/subscriptions/${encodeURIComponent(toggle.dataset.id)}/whatsapp`, 'PUT', { enabled });
+      if (status) status.textContent = enabled ? 'Members with a paid, active seat can now WhatsApp you.' : 'Members can no longer WhatsApp you from this offer.';
+    } catch (error) {
+      toggle.checked = !enabled;
+      if (status) status.textContent = error.message;
+    } finally {
+      toggle.disabled = false;
+    }
+  });
 
   // ---- Confirm dialog (pause, close, approve, reject, invite sent) ------------------------------
   const confirmDialog = document.querySelector('[data-confirm-dialog]');

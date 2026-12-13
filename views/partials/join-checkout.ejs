@@ -41,7 +41,7 @@
           <div><strong data-join-savings-title></strong><span data-join-savings-text></span></div>
         </div>
         <div class="join-host">
-          <span class="join-host__avatar" data-join-host-initial aria-hidden="true"></span>
+          <span class="join-host__avatar" data-join-host-avatar aria-hidden="true"></span>
           <span class="join-host__name" data-join-host></span>
           <span class="join-host__badge" data-join-host-verified hidden>
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l2.4 2.1 3.2-.3.8 3.1 2.8 1.6-1.2 3 1.2 3-2.8 1.6-.8 3.1-3.2-.3L12 22l-2.4-2.1-3.2.3-.8-3.1L2.8 15.5l1.2-3-1.2-3 2.8-1.6.8-3.1 3.2.3z"/><path d="M8.5 12.2l2.3 2.3 4.7-4.8" class="tick"/></svg>
@@ -113,7 +113,7 @@
             <button class="join-chip" type="button" data-join-fund hidden>Fund wallet</button>
             <span class="join-method__radio" aria-hidden="true"></span>
           </label>
-          <label class="join-method">
+          <label class="join-method" data-join-method-bank hidden>
             <input type="radio" name="join-method" value="bank" data-join-method>
             <span class="join-method__icon" aria-hidden="true">
               <svg viewBox="0 0 24 24"><path d="M3 10l9-5 9 5M5 10v8M9.5 10v8M14.5 10v8M19 10v8M3 20h18"/></svg>
@@ -152,11 +152,21 @@
         </div>
       </section>
 
-      <!-- Step 5: done -->
+      <!-- Step 5: done. Shown only by showSuccess() after the server confirmed the payment (never from the
+           address, so a refresh can't show it again). Confetti pieces are added by join-checkout.js. -->
       <section class="join-step join-done" data-join-step="success" hidden>
-        <span class="join-done__icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M6 12.5l4 4 8-9"/></svg></span>
-        <h3>You're in</h3>
-        <p data-join-success-text>Payment verified. Your seat is confirmed.</p>
+        <div class="join-done__confetti" data-join-confetti aria-hidden="true"></div>
+        <%# Pixel-art check: a 16x16 grid, pixel circle + shadow + 2-pixel check. %>
+        <% const pix = []; for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) if ((x + .5 - 8) ** 2 + (y + .5 - 8) ** 2 <= 60) pix.push([x, y]);
+           const tick = [[3,8],[4,9],[5,10],[6,11],[3,9],[4,10],[5,11],[6,12],[7,10],[8,9],[9,8],[10,7],[11,6],[12,5],[13,4],[7,11],[8,10],[9,9],[10,8],[11,7],[12,6],[13,5]]; %>
+        <svg class="join-done__check" viewBox="0 0 16 17" shape-rendering="crispEdges" aria-hidden="true">
+          <% pix.forEach(([x, y]) => { %><rect class="join-done__px-shadow" x="<%= x %>" y="<%= y + 1 %>" width="1" height="1"/><% }); %>
+          <% pix.forEach(([x, y]) => { %><rect class="join-done__px" x="<%= x %>" y="<%= y %>" width="1" height="1"/><% }); %>
+          <% tick.forEach(([x, y]) => { %><rect class="join-done__px-tick" x="<%= x %>" y="<%= y %>" width="1" height="1"/><% }); %>
+        </svg>
+        <h3 class="join-done__title">Thanks!</h3>
+        <p class="join-done__lead">Enjoy your subscription.</p>
+        <p class="join-done__text" data-join-success-text>Payment verified. Your seat is confirmed.</p>
       </section>
 
       <p class="join-status" data-join-status role="status" aria-live="polite"></p>

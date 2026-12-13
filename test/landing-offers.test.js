@@ -56,7 +56,7 @@ test('landing template renders listings, categories and the join hook; escapes t
     bodyClass: 'page-home', pageCss: ['home'],
     // What the controller and app middleware add (rule numbers in the copy; footer facts and links).
     rules: { fixHours: 24, releaseHours: 48, serviceFee: '10%' },
-    site: require('../src/config/site').siteLocals(), footerLinks: require('../src/config/footerLinks'),
+    site: require('../src/config/site').siteLocals(), footerLinks: require('../src/config/footerLinks'), avatarUri: require('../src/utils/avatar').avatarUri,
   }, { root: path.join(__dirname, '..', 'views') });
   assert.doesNotMatch(html, /open seats<\/p>|id="search-toggle"|hero-search/);   // no count; no hero search box
   assert.doesNotMatch(html, /id="sort"|offers__head|offers__title|Explore subscriptions/);   // no heading or Sort above the cards
@@ -71,6 +71,7 @@ test('landing template renders listings, categories and the join hook; escapes t
   assert.doesNotMatch(html.slice(0, html.indexOf('<main')), /site-search/, 'no search in the landing nav');
   assert.match(html, /<h1>Share the price&nbsp;of <span class="hero__line"><span class="rotator" id="rotator">/);   // "Share the price of" together
   assert.match(html, /data-join-id="11111111-1111-4111-8111-111111111111"/);
+  assert.match(html, /<div class="grid" id="grid" data-card-opens-join>/, 'a click on a card opens its details');
   assert.match(html, /<span class="price__cur">₦<\/span><strong>2,200<\/strong><span class="price__per">\/mo<\/span>/);
   assert.match(html, /<s>₦8,500<\/s>/);
   assert.match(html, /<p class="card__sub">Premium 4K · by ada<\/p>/);   // plan + member seller

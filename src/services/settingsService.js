@@ -54,10 +54,8 @@ async function overview(userId) {
   ]);
   const hasGoogle = Boolean(google);
   const signInMethod = u.has_password && hasGoogle ? 'both' : (hasGoogle ? 'google' : 'password');
-  const initials = (`${(u.first_name || u.full_name || '?').trim()[0] || '?'}${(u.last_name || '').trim()[0] || ''}`).toUpperCase();
   return {
     displayName: u.full_name,
-    initials,
     username: u.username,
     firstName: u.first_name,
     lastName: u.last_name,

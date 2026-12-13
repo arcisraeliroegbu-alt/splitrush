@@ -2,7 +2,6 @@
 <%
   // Must match the backend: membershipService (cancelVoluntary, cancelUndelivered, leaveSeat,
   // reportAccess), refundService (hours formula), disputeService (window), payoutService (release).
-  const draft = !site.isProduction;
   const sections = [
     { id: 'introduction', title: 'Introduction' },
     { id: 'refund-eligibility', title: 'When refunds apply' },
@@ -97,7 +96,6 @@
 
 <h2 id="legal-rights"><%= h['legal-rights'] %></h2>
 <p>Nothing in this Policy removes rights you have under applicable Nigerian law, including the Federal Competition and Consumer Protection Act.</p>
-<% if (draft) { %><p class="legal-pending">Pending legal review.</p><% } %>
 
 <h2 id="contact"><%= h.contact %></h2>
 <p>Refund and cancellation questions: use the <a href="/contact?category=refund">Contact page</a><% if (site.supportEmail) { %> or email <a href="mailto:<%= site.supportEmail %>"><%= site.supportEmail %></a><% } %>. Include your order reference and a clear explanation.</p>

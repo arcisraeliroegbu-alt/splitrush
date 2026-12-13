@@ -15,6 +15,9 @@
 .sub-quote { padding: 10px 14px; border-radius: 12px; background: var(--gray-50); color: var(--gray-900); font-size: .9375rem; white-space: pre-line; overflow-wrap: anywhere; }
 .sub-actions { display: flex; flex-wrap: wrap; gap: 10px; }
 .sub-actions--plain { padding: 0; }
+/* DM Vendor / Message SplitRush (WhatsApp link built by the server) */
+.sub-dm { display: inline-flex; align-items: center; justify-content: center; gap: 8px; text-decoration: none; }
+.sub-dm svg { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linejoin: round; stroke-linecap: round; }
 .sub-link-btn { padding: 0; border: 0; background: none; color: var(--brand-600); font: 600 14px var(--font); cursor: pointer; justify-self: start; }
 .sub-link-btn:hover { color: var(--brand-700); }
 a.sub-link-btn { text-decoration: none; }

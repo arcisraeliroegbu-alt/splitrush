@@ -4,15 +4,15 @@
 
 /* ---- Balance card (§4.1) ---- */
 .wallet-card, .wallet-tiles, .wallet-panel { margin-bottom: 16px; }
-.wallet-card { display: grid; gap: 6px; padding: clamp(20px, 4vw, 32px); border: 1px solid var(--gray-100); border-radius: var(--r-card); background: var(--white); }
+.wallet-card { display: grid; gap: 6px; padding: clamp(20px, 4vw, 32px); border: 0; border-radius: var(--r-card); background: var(--sky-200); }
 .wallet-card__label { margin: 0; color: var(--gray-900); font-size: 1.125rem; font-weight: 600; }
 .wallet-card__balance { margin: 0; color: var(--brand-600); font-size: clamp(2rem, 5vw, 2.5rem); font-weight: 600; letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
-.wallet-card__pending { display: flex; align-items: center; gap: 6px; margin: 0; color: var(--gray-500); font-size: .875rem; font-variant-numeric: tabular-nums; }
+.wallet-card__pending { display: flex; align-items: center; gap: 6px; margin: 0; color: var(--gray-900); font-size: .875rem; font-variant-numeric: tabular-nums; }
 .wallet-card__notice { margin: 10px 0 0; }
 .wallet-card__actions { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 12px 20px; margin-top: 14px; }
-.wallet-card__withdraw { display: grid; gap: 6px; }
+.wallet-card__withdraw { display: grid; gap: 10px; }
 .wallet-card__withdraw .button { justify-self: start; min-width: 140px; }
-.wallet-card__withdraw .button:disabled { background: var(--gray-50); color: var(--gray-500); border-color: var(--gray-100); cursor: not-allowed; }
+.wallet-card__withdraw .button:disabled { background: var(--white); color: var(--gray-500); border-color: var(--gray-100); cursor: not-allowed; }
 .wallet-card__withdraw .share-hint { max-width: 46ch; }
 
 /* ---- Info tooltip: a button that shows its text on hover and keyboard focus ---- */
@@ -23,12 +23,16 @@
 .info-tip:hover .info-tip__text, .info-tip:focus-within .info-tip__text { display: block; }
 
 /* ---- Breakdown tiles (§4.3) ---- */
-.wallet-tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin: 0; }
+.wallet-tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin: 0 0 16px; }
 .wallet-tile { display: grid; gap: 6px; padding: 16px; border: 1px solid var(--gray-100); border-radius: var(--r-card); background: var(--white); }
 .wallet-tile dt { display: flex; align-items: center; gap: 6px; color: var(--gray-500); font-size: .8125rem; font-weight: 600; }
 .wallet-tile { min-width: 0; }
 .wallet-tile dd { margin: 0; color: var(--gray-900); font-size: clamp(1rem, 2.2vw, 1.25rem); font-weight: 600; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 @media (max-width: 760px) { .wallet-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+/* Earnings page rhythm: 16px between the card, tiles and panels; the earnings lists below follow at 40px. */
+[data-earnings] .dashboard-section { margin-top: 40px; }
+[data-earnings] .dashboard-section__head { margin-bottom: 16px; }
 
 /* ---- Panels: recent withdrawals, withdrawal method ---- */
 .wallet-panel { display: grid; gap: 12px; padding: clamp(18px, 4vw, 28px); border: 1px solid var(--gray-100); border-radius: var(--r-card); background: var(--white); }
@@ -59,7 +63,8 @@
 
 /* ---- Withdraw window ---- */
 .withdraw-window__centre { justify-items: center; text-align: center; }
-.withdraw-window__centre .share-actions { justify-content: center; }
+/* Every step's buttons (Back / Continue / Next / Submit…) sit centred in the window (owner request). */
+.withdraw-window .share-actions { justify-content: center; }
 .withdraw-window__icon { width: 56px; height: 56px; fill: none; stroke: var(--brand-600); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .withdraw-window__icon--ok { stroke: var(--white); fill: var(--brand-600); }
 .withdraw-window__icon--ok path { fill: none; }

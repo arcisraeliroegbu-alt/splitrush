@@ -1,6 +1,8 @@
 <%#
   Top of a legal page (design/FOOTER.md §18): title, "Last updated" (only once site.legalLastUpdated
-  is set), the non-production draft notice, intro and a numbered table of contents.
+  is set), then the layout: numbered contents (a sticky side column on
+  desktop, above the text on smaller screens) and the white text card, which starts with the intro.
+  The page's sections follow; legal-end.ejs closes the card, the layout, the container and the band.
   Locals: heading, intro, sections [{ id, title }] (already filtered), site.
 %>
 <section class="info-hero">
@@ -11,14 +13,12 @@
 </section>
 <section class="info-band">
   <div class="container">
-    <% if (!site.isProduction) { %>
-      <p class="legal-draft" role="note"><strong>Draft — pending legal review.</strong> This notice only shows outside production.</p>
-    <% } %>
-    <div class="info-prose">
-      <p><%= intro %></p>
+    <div class="legal-layout">
       <nav class="legal-toc" aria-label="Contents">
         <h2>Contents</h2>
         <ol>
           <% sections.forEach(function (section) { %><li><a href="#<%= section.id %>"><%= section.title %></a></li><% }) %>
         </ol>
       </nav>
+      <div class="info-prose">
+        <p class="legal-intro"><%= intro %></p>

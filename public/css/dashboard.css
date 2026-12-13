@@ -9,7 +9,7 @@
 .dashboard-nav__link:hover,.dashboard-nav__link[aria-current=page]{background:var(--gray-50)}
 .dashboard-nav__icon{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}  /* outline icons (dashboard-header.ejs) */
 .dashboard-nav__account{display:flex;align-items:center;gap:12px}
-.dashboard-avatar{display:grid;place-items:center;flex:none;width:40px;height:40px;border-radius:50%;background:var(--gray-50);color:var(--ink);font-weight:600}
+.dashboard-avatar{display:grid;place-items:center;flex:none;width:40px;height:40px;border-radius:50%}
 a.dashboard-avatar{text-decoration:none;transition:box-shadow var(--ease)}  /* links to Settings */
 a.dashboard-avatar:hover,a.dashboard-avatar[aria-current=page]{box-shadow:0 0 0 2px var(--brand-600)}
 a.dashboard-avatar:focus-visible{outline:3px solid var(--brand-200);outline-offset:2px}
@@ -55,6 +55,22 @@ a.dashboard-avatar:focus-visible{outline:3px solid var(--brand-200);outline-offs
 .dashboard-section__link:hover{color:var(--brand-700)}
 .dashboard-section__sub{margin-top:4px;font-size:.9375rem}
 .dashboard-offers{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(260px,100%),1fr));gap:20px}
+/* Home: Best Selling / New Offers rows (dashboard.js). The existing offer cards in one sideways row that snaps
+   card by card: two at a time on wider screens, one and a peek of the next on phones. The ‹ › buttons sit on
+   the heading's line, on the right, disabled at each end of the row. */
+.offer-rail__head{align-items:flex-end}
+.offer-rail__arrows{display:flex;flex:none;gap:10px}
+.offer-rail__arrow{display:grid;place-items:center;width:44px;height:44px;border:1px solid var(--gray-100);border-radius:50%;background:var(--white);color:var(--black);cursor:pointer;transition:background-color .15s ease-out,color .15s ease-out,border-color .15s ease-out}
+.offer-rail__arrow:hover:not(:disabled){border-color:var(--brand-600);background:var(--brand-600);color:var(--white)}
+.offer-rail__arrow:disabled{opacity:.35;cursor:default}
+.offer-rail__arrow svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+.offer-rail__track{display:flex;gap:20px;margin:-12px -12px 0;padding:12px 12px 24px;overflow-x:auto;overscroll-behavior-x:contain;scroll-snap-type:x mandatory;scroll-behavior:smooth;scroll-padding-inline:12px;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+.offer-rail__track::-webkit-scrollbar{display:none}
+.offer-rail__track:focus-visible{outline:3px solid var(--brand-200);outline-offset:-3px;border-radius:var(--r-card)}
+.offer-rail__track>.card{flex:0 0 calc((100% - 20px) / 2);scroll-snap-align:start}
+.offer-rail__track>.dashboard-empty{flex:1}
+@media(max-width:560px){.offer-rail__track{gap:14px}.offer-rail__track>.card{flex-basis:86%}.offer-rail__arrow{width:40px;height:40px}}
+@media(prefers-reduced-motion:reduce){.offer-rail__track{scroll-behavior:auto}.offer-rail__arrow{transition:none}}
 .subs-categories{margin-top:24px}
 .subs-retry{display:flex;margin:14px auto 0}
 .subs-source{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;margin:-8px 0 20px;color:var(--gray-500);font-size:.95rem}
@@ -71,6 +87,9 @@ a.dashboard-avatar:focus-visible{outline:3px solid var(--brand-200);outline-offs
 .dashboard-sub-row__meta{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px}
 .dashboard-sub-row__date{color:var(--gray-500);font-size:.8125rem}
 .dashboard-empty .button{margin-top:14px}
+/* Home, no transactions yet: the receipt illustration centred above the message. */
+.dashboard-empty--tx{display:flex;flex-direction:column;align-items:center;gap:12px;padding:32px 24px}
+.dashboard-empty__art{display:block;width:clamp(120px,22vw,160px);height:auto}
 .dashboard-sub-row__link{flex:none;font-size:.875rem;font-weight:600}
 .dashboard-tag{display:inline-block;padding:2px 10px;border-radius:var(--pill);background:var(--gray-50);color:var(--ink-soft);font-size:.75rem;font-weight:600;vertical-align:middle}
 .dashboard-tag--active{background:var(--success-100);color:var(--success-700)}
@@ -114,45 +133,45 @@ a.dashboard-avatar:focus-visible{outline:3px solid var(--brand-200);outline-offs
 @media(prefers-reduced-motion:reduce){.dashboard-page *{scroll-behavior:auto;transition:none}}
 
 /* Wallet card (reference layout, DESIGN.md tokens): brand fill, white text, outline-white action */
-.dashboard-wallet{display:flex;align-items:center;justify-content:space-between;gap:24px;padding:clamp(24px,4vw,36px) clamp(22px,4vw,40px);border-radius:var(--r-card);background:var(--brand-600);color:var(--white)}
-.dashboard-wallet :focus-visible{outline-color:var(--white)}
+.dashboard-wallet{display:flex;align-items:center;justify-content:space-between;gap:24px;padding:clamp(24px,4vw,36px) clamp(22px,4vw,40px);border-radius:var(--r-card);background:var(--sky-200);color:var(--gray-900)}
+.dashboard-wallet :focus-visible{outline:3px solid var(--brand-600);outline-offset:2px}
 .dashboard-wallet__main{min-width:0}
-.dashboard-wallet__label{margin-bottom:6px;color:rgba(255,255,255,.88);font-size:.9375rem;font-weight:500}
+.dashboard-wallet__label{margin-bottom:6px;color:var(--gray-900);font-size:.9375rem;font-weight:500}
 .dashboard-wallet__balance-row{display:flex;align-items:center;gap:14px}
-.dashboard-wallet__balance{color:var(--white);font:600 clamp(2.25rem,6vw,3.5rem)/1 var(--font);letter-spacing:-.04em;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.dashboard-wallet__balance{color:var(--gray-900);font:600 clamp(2.25rem,6vw,3.5rem)/1 var(--font);letter-spacing:-.04em;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
 .dashboard-wallet__kobo{font-size:.4em;letter-spacing:0}
-.dashboard-wallet__eye{display:grid;place-items:center;flex:none;width:44px;height:44px;padding:0;border:0;border-radius:50%;background:transparent;color:var(--white);cursor:pointer;transition:background-color var(--ease)}
-.dashboard-wallet__eye:hover{background:rgba(255,255,255,.14)}
+.dashboard-wallet__eye{display:grid;place-items:center;flex:none;width:44px;height:44px;padding:0;border:0;border-radius:50%;background:transparent;color:var(--gray-900);cursor:pointer;transition:background-color var(--ease)}
+.dashboard-wallet__eye:hover{background:rgba(255,255,255,.6)}
 .dashboard-wallet__eye svg{width:28px;height:28px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .dashboard-wallet__eye-hidden,.dashboard-wallet__eye[aria-pressed=true] .dashboard-wallet__eye-shown{display:none}
 .dashboard-wallet__eye[aria-pressed=true] .dashboard-wallet__eye-hidden{display:block}
-.dashboard-wallet__pending{margin-top:10px;color:rgba(255,255,255,.85);font-size:.875rem}
+.dashboard-wallet__pending{margin-top:10px;color:var(--gray-900);font-size:.875rem}
 .dashboard-wallet__pending:empty{display:none}
-.dashboard-wallet__fund{display:inline-flex;align-items:center;justify-content:center;gap:10px;flex:none;height:56px;padding:0 32px;border:1.5px solid rgba(255,255,255,.75);border-radius:var(--r-btn);background:transparent;color:var(--white);font:600 15px/1 var(--font);letter-spacing:.04em;text-transform:uppercase;cursor:pointer;transition:background-color var(--ease),border-color var(--ease)}
+.dashboard-wallet__fund{display:inline-flex;align-items:center;justify-content:center;gap:10px;flex:none;height:56px;padding:0 32px;border:0;border-radius:var(--r-btn);background:var(--brand-600);color:var(--white);font:600 15px/1 var(--font);letter-spacing:.04em;text-transform:uppercase;cursor:pointer;transition:background-color var(--ease),border-color var(--ease)}
 .dashboard-wallet__fund svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round}
-.dashboard-wallet__fund:hover:not(:disabled){border-color:var(--white);background:rgba(255,255,255,.14)}
+.dashboard-wallet__fund:hover:not(:disabled){background:var(--brand-700)}
 .dashboard-wallet__fund:disabled{opacity:.6;cursor:wait}
 /* Home top row: the wallet card and the "Join a shared subscription" card side by side (stacked below 760px). */
 .dashboard-cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:clamp(14px,2vw,20px);align-items:stretch}
-/* Home wallet card (only here; the blue .dashboard-wallet stays on My subs, Earnings and Share):
-   light grey card; label, balance with the eye in a darker grey circle, then a blue Add money button underneath. */
-.dashboard-wallet--home{display:flex;flex-direction:column;justify-content:center;align-items:stretch;border:0;background:var(--gray-50);color:var(--gray-900)}
+/* Wallet cards (.dashboard-wallet here, .wallet-card on Earnings) are --sky-200 with dark text.
+   Home: label, balance with the eye in a white circle, then a blue Add money button underneath. */
+.dashboard-wallet--home{display:flex;flex-direction:column;justify-content:center;align-items:stretch;border:0;background:var(--sky-200);color:var(--gray-900)}
 .dashboard-wallet--home :focus-visible{outline:3px solid var(--brand-200);outline-offset:2px}
-.dashboard-wallet--home .dashboard-wallet__label{color:var(--gray-500)}
+.dashboard-wallet--home .dashboard-wallet__label{color:var(--gray-900)}
 .dashboard-wallet--home{padding:clamp(24px,3vw,32px)}
 .dashboard-wallet--home .dashboard-wallet__balance{color:var(--gray-900);font-size:clamp(1.875rem,2.6vw,2.5rem);white-space:nowrap;overflow-wrap:normal}
 .dashboard-wallet--home .dashboard-wallet__balance-row{flex-wrap:wrap}
-.dashboard-wallet--home .dashboard-wallet__eye{background:#E6E6E6;color:var(--gray-900)}
-.dashboard-wallet--home .dashboard-wallet__eye:hover{background:#DADADA}
+.dashboard-wallet--home .dashboard-wallet__eye{background:var(--sky-300);color:var(--gray-900)}
+.dashboard-wallet--home .dashboard-wallet__eye:hover{background:#8ed2fb}
 .dashboard-wallet--home .dashboard-wallet__eye svg{width:24px;height:24px}
-.dashboard-wallet--home .dashboard-wallet__pending{color:var(--gray-500)}
+.dashboard-wallet--home .dashboard-wallet__pending{color:var(--gray-900)}
 .dashboard-wallet--home .dashboard-wallet__fund{margin-top:22px;border:0;background:var(--brand-600);color:var(--white)}
 .dashboard-wallet--home .dashboard-wallet__fund:hover:not(:disabled){background:var(--brand-700)}
 /* Join card: same grey and radius as the wallet; a slightly darker top band with a small notch, centred content. */
-.dashboard-join{display:flex;flex-direction:column;overflow:hidden;border-radius:var(--r-card);background:var(--gray-50);text-align:center}
-.dashboard-join__band{flex:none;height:clamp(44px,6vw,64px);background:#EAEAEA}
+.dashboard-join{display:flex;flex-direction:column;overflow:hidden;border-radius:var(--r-card);background:#ffe2dd;text-align:center}
+.dashboard-join__band{flex:none;height:clamp(44px,6vw,64px);background:#ffccc4}
 .dashboard-join__body{position:relative;display:grid;justify-items:center;align-content:center;gap:8px;flex:1;padding:clamp(22px,3vw,30px) clamp(20px,3vw,32px) clamp(24px,4vw,32px)}
-.dashboard-join__body::before{content:"";position:absolute;top:0;left:50%;width:76px;height:12px;border-radius:0 0 38px 38px/0 0 12px 12px;background:#EAEAEA;transform:translateX(-50%)}
+.dashboard-join__body::before{content:"";position:absolute;top:0;left:50%;width:76px;height:12px;border-radius:0 0 38px 38px/0 0 12px 12px;background:#ffccc4;transform:translateX(-50%)}
 .dashboard-join__title{color:var(--gray-900);font-size:clamp(1.25rem,2.2vw,1.5rem);letter-spacing:-.02em}
 .dashboard-join__text{max-width:34ch;color:var(--gray-500);font-size:.9375rem;line-height:1.5}
 .dashboard-join__add{display:grid;place-items:center;width:56px;height:56px;margin-top:10px;border-radius:50%;background:var(--brand-600);color:var(--white);transition:background-color var(--ease)}
@@ -161,16 +180,6 @@ a.dashboard-avatar:focus-visible{outline:3px solid var(--brand-200);outline-offs
 .dashboard-join__add svg{width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round}
 @media(max-width:760px){.dashboard-cards{grid-template-columns:1fr}}
 
-/* Home: How it works on one continuous blue band (three steps across; stacked on small screens). */
-.dashboard-how{padding:clamp(28px,4vw,44px) clamp(22px,4vw,40px);border-radius:var(--r-card);background:var(--brand-600);color:var(--white)}
-.dashboard-how__title{margin-bottom:clamp(20px,3vw,28px);color:var(--white)}
-.dashboard-how__steps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(24px,4vw,40px);margin:0;padding:0;list-style:none}
-.dashboard-how__step{display:grid;align-content:start;gap:8px}
-.dashboard-how__icon{justify-self:start;display:grid;place-items:center;width:48px;height:48px;margin-bottom:6px;border-radius:50%;background:var(--white);color:var(--brand-700)}
-.dashboard-how__icon svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
-.dashboard-how__step h3{color:var(--white);font-size:1.25rem;letter-spacing:-.02em}
-.dashboard-how__step p{color:rgba(255,255,255,.9);font-size:.9375rem;line-height:1.5}
-@media(max-width:760px){.dashboard-how__steps{grid-template-columns:1fr}}
 @media(max-width:560px){
   .dashboard-wallet{flex-direction:column;align-items:stretch;gap:20px}
   .dashboard-wallet__fund{width:100%;height:52px}}
@@ -199,9 +208,9 @@ a.dashboard-avatar:focus-visible{outline:3px solid var(--brand-200);outline-offs
 /* Transactions page (/home/transactions) */
 .dashboard-page-head{display:flex;align-items:center;gap:12px;margin-bottom:20px}
 .dashboard-page-head .dashboard-greeting{margin-bottom:0}
-.dashboard-back{display:grid;place-items:center;flex:none;width:44px;height:44px;padding:0;border:0;border-radius:50%;background:var(--gray-50);color:var(--gray-900);cursor:pointer;transition:background-color var(--ease)}
+.dashboard-back{display:grid;place-items:center;flex:none;width:44px;height:44px;padding:0;border:0;border-radius:50%;background:var(--sky-200);color:var(--gray-900);cursor:pointer;transition:background-color var(--ease)}
 .dashboard-back:focus-visible{outline:3px solid var(--brand-200);outline-offset:2px}
-.dashboard-back:hover{background:var(--gray-100)}
+.dashboard-back:hover{background:var(--sky-300)}
 .dashboard-back svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .tx-filters{margin-top:4px}
 .tx-group+.tx-group{margin-top:28px}
@@ -215,20 +224,17 @@ a.dashboard-avatar:focus-visible{outline:3px solid var(--brand-200);outline-offs
 .dashboard-tx__date .dashboard-tag{text-transform:capitalize}
 .tx-note{margin-top:20px;color:var(--gray-500);font-size:.875rem}
 
-/* Home: "Recover part of your subscription bill" (entry to the share flow) */
-/* Home: "Share a subscription" banner (light brand tint, icon in a ring, actions under the text) */
-.share-banner{display:flex;align-items:flex-start;gap:18px;padding:clamp(20px,3vw,28px);border-radius:var(--r-card);background:color-mix(in srgb,var(--brand-600) 7%,var(--white))}
-.share-banner__icon{display:grid;place-items:center;flex:none;width:56px;height:56px;border:1.5px solid color-mix(in srgb,var(--brand-600) 25%,var(--white));border-radius:50%;color:var(--brand-700)}
-.share-banner__icon svg{width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
-.share-banner__body{min-width:0}
-.share-banner__title{color:var(--gray-900);font-size:1.25rem;letter-spacing:-.02em}
-.share-banner__text{margin-top:6px;color:var(--gray-900);font-size:1rem;line-height:1.5}
-.share-banner .dashboard-share__actions{margin-top:18px}
-@media(max-width:560px){.share-banner{flex-direction:column;gap:14px}.share-banner__icon{width:48px;height:48px}}
-.dashboard-share__actions{display:flex;flex-wrap:wrap;gap:12px;margin-top:24px}
-.dashboard-share__trust{margin-top:24px}
-.dashboard-share__supported{margin-top:16px;color:var(--gray-500);font-size:.875rem}
-@media(max-width:560px){.dashboard-share__actions .button{width:100%}}
+/* Home: "Share a subscription" banner, the same look as the landing page's share banner (home.css .cta-banner--share):
+   a peach panel with square corners, heading, one line and a dark pill button on the left, a large black pixel
+   seat on the right; the reference 1347:376 shape on wide screens, stacked with the icon on top on phones. */
+.home-share__panel{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:clamp(24px,4vw,56px);padding:clamp(16px,2vw,24px) clamp(24px,3.5vw,48px);aspect-ratio:1347/376;background:color-mix(in srgb,#ff492c 28%,var(--white))}
+.home-share__copy h2{font-size:var(--fs-h2);line-height:1.25;text-align:left}
+.home-share__copy p{margin-top:8px;max-width:560px;color:var(--gray-900);font-size:var(--fs-lead);line-height:1.5}
+.home-share__btn{margin-top:24px;height:52px;padding:0 32px;border-radius:var(--r-pill);background:var(--black);border-color:var(--black);color:var(--white)}
+.home-share__btn:hover{background:var(--ink-800);border-color:var(--ink-800)}
+.home-share__icon{display:block;width:clamp(120px,13vw,180px);aspect-ratio:1;color:var(--black)}
+.home-share__icon svg{display:block;width:100%;height:100%;fill:currentColor}
+@media(max-width:760px){.home-share__panel{grid-template-columns:1fr;aspect-ratio:auto;padding:24px}.home-share__icon{order:-1;width:96px}}
 
 /* Notifications bell (dashboard header) */
 .notif{position:relative}
@@ -260,17 +266,19 @@ a.dashboard-avatar:focus-visible{outline:3px solid var(--brand-200);outline-offs
 /* My subs (/home/subs): title + Create, payout summary, tab pills, cards (plan-card component) */
 .subs-head{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:20px}
 .subs-head .dashboard-greeting{margin-bottom:0}
-.subs-head__create{gap:8px;flex:none}
+.subs-head__create{gap:8px;flex:none;margin-block:-12px}  /* centred on the title without making the row taller */
 .subs-head__create svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round}
 .subs-summary{display:grid;grid-template-columns:1fr 1fr;gap:0;padding:clamp(20px,3vw,28px) clamp(20px,3vw,32px)}
 .subs-summary__item{min-width:0}
-.subs-summary__item+.subs-summary__item{padding-left:clamp(20px,3vw,32px);border-left:1px solid rgba(255,255,255,.35)}
+.subs-summary__item+.subs-summary__item{padding-left:clamp(20px,3vw,32px);border-left:1px solid rgba(17,17,18,.15)}
 .subs-summary .dashboard-wallet__label{margin-bottom:4px}
-.subs-summary__value{color:var(--white);font:600 clamp(1.75rem,4vw,2.25rem)/1.1 var(--font);letter-spacing:-.03em;font-variant-numeric:tabular-nums}
+.subs-summary__value{color:var(--gray-900);font:600 clamp(1.75rem,4vw,2.25rem)/1.1 var(--font);letter-spacing:-.03em;font-variant-numeric:tabular-nums}
+/* My subs: title placed and sized like Explore subs (.explore-hero__title); filter tabs use the Explore
+   underline tabs (.explore-cats) at 15px, counts in grey after each label. */
+.dashboard-container[data-my-subs]{padding-top:clamp(28px,4vw,48px)}
 .subs-tabs-wrap{margin-top:24px}
-.subs-tabs.chips--cats{gap:10px}
-.subs-tabs .chip--cat{height:40px;padding:0 16px;gap:6px;font-size:15px;letter-spacing:0}
-.subs-tabs__count{color:var(--gray-500);font-weight:600}
+.explore-cats .subs-tabs .chip.chip--cat{gap:6px}
+.subs-tabs__count{color:var(--gray-500);font-weight:500}
 .subs-tabs .chip[aria-selected="true"] .subs-tabs__count{color:var(--brand-600)}
 .subs-cards-section{margin-top:24px}
 .subs-card[hidden],.subs-empty[hidden]{display:none!important}
@@ -279,7 +287,7 @@ a.dashboard-avatar:focus-visible{outline:3px solid var(--brand-200);outline-offs
 .subs-card__people{display:grid;gap:6px}
 .subs-card__owner{display:flex;align-items:center;gap:8px;color:var(--gray-900);font-size:.9375rem;font-weight:600}
 .subs-card__owner svg{width:16px;height:16px;fill:none;stroke:var(--brand-600);stroke-width:2.6;stroke-linecap:round;stroke-linejoin:round}
-.subs-card__avatar{display:grid;place-items:center;flex:none;width:28px;height:28px;border-radius:50%;background:var(--gray-50);color:var(--gray-900);font-size:.8125rem;font-weight:600}
+.subs-card__avatar{display:grid;place-items:center;flex:none;width:28px;height:28px;border-radius:50%}
 .subs-card__meta{color:var(--gray-500);font-size:.875rem}
 .subs-card__seats{display:inline-flex;align-items:center;gap:8px;color:var(--brand-700)}
 .subs-card__seats svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
@@ -363,5 +371,61 @@ a.dashboard-avatar:focus-visible{outline:3px solid var(--brand-200);outline-offs
 @media (prefers-reduced-motion:reduce){.subs-notes__chev{transition:none}}
 @media(max-width:520px){
   .subs-summary{grid-template-columns:1fr;gap:16px}
-  .subs-summary__item+.subs-summary__item{padding:16px 0 0;border-left:0;border-top:1px solid rgba(255,255,255,.35)}
+  .subs-summary__item+.subs-summary__item{padding:16px 0 0;border-left:0;border-top:1px solid rgba(17,17,18,.15)}
+}
+
+/* ---- Explore subs header, on the page background: title, a tinted banner (headline, line, link, fanned
+   picture cards clipped by its corner), the full-width white search pill, then the categories as one row
+   of underlined text tabs that scrolls sideways with the ‹ › buttons from category-row.js. */
+.explore-hero{--hero-x:0px;padding:clamp(28px,4vw,48px) 0 0;text-align:left}
+.explore-hero__inner{display:flex;flex-direction:column;align-items:stretch}
+.explore-hero+.dashboard-container{padding-top:32px}
+.explore-hero+.dashboard-container>.dashboard-section:first-child{margin-top:0}
+.explore-hero__title{margin:0;color:var(--black);font-size:clamp(2rem,4.5vw,3rem);line-height:1.1}
+
+.explore-banner{position:relative;display:flex;align-items:stretch;min-height:clamp(170px,15vw,210px);margin-top:20px;overflow:hidden;border-radius:var(--r-card);background:#e2eafd}
+.explore-banner__text{position:relative;z-index:1;display:flex;flex-direction:column;align-items:flex-start;gap:8px;flex:1;min-width:0;max-width:640px;padding:clamp(22px,2.8vw,34px) clamp(20px,3vw,36px)}
+.explore-banner__title{margin:0;color:var(--black);font-size:clamp(1.25rem,2.2vw,1.75rem);line-height:1.15;letter-spacing:-.02em}
+.explore-banner__lead{max-width:48ch;margin:0;color:var(--gray-500);font-size:var(--fs-body);line-height:1.55}
+.explore-banner__link{display:inline-flex;align-items:center;gap:4px;margin-top:auto;padding-top:10px;color:var(--black);font-weight:600;text-decoration:none}
+.explore-banner__link:hover{color:var(--brand-600)}
+.explore-banner__link:focus-visible{outline:3px solid var(--brand-200);outline-offset:3px;border-radius:4px}
+.explore-banner__link svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
+.explore-banner__art{position:relative;flex:none;width:clamp(200px,20vw,250px)}
+.explore-banner__card{position:absolute;bottom:-32px;width:46%;height:auto;aspect-ratio:3/4;border-radius:14px;box-shadow:0 10px 30px rgba(16,24,64,.18)}
+.explore-banner__card--back{right:44%;background:var(--brand-600);transform:rotate(-16deg)}
+.explore-banner__card--mid{right:26%;background:#ffe9a8;transform:rotate(-8deg)}
+.explore-banner__card--photo{right:4%;bottom:-20px;width:54%;object-fit:cover;object-position:60% 30%;transform:rotate(4deg)}
+
+.explore-search{position:relative;display:flex;align-items:center;gap:12px;width:100%;height:64px;margin:24px 0 0;padding:0 8px 0 24px;border-radius:var(--r-pill);background:var(--white);text-align:left;box-shadow:0 1px 2px rgba(16,24,64,.06),0 10px 28px rgba(16,24,64,.08);transition:box-shadow .15s ease-out}
+.explore-search:focus-within{box-shadow:0 0 0 3px var(--brand-200),0 10px 28px rgba(16,24,64,.08)}
+.explore-search>svg{flex:none;width:22px;height:22px;fill:none;stroke:var(--gray-500);stroke-width:2;stroke-linecap:round}
+.explore-search input{flex:1;min-width:0;height:100%;border:0;outline:0;background:none;color:var(--black);font:400 17px var(--font);text-overflow:ellipsis}
+.explore-search input::placeholder{color:var(--gray-500)}
+.explore-search__button{flex:none;height:48px;padding:0 28px;border-radius:var(--r-pill);font-size:15px}
+.explore-hero__status{margin-top:12px}
+
+.explore-cats{flex:none;width:100%;min-width:0;margin-top:28px;border-bottom:1px solid var(--rule)}
+.explore-cats .chips--cats{gap:clamp(20px,2.6vw,32px);margin:0;padding:0;scroll-padding-inline:0}
+.explore-cats .chips--cats>:first-child,.explore-cats .chips--cats>:last-child{margin-inline:0}
+.explore-cats .chip.chip--cat{height:auto;padding:0 0 12px;gap:0;border:0;border-radius:0;background:none;box-shadow:none;color:var(--gray-500);font-size:15px;font-weight:500;letter-spacing:0;white-space:nowrap;transition:color .15s ease-out,box-shadow .15s ease-out}
+.explore-cats .chip.chip--cat:hover{background:none;color:var(--black);box-shadow:none}
+.explore-cats .chip.chip--cat[aria-selected="true"]{background:none;color:var(--black);box-shadow:inset 0 -3px 0 var(--brand-600)}
+.explore-cats .chip.chip--cat:focus-visible{outline:3px solid var(--brand-200);outline-offset:2px;border-radius:4px}
+.explore-cats .cats__arrow{top:calc(50% - 6px);width:32px;height:32px}
+.explore-cats .cats__arrow--prev{left:-4px}
+.explore-cats .cats__arrow--next{right:-4px}
+@media(max-width:760px){
+  .explore-hero{--hero-x:16px}
+  .explore-banner__art{width:150px}
+  .explore-banner__card{bottom:-20px}
+}
+@media(max-width:640px){
+  .explore-banner{min-height:0}
+  .explore-banner__art{display:none}
+  .explore-banner__link{padding-top:8px}
+  .explore-search{height:56px;margin-top:20px;padding:0 6px 0 16px;gap:8px}
+  .explore-search>svg{width:20px;height:20px}
+  .explore-search input{font-size:16px}  /* 16px stops iOS zooming in */
+  .explore-search__button{height:44px;padding:0 16px;font-size:14px}
 }

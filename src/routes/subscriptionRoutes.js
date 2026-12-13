@@ -4,6 +4,7 @@ const c = require('../controllers/subscriptionController');
 const listingAdmin = require('../controllers/adminListingController');
 const credentialController = require('../controllers/credentialController');
 const authenticate = require('../middleware/authenticate');
+const optionalAuthenticate = require('../middleware/optionalAuthenticate');
 const authorize = require('../middleware/authorize');
 const validate = require('../middleware/validate');
 const idempotency = require('../middleware/idempotency');
@@ -27,6 +28,7 @@ const createSchema = z.object({
   providerAttestation: z.literal(true),               // sharer must confirm they may invite people under their plan terms
   accessInstructions: z.string().max(2000).optional(), // instructions only: never passwords
   accessDetails: accessDetailsSchema.optional(),       // Password / Invite link listings: required, stored encrypted
+  memberWhatsapp: z.boolean().optional(),              // "DM Vendor": paid members of a live seat may WhatsApp the sharer
 }).strict();
 const updateSchema = z.object({
   title: z.string().min(3).max(120).optional(), description: z.string().max(2000).optional(),
@@ -42,7 +44,8 @@ router.get('/services', c.listServices);
 router.get('/services/suggestions', validate(z.object({ q: z.string().trim().min(1).max(60) }), 'query'), c.suggestions);
 router.get('/plans/:id/pricing', authenticate, idParam, validate(z.object({ profitPercent: z.coerce.number().min(0).max(100).optional() }), 'query'), c.quote);
 router.get('/subscriptions/bookmarks', authenticate, c.listBookmarks);
-router.get('/subscriptions', c.list);
+// Signed in (optional): ?sort= lists leave out your own listings.
+router.get('/subscriptions', optionalAuthenticate, c.list);
 router.get('/subscriptions/:id', idParam, c.get);
 router.post('/subscriptions', authenticate, authorize('user', 'admin'), validate(createSchema), c.create);
 router.patch('/subscriptions/:id', authenticate, idParam, validate(updateSchema), c.update);
@@ -50,6 +53,8 @@ router.put('/subscriptions/:id/bookmark', authenticate, idParam, c.addBookmark);
 router.delete('/subscriptions/:id/bookmark', authenticate, idParam, c.removeBookmark);
 router.post('/subscriptions/:id/evidence', authenticate, idParam, singleUpload('file'), listingAdmin.uploadEvidence);
 router.put('/subscriptions/:id/credentials', authenticate, idParam, validate(credentialsSchema), credentialController.set);
+// "DM Vendor" switch for the sharer's own offer (not a reviewed change: it never sends the offer back to review).
+router.put('/subscriptions/:id/whatsapp', authenticate, authorize('user'), idParam, validate(z.object({ enabled: z.boolean() }).strict()), c.setWhatsapp);
 router.post('/subscriptions/:id/join', authenticate, idParam, idempotency, validate(z.object({
   termsAccepted: z.literal(true),
 })), c.join);

@@ -69,49 +69,16 @@ exports.landing = async (req, res, next) => {
   }
 };
 
-exports.detail = async (req, res, next) => {
-  try {
-    const { rows: [listing] } = await db.query(
-      `SELECT s.id,s.title,s.description,s.plan_price,s.original_price,s.currency,s.approval_mode,
-              s.created_at,s.total_seats,s.ownership_type,s.sharing_method,s.billing_period,p.name AS plan_name,
-              CASE WHEN s.ownership_type='official' THEN 'SplitRush Official Store' ELSE u.full_name END AS host_name,
-              CASE WHEN s.ownership_type='official' THEN 'verified' ELSE op.verification_status END AS verification_status,
-              sv.name AS service_name,sv.logo_path,cat.name AS category_name,
-              GREATEST(0, s.total_seats - (
-                (SELECT count(*) FROM memberships m WHERE m.subscription_id=s.id AND m.status=ANY($1))
-                + (SELECT count(*) FROM seat_reservations r WHERE r.subscription_id=s.id AND r.status=ANY($2))
-              )) AS available_seats
-         FROM subscriptions s
-         JOIN services sv ON sv.id=s.service_id
-         LEFT JOIN categories cat ON cat.id=sv.category_id
-         LEFT JOIN subscription_plans p ON p.id=s.plan_id
-         LEFT JOIN users u ON u.id=s.owner_id
-         LEFT JOIN owner_profiles op ON op.user_id=s.owner_id
-        WHERE s.id=$3 AND s.status='active' AND s.approval_status='approved'
-          AND sv.status='active' AND sv.eligibility_status='approved'
-          AND (p.id IS NULL OR p.status='active')
-        AND (s.sharing_method NOT IN ('credentials','invite_link') OR EXISTS (SELECT 1 FROM subscription_credentials sc WHERE sc.subscription_id = s.id))`,
-      [C.LIVE_MEMBERSHIP, C.LIVE_RESERVATION, req.params.id]);
-    if (!listing) {
-      return res.status(404).render('pages/listing-detail', {
-        title: 'Listing not found | SplitRush',
-        listing: null,
-        user: req.user || null,
-        pageCss: ['landing'],
-      });
-    }
-    res.render('pages/listing-detail', {
-      title: `${listing.title} | SplitRush`,
-      listing,
-      user: req.user || null,
-      pageCss: ['landing'],
-    });
-  } catch (error) {
-    next(error);
-  }
+// /subscriptions/<id> (share links, old bookmarks and emails) has no page of its own any more: the
+// subscription details window (views/partials/join-checkout.ejs) is the only details view. Members go
+// to Explore with that listing's details open, guests to the landing page with them open. The address
+// is built here from a checked UUID; whether the listing is still available is decided when it opens.
+const LISTING_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+exports.detail = (req, res) => {
+  const id = LISTING_ID.test(req.params.id) ? req.params.id.toLowerCase() : null;
+  if (!id) return res.redirect(302, req.user ? '/home/explore' : '/');
+  return res.redirect(302, req.user ? `/home/explore?listing=${id}` : `/?listing=${id}`);
 };
-
-
 
 // Exported for tests.
 exports.toOffer = toOffer;

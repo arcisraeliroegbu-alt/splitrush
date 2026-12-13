@@ -12,14 +12,13 @@
 
 <section class="info-band info-faq">
   <div class="container">
-    <div class="info-prose">
-      <nav class="legal-toc" aria-label="FAQ categories">
-        <h2>Jump to</h2>
-        <ol>
-          <% helpCategories.forEach(function (c) { %><li><a href="#<%= c.slug %>"><%= c.title %></a></li><% }) %>
-        </ol>
-      </nav>
-    </div>
+    <div class="legal-layout">
+    <nav class="legal-toc" aria-label="FAQ categories">
+      <h2>Jump to</h2>
+      <ol>
+        <% helpCategories.forEach(function (c) { %><li><a href="#<%= c.slug %>"><%= c.title %></a></li><% }) %>
+      </ol>
+    </nav>
 
     <div class="info-prose">
       <% helpCategories.forEach(function (c) { %>
@@ -33,6 +32,7 @@
         </div>
       <% }) %>
       <p class="info-callout">Can't find what you need? <a href="/help">Visit the Help Centre</a> or <a href="/contact">contact us</a>.</p>
+    </div>
     </div>
   </div>
 </section>

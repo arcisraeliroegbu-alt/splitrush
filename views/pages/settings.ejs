@@ -3,7 +3,7 @@
   "Settings" groups); each row opens /home/settings/<section>, which shows that section only.
   Everything shown comes from settingsService.overview (no hashes, tokens or full bank numbers).
   Every change goes through /api/settings/* (public/js/settings.js); the server checks every rule.
-  Hidden on purpose (owner decisions): avatar upload (initials only, S10), username changes (S7),
+  Hidden on purpose (owner decisions): avatar upload (generated Identicon avatars only, S10), username changes (S7),
   phone changes (support only, S4), messaging and WhatsApp (S11).
 %>
 <%
@@ -52,7 +52,7 @@
     <div class="settings-hub">
       <div class="settings-hub__side">
         <section class="settings-id" aria-label="Your profile">
-          <span class="settings-id__avatar" aria-hidden="true"><%= s.initials %></span>
+          <span class="settings-id__avatar" aria-hidden="true"><%- include('../partials/avatar', { id: user.id, size: 88 }) %></span>
           <p class="settings-id__name"><%= s.displayName %></p>
           <p class="settings-id__meta">Member since <%= monthYear %></p>
           <% if (s.username) { %><p class="settings-id__tag">@<%= s.username %></p><% } %>
@@ -94,7 +94,7 @@
     <% if (section === 'profile') { %>
     <section class="settings-card" id="profile" aria-labelledby="page-title">
       <div class="settings-profile">
-        <span class="settings-avatar" aria-hidden="true"><%= s.initials %></span>
+        <span class="settings-avatar" aria-hidden="true"><%- include('../partials/avatar', { id: user.id, size: 64 }) %></span>
         <div class="settings-profile__name">
           <strong data-display-name><%= s.displayName %></strong>
           <span>Shown on the offers you share.</span>

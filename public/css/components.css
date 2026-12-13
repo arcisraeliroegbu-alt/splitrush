@@ -62,6 +62,11 @@
   margin-inline: auto;
   padding: 16px 0;
 }
+/* Member avatar (views/partials/avatar.ejs): a generated DiceBear Identicon, white pattern on a solid
+   colour, always a circle. Sized by its width/height attributes (usually 32, 40, 64 or 96px); the
+   wrappers below (.dashboard-avatar, .settings-avatar, .share-person__avatar…) are the same size. */
+.avatar { display: block; flex: none; max-width: none; border-radius: 50%; }
+
 /* Logo (views/partials/site-logo.ejs): wide wordmark, sized by height; width follows the artwork. */
 .logo {
   display: inline-flex;
@@ -420,9 +425,18 @@
 .funding-dialog__done h3 { font-size: 1.25rem; }
 .funding-dialog--amount .wallet-funding { margin-top: 0; }
 /* Paystack wallet account: first-time setup and the short wait while it is created */
-.funding-setup { display: grid; gap: 14px; }
-.funding-setup .auth__form { display: grid; gap: 14px; }
-.funding-setup .button { width: 100%; }
+/* First Add money without a wallet account: short text, one large phone field (+234 in front),
+   Continue / Cancel side by side, then the consent line. */
+.funding-setup { display: grid; gap: 20px; }
+.funding-setup .auth__form { display: grid; gap: 20px; }
+.funding-setup__lead { color: var(--gray-500); font-size: var(--fs-body); line-height: 1.5; }
+.funding-setup__phone .auth__phone-control { min-height: 58px; }
+.funding-setup__phone .auth__phone-input { font-size: 1.125rem; letter-spacing: .02em; }
+.funding-setup__actions { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.funding-setup__actions .button { width: 100%; }
+.funding-setup__consent { color: var(--gray-500); font-size: var(--fs-small); line-height: 1.5; text-align: center; }
+.funding-setup__consent a { color: var(--brand-600); font-weight: 600; }
+@media (max-width: 420px) { .funding-setup__actions { grid-template-columns: 1fr; } }
 /* Rows, the timer and buttons set their own display; inside these modals `hidden` must always win. */
 .funding-dialog [hidden] { display: none !important; }
 .funding-preparing { display: grid; justify-items: center; gap: 12px; padding: 8px 0; text-align: center; color: var(--gray-500); font-size: .9375rem; }
@@ -459,6 +473,8 @@
 .join-sheet__bar-actions{display:flex;gap:6px;margin-left:auto}
 .join-sheet__icon-btn{display:grid;place-items:center;flex:none;width:40px;height:40px;padding:0;border:0;border-radius:50%;background:var(--gray-50);color:var(--ink);cursor:pointer;transition:background var(--ease)}
 .join-sheet__icon-btn:hover{background:var(--gray-50)}
+.join-sheet__icon-btn[data-join-back]{background:var(--sky-200)}
+.join-sheet__icon-btn[data-join-back]:hover{background:var(--sky-300)}
 .join-sheet__icon-btn svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .join-sheet__icon-btn[aria-pressed=true]{color:var(--magenta-dark)}
 .join-sheet__icon-btn[aria-pressed=true] svg{fill:currentColor}
@@ -479,7 +495,8 @@
 
 .join-hero{display:flex;align-items:center;gap:14px;margin-top:6px}
 .join-hero__logo{display:grid;place-items:center;flex:none;width:64px;height:64px;overflow:hidden;border:1px solid var(--line);border-radius:18px;background:var(--gray-50);color:var(--magenta-dark);font:600 1.5rem var(--fd)}
-.join-hero__logo img{width:100%;height:100%;padding:8px;object-fit:contain}
+.join-hero__logo:has(img){border:0;background:var(--white)}
+.join-hero__logo img{display:block;width:100%;height:100%;padding:0;object-fit:cover}
 .join-hero__text{min-width:0}
 .join-hero__text p{margin-top:2px;font-size:.875rem}
 .join-hero__price{margin-top:4px!important;color:var(--ink)!important}
@@ -495,7 +512,11 @@
 .join-savings strong{display:block;color:var(--success-700);font-size:.9375rem}
 .join-savings span{color:var(--success-700);font-size:.8125rem}
 .join-host{display:flex;align-items:center;gap:8px;margin-top:16px}
-.join-host__avatar{display:grid;place-items:center;flex:none;width:32px;height:32px;border-radius:50%;background:var(--gray-50);color:var(--magenta-dark);font-weight:600;font-size:.875rem}
+.join-host__avatar{display:grid;place-items:center;flex:none;width:32px;height:32px;border-radius:50%;overflow:hidden}
+.join-host__avatar:empty{display:none}
+/* Official Store: the SplitRush sparkle whole (not cropped to a circle) on a soft green disc */
+.join-host__avatar--official{background:var(--success-100)}
+.join-host__avatar--official img{width:20px;height:20px;border-radius:0;object-fit:contain}
 .join-host__name{font-weight:600;font-size:.9375rem}
 .join-host__badge svg{width:18px;height:18px;fill:var(--magenta-dark)}
 .join-host__badge .tick{fill:none;stroke:#fff;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
@@ -511,8 +532,7 @@
 .join-members h4{margin:0 0 8px;font-size:.9375rem}
 .join-members__row{display:flex;align-items:center;gap:10px;color:var(--ink-soft);font-size:.875rem}
 .join-members__avatars{display:flex;padding-left:6px}
-.join-members__avatars span{display:grid;place-items:center;width:30px;height:30px;margin-left:-6px;border:2px solid #fff;border-radius:50%;background:var(--gray-50);color:var(--magenta-dark);font-size:.75rem;font-weight:600}
-.join-members__avatars span:nth-child(2n){background:var(--success-100);color:var(--success-700)}
+.join-members__avatars .avatar{width:30px;height:30px;margin-left:-6px;border:2px solid #fff;box-sizing:content-box}
 .join-rules{margin-top:16px;padding:12px 14px;border:1px solid var(--line);border-radius:14px}
 .join-rules summary{font-size:.875rem;font-weight:600;cursor:pointer}
 .join-rules ul{display:grid;gap:6px;margin-top:10px;padding-left:18px;list-style:disc}
@@ -529,6 +549,7 @@
 .join-terms input{flex:none;width:20px;height:20px;margin-top:1px;accent-color:var(--magenta-dark)}
 
 .join-methods{display:grid;gap:12px;margin-top:16px}
+.join-method[hidden]{display:none!important}
 .join-method{position:relative;display:flex;align-items:center;gap:12px;padding:16px;border:1.5px solid var(--line);border-radius:16px;background:#fff;cursor:pointer;transition:border-color var(--ease),background var(--ease)}
 .join-method:hover{border-color:var(--gray-300)}
 .join-method.is-selected{border-color:var(--brand-600);background:var(--white)}
@@ -564,10 +585,19 @@
 .join-confirm__actions{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .join-confirm__actions .button{min-height:44px;padding-inline:12px}
 
-.join-done{display:grid;justify-items:center;padding:28px 0 8px;text-align:center}
-.join-done__icon{display:grid;place-items:center;width:64px;height:64px;margin-bottom:14px;border-radius:50%;background:var(--gray-50)}
-.join-done__icon svg{width:32px;height:32px;fill:none;stroke:var(--success-700);stroke-width:2.5;stroke-linecap:round;stroke-linejoin:round}
-.join-done p{margin-top:6px;font-size:.9375rem}
+.join-done{position:relative;display:grid;justify-items:center;padding:28px 0 8px;text-align:center}
+.join-done__check{position:relative;z-index:1;width:min(128px,36vw);height:auto;margin-bottom:18px;image-rendering:pixelated}
+.join-done__px{fill:#22a565}
+.join-done__px-shadow{fill:var(--success-700)}
+.join-done__px-tick{fill:var(--white)}
+.join-done__title{position:relative;z-index:1;font-size:1.75rem;line-height:1.2;letter-spacing:-.02em}
+.join-done__lead{position:relative;z-index:1;margin-top:6px;color:var(--gray-900);font-size:1.0625rem}
+.join-done__text{position:relative;z-index:1;max-width:36ch;margin-top:12px;color:var(--gray-500);font-size:.875rem;line-height:1.5}
+/* Confetti: square pieces added by join-checkout.js, removed after the fall; none with reduced motion. */
+.join-done__confetti{position:absolute;inset:-24px 0 auto;height:320px;overflow:hidden;pointer-events:none}
+.join-done__confetti i{position:absolute;top:-12px;width:8px;height:8px;animation:join-confetti var(--d,1.8s) cubic-bezier(.2,.6,.4,1) var(--delay,0s) forwards;opacity:0}
+@keyframes join-confetti{0%{opacity:1;transform:translate(0,0) rotate(0)}85%{opacity:1}100%{opacity:0;transform:translate(var(--dx,0),300px) rotate(var(--r,360deg))}}
+@media (prefers-reduced-motion:reduce){.join-done__confetti{display:none}}
 
 .join-status{margin-top:12px;color:var(--ink-soft);font-size:.875rem;line-height:1.5}
 .join-status:empty{display:none}
@@ -704,20 +734,20 @@
 }
 
 /* Service logo from the database inside the tile; otherwise a black tile with the initial (§6). */
-.tile--logo { background: var(--white); border: 1px solid var(--gray-100); overflow: hidden; }
-.tile--logo img { width: 100%; height: 100%; padding: 8px; object-fit: contain; }
+/* A brand logo fills its tile edge to edge (the tile's rounded corners clip it), everywhere. */
+.tile--logo { background: var(--white); border: 0; overflow: hidden; }
+.tile--logo img { display: block; width: 100%; height: 100%; padding: 0; object-fit: cover; }
 /* Subscription cards: the logo fills its tile edge to edge (rounded by the tile). */
 .card .tile--logo { border: 0; }
 .card .tile--logo img { display: block; padding: 0; object-fit: cover; }
 
-/* Offer card (landing, Explore, Home, share preview): no outline, a soft shadow; logo + name + host badge,
-   price, "% off", one circle per seat, Join now. Scoped to .card--offer so My subs cards keep their look. */
+/* Offer card (landing, Explore, Home, share preview): the same surface as My subs cards (.card: white,
+   thin grey outline, --r-card corners, darker outline on hover, no shadow); logo + name + host badge,
+   price, "% off", one circle per seat, Join now. */
 .card--offer {
-  gap: 24px; padding: 28px; border: 0; border-radius: 28px;
-  box-shadow: 0 1px 2px rgba(16, 24, 64, .04), 0 12px 32px rgba(16, 24, 64, .08);
-  transition: box-shadow .2s ease-out, transform .2s ease-out;
+  gap: 24px; padding: 28px;
 }
-.card--offer:hover { box-shadow: 0 2px 4px rgba(16, 24, 64, .05), 0 18px 44px rgba(16, 24, 64, .13); transform: translateY(-2px); }
+[data-card-opens-join] .card { cursor: pointer; }   /* the whole card opens its details */
 .card--offer .card__top { align-items: center; gap: 16px; }
 .card--offer .tile { width: 72px; height: 72px; border-radius: 18px; }
 .card--offer .card__name { gap: 4px; }
@@ -774,7 +804,7 @@
   .card--offer .price__cur, .card--offer .price strong { font-size: 38px; }
   .card__host-badge { padding: 6px 10px; font-size: 13px; }
 }
-@media (max-width: 760px) { .card--offer { padding: 24px; border-radius: 24px; } }
+@media (max-width: 760px) { .card--offer { padding: 24px; } }
 
 /* Cards hidden by the category, search or "show more" filters */
 .card[hidden] { display: none; }
@@ -879,6 +909,10 @@
 }
 .suggest__logo img { width: 100%; height: 100%; object-fit: cover; }
 .suggest__logo--letter { color: var(--gray-500); font-size: 13px; font-weight: 600; }
+.suggest__text { display: flex; flex-direction: column; min-width: 0; }
 .suggest__name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.suggest__match { padding: 0; background: none; color: var(--danger-700); font-weight: 600; }
+.suggest__meta { overflow: hidden; color: var(--gray-500); font-size: 13px; line-height: 18px; text-overflow: ellipsis; white-space: nowrap; }
+.suggest__meta:empty { display: none; }
+/* The typed letters: bold, same colour as the rest (no red, no highlight; DESIGN.md: one action colour). */
+.suggest__match { padding: 0; background: none; color: inherit; font-weight: 600; }
 .suggest__note { margin: 0; padding: 10px; color: var(--gray-500); font-size: 14px; }

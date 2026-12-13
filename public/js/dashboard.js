@@ -1,13 +1,18 @@
 // Home dashboard. Header (logo, logout) and the offer card live in dashboard-shared.js.
 (() => {
   const dashboard = document.querySelector('.dashboard-container');
-  if (!dashboard || !document.getElementById('popular') || !window.SplitRushDashboard) return;
+  if (!dashboard || !document.querySelector('[data-offer-rail]') || !window.SplitRushDashboard) return;
   const {
     csrfToken, requestJson, makeText, formatMoney, fillOffers, makeTransactionRow,
   } = window.SplitRushDashboard;
 
   const userId = dashboard.dataset.userId;
-  const popular = document.getElementById('popular');
+  // Best Selling and New Offers rows: which server list fills each (GET /api/subscriptions?sort=).
+  const RAILS = [
+    { el: document.querySelector('[data-offer-rail="best-selling"]'), sort: 'best_selling', empty: 'No best sellers yet. Check back soon.' },
+    { el: document.querySelector('[data-offer-rail="new-offers"]'), sort: 'newest', empty: 'No new offers right now.' },
+  ];
+  const RAIL_SIZE = 10;
   const lastSpots = document.getElementById('last-spots');
   const lastSpotsSection = document.getElementById('last-spots-section');
   const offersStatus = document.querySelector('[data-offers-status]');
@@ -32,7 +37,6 @@
     const filtered = offers.filter((offer) => {
       return offer.owner_id !== userId && Number(offer.available_seats) > 0;
     });
-    fillOffers(popular, filtered.slice(0, 6), 'No offers are available right now.');
     const last = filtered.filter((offer) => Number(offer.available_seats) === 1);
     lastSpotsSection.hidden = last.length === 0;
     fillOffers(lastSpots, last, 'No last-seat offers are available.');
@@ -97,7 +101,15 @@
     if (!txList) return;
     const all = (wallet && wallet.transactions) || [];
     if (!all.length) {
-      txList.replaceChildren(makeText('li', 'dashboard-empty', 'No transactions yet. Fund your wallet to get started.'));
+      // Empty state: the receipt illustration above the message.
+      const empty = makeText('li', 'dashboard-empty dashboard-empty--tx', 'No transactions yet. Fund your wallet to get started.');
+      const art = document.createElement('img');
+      art.className = 'dashboard-empty__art';
+      art.src = '/images/empty/no-transactions.png';
+      art.alt = '';
+      art.width = 160; art.height = 160;
+      empty.prepend(art);
+      txList.replaceChildren(empty);
       return;
     }
     txList.replaceChildren(...all.slice(0, TX_PREVIEW).map((tx) => makeTransactionRow(tx)));
@@ -110,12 +122,71 @@
   }
 
   function setOffersError(message) {
-    fillOffers(popular, [], message);
     lastSpotsSection.hidden = true;
     offersStatus.textContent = message;
   }
 
+  // ---- Best Selling / New Offers carousels ------------------------------------------------------
+  // The server picks, orders and filters the cards (free seats only, not your own listings). Swipe,
+  // trackpad and arrow keys scroll natively; the ‹ › buttons move one card and are disabled at each end.
+  const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  function railParts(rail) {
+    return {
+      track: rail.el.querySelector('[data-rail-track]'),
+      prev: rail.el.querySelector('[data-rail-prev]'),
+      next: rail.el.querySelector('[data-rail-next]'),
+    };
+  }
+
+  function updateRail(rail) {
+    const { track, prev, next } = railParts(rail);
+    const max = track.scrollWidth - track.clientWidth;
+    prev.disabled = track.scrollLeft <= 4;
+    next.disabled = max <= 4 || track.scrollLeft >= max - 4;
+  }
+
+  function fillRail(rail, items, emptyMessage) {
+    const { track } = railParts(rail);
+    fillOffers(track, items, emptyMessage);
+    track.scrollLeft = 0;
+    updateRail(rail);
+  }
+
+  RAILS.forEach((rail) => {
+    const { track, prev, next } = railParts(rail);
+    const step = () => {
+      const card = track.querySelector('.card');
+      const gap = parseFloat(getComputedStyle(track).columnGap) || 0;
+      return card ? card.getBoundingClientRect().width + gap : track.clientWidth;
+    };
+    const go = (direction) => track.scrollBy({ left: direction * step(), behavior: reduceMotion ? 'auto' : 'smooth' });
+    prev.addEventListener('click', () => go(-1));
+    next.addEventListener('click', () => go(1));
+    track.addEventListener('keydown', (event) => {
+      if (event.target !== track) return;
+      if (event.key === 'ArrowRight') { event.preventDefault(); go(1); }
+      if (event.key === 'ArrowLeft') { event.preventDefault(); go(-1); }
+    });
+    track.addEventListener('scroll', () => updateRail(rail), { passive: true });
+  });
+  let railResizeTimer;
+  window.addEventListener('resize', () => {
+    clearTimeout(railResizeTimer);
+    railResizeTimer = setTimeout(() => RAILS.forEach(updateRail), 100);
+  });
+
+  async function loadRail(rail) {
+    try {
+      const items = await requestJson(`/api/subscriptions?sort=${rail.sort}&limit=${RAIL_SIZE}`);
+      fillRail(rail, Array.isArray(items) ? items.slice(0, RAIL_SIZE) : [], rail.empty);
+    } catch (error) {
+      fillRail(rail, [], error.message || 'Offers could not be loaded.');
+    }
+  }
+
   async function loadDashboard() {
+    RAILS.forEach(loadRail);
     const outcomes = await Promise.allSettled([
       requestJson('/api/subscriptions'),
       requestJson('/api/wallet'),

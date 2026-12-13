@@ -40,7 +40,8 @@
     <div class="container">
       <%# No heading or Sort: the cards start right under the hero's category pills, their top third over the
           hero's gradient (home.css); they stay in "filling fast" order. %>
-      <div class="grid" id="grid">
+      <%# data-card-opens-join: a click anywhere on a card opens its details (join-checkout.js). %>
+      <div class="grid" id="grid" data-card-opens-join>
         <% offers.forEach(function (offer, index) { %>
           <%- include('../partials/plan-card', { offer, index }) %>
         <% }) %>
@@ -53,6 +54,47 @@
 
       <div class="center" id="more-wrap" hidden>
         <button class="btn btn--outline" id="more" type="button">Show more plans</button>
+      </div>
+    </div>
+  </section>
+
+  <%# Subscriptions strip (after the owner's reference): heading, See all subscriptions (sign-up dialog, or Explore
+      when signed in) and a sliding row of grey tiles with simplified black marks of popular services. The row is
+      drawn twice so the slide loops; the copy is hidden from screen readers. SplitRush isn't affiliated with these
+      services (the footer says so). %>
+  <%
+    const subMarks = [
+      { name: 'Netflix', svg: '<path d="M11 4h9l9 22V4h9v40h-9l-9-22v22h-9z"/>' },
+      { name: 'Spotify', svg: '<circle cx="24" cy="24" r="22"/><g fill="none" stroke="#fff" stroke-linecap="round"><path d="M12 18q14-5 25 2" stroke-width="4"/><path d="M14 26q11-4 20 1.5" stroke-width="3.5"/><path d="M16 33q8-3 15 1" stroke-width="3"/></g>' },
+      { name: 'YouTube Premium', svg: '<rect x="2" y="9" width="44" height="30" rx="9"/><path d="M20 16v16l13-8z" fill="#fff"/>' },
+      { name: 'Canva Pro', svg: '<circle cx="24" cy="24" r="22"/><path d="M31 17.5a10 10 0 1 0 0 13" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round"/>' },
+      { name: 'Apple Music', svg: '<rect x="2" y="2" width="44" height="44" rx="11"/><path d="M32 11v19a5 5 0 1 1-3.4-4.7V17l-10 2.2V33a5 5 0 1 1-3.4-4.7V14.5z" fill="#fff"/>' },
+      { name: 'Microsoft 365', svg: '<rect x="3" y="3" width="20" height="20"/><rect x="25" y="3" width="20" height="20"/><rect x="3" y="25" width="20" height="20"/><rect x="25" y="25" width="20" height="20"/>' },
+      { name: 'Prime Video', svg: '<circle cx="24" cy="24" r="20" fill="none" stroke="currentColor" stroke-width="4"/><path d="M19 15v18l15-9z"/>' },
+      { name: 'Disney+', svg: '<path d="M5 34a19 19 0 0 1 36-9" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round"/><path d="M33 26h4v6h6v4h-6v6h-4v-6h-6v-4h6z"/>' },
+    ];
+  %>
+  <section class="subs-strip" aria-labelledby="subs-strip-title">
+    <div class="container subs-strip__head">
+      <h2 id="subs-strip-title">More than a hundred subscriptions</h2>
+      <% if (user) { %>
+        <a class="btn btn--primary subs-strip__btn" href="/home/explore">See all subscriptions</a>
+      <% } else { %>
+        <a class="btn btn--primary subs-strip__btn" href="/?auth=signup" data-auth="signup">See all subscriptions</a>
+      <% } %>
+    </div>
+    <div class="subs-strip__viewport">
+      <div class="subs-strip__track">
+        <% [0, 1].forEach((copy) => { %>
+          <ul class="subs-strip__list"<%- copy ? ' aria-hidden="true"' : '' %>>
+            <% subMarks.forEach((m) => { %>
+              <li class="subs-strip__tile">
+                <svg viewBox="0 0 48 48" aria-hidden="true" focusable="false"><%- m.svg %></svg>
+                <span><%= m.name %></span>
+              </li>
+            <% }) %>
+          </ul>
+        <% }) %>
       </div>
     </div>
   </section>

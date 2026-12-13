@@ -13,6 +13,7 @@ const { notFound, errorHandler } = require('./middleware/errorHandler');
 const { asyncHandler } = require('./utils/errors');
 const paymentService = require('./services/paymentService');
 const { siteLocals } = require('./config/site');
+const { avatarUri } = require('./utils/avatar');
 const footerLinks = require('./config/footerLinks');
 
 const app = express();
@@ -41,11 +42,18 @@ app.use('/api', rateLimit({ windowMs: 60 * 1000, limit: 600, standardHeaders: tr
 app.use('/api/webhooks', rateLimit({ windowMs: 60 * 1000, limit: 3000, standardHeaders: true, legacyHeaders: false }),
   require('./routes/webhookRoutes'));  // signature-verified instead of CSRF
 app.use(csrf);
+// The email logo is loaded by mail clients from other origins (webmail pages, image proxies); helmet's
+// default Cross-Origin-Resource-Policy (same-origin) would block it there.
+app.get('/images/brand/email-logo.png', (_req, res, next) => {
+  res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
+  next();
+});
 app.use(express.static(path.join(__dirname, '..', 'public')));
 // Business facts (src/config/site.js) and footer links for every view; no database access.
 app.use((req, res, next) => {
   res.locals.site = siteLocals();
   res.locals.footerLinks = footerLinks;
+  res.locals.avatarUri = avatarUri;          // views/partials/avatar.ejs
   next();
 });
 

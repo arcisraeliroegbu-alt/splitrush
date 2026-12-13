@@ -7,11 +7,11 @@ const SITE = {
   name: 'SplitRush',
   tagline: 'Share subscriptions. Split the cost.',
   subline: 'A subscription-sharing marketplace for Nigeria.',
-  legalEntity: null,                 // D1: not registered yet -> operator line hidden everywhere
+  legalEntity: 'Redbox Communication',   // D1: the CAC-registered business that operates SplitRush (owner, 2026-12-13)
   location: 'Nigeria',               // D8
   paymentsLine: 'Payments are processed by Paystack and Flutterwave.',   // D7 (plain text, no logos)
   minimumAge: 18,                    // D11
-  legalLastUpdated: null,            // set to the real publication date when the reviewed legal pages go live
+  legalLastUpdated: '13 December 2026',  // date of the latest legal review (owner, 2026-12-13); change with every reviewed update
   // M1 (design/WITHDRAWALS.md v2.0): the payout time promised to members. Withdrawals are paid by hand
   // by the owner; only promise what is met every day, weekends included.
   payoutTimeText: 'within 24 hours',

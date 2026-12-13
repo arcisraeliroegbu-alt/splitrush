@@ -5,6 +5,7 @@ const validate = require('../middleware/validate');
 const idempotency = require('../middleware/idempotency');
 const c = require('../controllers/walletController');
 const C = require('../config/constants');
+const { normalizeNigerianPhone } = require('../utils/phone');
 const idParam = validate(z.object({ id: z.string().uuid() }), 'params');
 const rateLimit = require('express-rate-limit');
 // Withdrawals (design/WITHDRAWALS.md Part 12): per-user limits.
@@ -28,7 +29,9 @@ router.get('/funding/:id', idParam, c.fundingStatus);
 // screen, and "I've sent the money". Amounts are checked on the server; nothing is credited here.
 router.get('/dedicated-account', c.dedicatedAccount);
 router.post('/dedicated-account', validate(z.object({
-  phone: z.string().trim().regex(/^\+234[1-9][0-9]{9}$/, 'Enter a valid Nigerian phone number').optional(),
+  // Any common Nigerian format, stored as +234XXXXXXXXXX. A number that can't be read stays as typed and
+  // the service refuses it with "Enter a valid Nigerian phone number" (PHONE_REQUIRED).
+  phone: z.string().max(30).transform((value) => normalizeNigerianPhone(value) || value.trim()).optional(),
   termsAccepted: z.literal(true).optional(),
 }).strict()), c.setupDedicatedAccount);
 router.post('/dedicated-account/intent', validate(z.object({

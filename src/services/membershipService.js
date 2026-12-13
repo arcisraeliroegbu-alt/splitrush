@@ -12,6 +12,8 @@ const refunds = require('./refundService');
 const { notify, notifyAdmins } = require('./notificationService');
 const { audit } = require('../utils/audit');
 const { isSecretMethod } = require('../utils/accessMethods');
+const site = require('../config/site');
+const { whatsappDigits, whatsappLink } = require('../utils/phone');
 
 const DAY = 24 * C.HOUR;
 const REASON_LABEL = {
@@ -190,11 +192,31 @@ async function listForUser(userId) {
   });
 }
 
+// "DM Vendor" (owner decision 2026-12-12): a WhatsApp link for the paying member of a LIVE seat only
+// (paid, not ended, refunded, cancelled or left, and before its end date: the same rule as revealing login
+// details). Member offers: only when the sharer switched it on for that offer and their registered phone is
+// a valid Nigerian number. Official Store: SplitRush support (SUPPORT_WHATSAPP_NUMBER), if set. Only the
+// built link is returned, never the phone number on its own; nothing here comes from the browser.
+const CONTACT_LIVE = ['pending_invitation', 'active', 'disputed'];
+function hostContact(m, now) {
+  if (!CONTACT_LIVE.includes(m.status) || !m.payment_id) return null;
+  if (m.end_date && new Date(m.end_date) <= now) return null;
+  const service = m.service_name || 'subscription';
+  if (m.ownership_type === 'official') {
+    const url = whatsappLink(site.whatsappNumber(), `Hello, I joined the ${service} subscription from the SplitRush Official Store and would like to discuss something.`);
+    return url ? { kind: 'support', label: 'Message SplitRush', url } : null;
+  }
+  if (!m.member_whatsapp_enabled) return null;
+  const url = whatsappLink(whatsappDigits(m.host_phone), 'Hello, I joined your subscription on SplitRush and would like to discuss something with you.');
+  return url ? { kind: 'host', label: 'DM Vendor', url } : null;
+}
+
 // Full detail for the joiner's subscription page. Never includes login details (those come from
 // GET /api/memberships/:id/credentials, which logs every view).
 async function getJoinerDetail(joinerId, membershipId) {
   const { rows: [m] } = await db.query(
     `SELECT m.*, s.title, s.sharing_method, s.ownership_type, s.id AS listing_id, sv.name AS service_name, sv.logo_path,
+            s.member_whatsapp_enabled, u.phone AS host_phone,
             sp.name AS plan_name, s.billing_period,
             CASE WHEN s.ownership_type='official' THEN 'SplitRush' ELSE split_part(u.full_name,' ',1) END AS host_name,
             p.amount AS paid_amount, p.payment_method, p.verified_at AS paid_at
@@ -219,6 +241,7 @@ async function getJoinerDetail(joinerId, membershipId) {
   let leaveQuote = null;
   if (statusKey === 'fix_overdue') leaveQuote = await db.withTransaction((c) => quoteLeaveRefund(c, m));
   const reportWindowEnds = m.status === 'expired' ? new Date(+new Date(m.end_date) + C.FINAL_WINDOW_MS) : null;
+  const contact = hostContact(m, now);
   return {
     membership: {
       id: m.id, status: m.status, statusKey, fulfilmentStatus: m.fulfilment_status, startDate: m.start_date, endDate: m.end_date,
@@ -230,6 +253,7 @@ async function getJoinerDetail(joinerId, membershipId) {
       sharingMethod: m.sharing_method, hostName: m.host_name, billingPeriod: m.billing_period,
     },
     payment: { amount: m.paid_amount, method: m.payment_method, paidAt: m.paid_at },
+    contact,
     interruption, interruptions, dispute, disputes, pendingChecks: checks, refunds: refundRows, leaveQuote,
   };
 }

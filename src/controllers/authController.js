@@ -24,8 +24,8 @@ const sessionLifetime = 8 * 60 * 60 * 1000;
 const dummyPasswordHash = require('bcryptjs').hashSync('splitrush-dummy-login-password', 12);
 const JOIN_LISTING_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-// Where to send someone after Google sign-in: back to the listing they were joining (path built
-// here from a validated id, never from user input) if it is still live, otherwise the dashboard.
+// Where to send someone after Google sign-in: Explore with the details of the listing they were joining
+// open (path built here from a validated id, never from user input) if it is still live, otherwise Home.
 async function joinDestination(listingId) {
   if (!listingId || !JOIN_LISTING_ID.test(listingId)) return '/home';
   try {
@@ -34,7 +34,7 @@ async function joinDestination(listingId) {
         WHERE s.id = $1 AND s.status = 'active' AND s.approval_status = 'approved'
           AND sv.status = 'active' AND sv.eligibility_status = 'approved'`,
       [listingId]);
-    return listing ? `/subscriptions/${listing.id}?join=1` : '/home';
+    return listing ? `/home/explore?listing=${listing.id}` : '/home';
   } catch {
     return '/home';
   }
@@ -366,12 +366,10 @@ exports.googleCallback = (req, res, next) => {
     }
     return finish(() => {
       setSessionCookie(res, user);
-      // A brand-new Google account has no phone number, which Paystack needs for the wallet account:
-      // ask for it (and the Terms) once, then continue to where they were going.
-      const setup = (destination) => (user.isNewGoogleAccount && paystackFunding.enabled()
-        ? `/home/wallet-setup?next=${encodeURIComponent(destination)}` : destination);
-      if (!joinListing) return res.redirect(setup(nextPath || '/home'));
-      return joinDestination(joinListing).then((destination) => res.redirect(setup(destination)));
+      // Straight to where they were going. The wallet account (and the phone number Paystack needs) is
+      // set up the first time they add money, never as part of signing in.
+      if (!joinListing) return res.redirect(nextPath || '/home');
+      return joinDestination(joinListing).then((destination) => res.redirect(destination));
     });
   })(req, res, next);
 };

@@ -537,3 +537,28 @@ it('reopening a bank-transfer checkout on a profit-share listing quotes the righ
   assert.equal(again.platformFee, 5700, 'N57 (10% rounded down), not the old N57.50');
   assert.equal(again.seatPrice + again.platformFee, again.amount);
 });
+
+// ---- SEAT_BANK_TRANSFER_ENABLED=false (P1-2: wallet-only checkout) -----------------------------------
+it('with seat bank transfers switched off, new transfers are refused but an open one still resumes', async () => {
+  const listing = await makeListing({ price: 500000 });
+  const started = await makeUser('flag-open');
+  const open = await wallet.startDynamicBankTransfer(started, listing, undefined, true);
+  const fresh = await makeUser('flag-new');
+  const before = process.env.SEAT_BANK_TRANSFER_ENABLED;
+  process.env.SEAT_BANK_TRANSFER_ENABLED = 'false';
+  try {
+    assert.equal((await wallet.getWallet(fresh)).bankTransferEnabled, false);
+    await assert.rejects(wallet.startDynamicBankTransfer(fresh, listing, undefined, true),
+      (e) => e.status === 503 && e.code === 'BANK_TRANSFER_DISABLED');
+    await assert.rejects(wallet.startDynamicBankTransfer(fresh, null, undefined, true, { renewalMembershipId: crypto.randomUUID() }),
+      (e) => e.status === 503 && e.code === 'BANK_TRANSFER_DISABLED', 'renewals too');
+    const again = await wallet.startDynamicBankTransfer(started, listing, undefined, true);
+    assert.equal(again.paymentId, open.paymentId);
+    assert.equal(again.resumed, true);
+    const pending = Number((await db.query(`SELECT count(*) n FROM payments WHERE user_id=$1`, [fresh])).rows[0].n);
+    assert.equal(pending, 0, 'no payment row, no seat held');
+  } finally {
+    if (before === undefined) delete process.env.SEAT_BANK_TRANSFER_ENABLED; else process.env.SEAT_BANK_TRANSFER_ENABLED = before;
+  }
+  assert.equal((await wallet.getWallet(fresh)).bankTransferEnabled, true);
+});

@@ -1,0 +1,9 @@
+<%#
+  Member avatar (the ONE way to show one): a DiceBear Identicon generated on the server from the
+  member's permanent user id (src/utils/avatar.js, exposed to every view as avatarUri by src/app.js).
+  Locals: id (users.id; anything else shows the fixed fallback picture), size (px, default 40; the
+  usual sizes are 32, 40, 64 and 96, see .avatar in components.css), extraClass.
+  Decorative: the member's name is always written next to it, so alt is empty.
+%>
+<% const avatarSize = [24, 28, 30, 32, 40, 64, 88, 96].includes(locals.size) ? locals.size : 40; %>
+<img class="avatar<%= locals.extraClass ? ' ' + extraClass : '' %>" src="<%= avatarUri(locals.id) %>" width="<%= avatarSize %>" height="<%= avatarSize %>" alt="" decoding="async">

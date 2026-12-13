@@ -133,10 +133,7 @@ h3 { font-size: var(--fs-h3); font-weight: 500; line-height: 1.4; letter-spacing
 
 /* ---------- Hero (§5.3) ---------- */
 /* Full width, from the very top of the page to the far left and right, rounded only at the bottom. The
-   background follows the owner's reference (a soft periwinkle page wash, sampled from a screenshot): a
-   vertical fade from #dce1f6 at the top to almost white #fbfcff at the bottom, plus a lighter sky-blue glow
-   down the centre (the reference is ~#e3ecfd at the top centre against #dce1f6 at the edges). The nav stays
-   white (owner decision) and the hero starts right under it, so the whole gradient shows.
+   background is the flat inner-page grey (--page-inner); the nav stays white and the hero starts right under it.
    Centred, in this order: headline, supporting text, the plan search, the category pills (which filter the
    offers below). The offer cards are pulled up so their top third sits over the bottom of the hero
    (--cards-overlap). Layers: the hero makes no stacking context (no z-index), the cards sit above its
@@ -149,9 +146,8 @@ h3 { font-size: var(--fs-h3); font-weight: 500; line-height: 1.4; letter-spacing
   position: relative;
   padding: clamp(32px, 4.5vw, 72px) 0 calc(var(--space-4) + var(--cards-overlap));
   border-radius: 0 0 var(--hero-r) var(--hero-r); text-align: center; color: var(--black);
-  /* The owner's gradient artwork (bf.svg → its embedded image), stretched over the whole hero; the
-     colour underneath shows only while it loads. */
-  background: #e5eafa url("/images/hero-bg/hero-gradient.png") center / cover no-repeat;
+  /* Owner decision (2026-12-13): no gradient; the same flat grey as the inner pages. */
+  background: var(--page-inner);
 }
 .hero__inner { display: flex; flex-direction: column; align-items: center; }
 /* At most 67px on desktop; scales down with the screen. */
@@ -166,11 +162,11 @@ h3 { font-size: var(--fs-h3); font-weight: 500; line-height: 1.4; letter-spacing
 .site-search--hero {
   flex: none; width: min(100%, 680px); max-width: none; height: 64px; margin: var(--space-4) auto 0; padding: 0 8px 0 var(--space-3);
   gap: 12px; border: 0; background: var(--white); text-align: left;
-  box-shadow: 0 1px 2px rgba(16, 24, 64, .06), 0 14px 36px rgba(16, 24, 64, .12);
+  /* Thick see-through white stroke (50%) around the pill; it stays the same while typing. */
+  box-shadow: 0 0 0 8px rgba(255, 255, 255, .5), 0 14px 36px rgba(16, 24, 64, .08);
   transition: box-shadow .15s ease-out;
 }
 .site-search--hero:hover { border-color: transparent; }
-.site-search--hero:focus-within { background: var(--white); box-shadow: 0 0 0 3px var(--brand-200), 0 14px 36px rgba(16, 24, 64, .12); }
 .site-search--hero svg { width: 22px; height: 22px; }
 .site-search--hero input { font-size: 17px; }
 .site-search__button { flex: none; height: 48px; padding: 0 28px; border-radius: var(--r-pill); font-size: 15px; }
@@ -284,6 +280,36 @@ h3 { font-size: var(--fs-h3); font-weight: 500; line-height: 1.4; letter-spacing
 .feature__icon svg { display: block; width: 100%; height: 100%; fill: currentColor; stroke: none; }
 .feature h3 { margin: var(--space-3) 0 var(--space-1); }
 .feature p { max-width: 380px; }
+
+/* ---------- Subscriptions strip (above the join banner) ----------
+   Centred heading and a blue pill button, then a row of light grey square tiles with black marks that slides
+   left in a loop (the list is drawn twice and the track moves by half its width). The edges fade out. Pauses
+   on hover; with reduced motion it stops and the row scrolls by hand instead. */
+.subs-strip { padding: 0 0 clamp(40px, 5vw, 72px); }   /* closer to the join banner below than a full section gap */
+.subs-strip__head { display: flex; flex-direction: column; align-items: center; text-align: center; }
+.subs-strip h2 { font-size: var(--fs-h2-lg); line-height: 1.15; text-wrap: balance; }
+.subs-strip__btn { margin-top: var(--space-3); height: 52px; padding: 0 32px; border-radius: var(--r-pill); }
+.subs-strip__viewport {
+  margin-top: clamp(32px, 4vw, 56px); overflow: hidden;
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 10%, #000 90%, transparent);
+          mask-image: linear-gradient(90deg, transparent, #000 10%, #000 90%, transparent);
+}
+.subs-strip__track { display: flex; width: max-content; animation: subs-slide 40s linear infinite; }
+.subs-strip__viewport:hover .subs-strip__track { animation-play-state: paused; }
+.subs-strip__list { display: flex; gap: 24px; margin: 0; padding: 0 12px; list-style: none; }
+.subs-strip__tile {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px;
+  width: clamp(140px, 13vw, 190px); aspect-ratio: 1; border-radius: 24px;
+  background: var(--gray-50); color: var(--black);
+}
+.subs-strip__tile svg { width: 44%; height: auto; fill: currentColor; }
+.subs-strip__tile span { font-size: var(--fs-small); font-weight: 600; text-align: center; padding: 0 8px; }
+@keyframes subs-slide { to { transform: translateX(-50%); } }
+@media (prefers-reduced-motion: reduce) {
+  .subs-strip__viewport { overflow-x: auto; }
+  .subs-strip__track { animation: none; }
+}
+@media (max-width: 760px) { .subs-strip__list { gap: 16px; padding: 0 8px; } }
 
 /* ---------- FAQ ---------- */
 /* ---------- Banners: join (light blue, above How it works) and share (peach, before the FAQ) ----------

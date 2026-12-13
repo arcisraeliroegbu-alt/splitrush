@@ -164,3 +164,61 @@ test('Google callback sets a Lax auth cookie before redirecting to the user dash
     }
   }
 });
+
+test('a brand-new Google account goes straight to Home, never to a wallet setup page (even with Paystack on)', () => {
+  const keys = ['GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET', 'GOOGLE_CALLBACK_URL', 'JWT_SECRET', 'PAYMENT_PROVIDER', 'PAYSTACK_SECRET_KEY', 'PAYSTACK_DVA_PREFERRED_BANK'];
+  const previous = Object.fromEntries(keys.map((key) => [key, process.env[key]]));
+  const originalAuthenticate = passport.authenticate;
+  let destination;
+  Object.assign(process.env, {
+    GOOGLE_CLIENT_ID: 'test-client', GOOGLE_CLIENT_SECRET: 'test-secret',
+    GOOGLE_CALLBACK_URL: 'http://localhost:3000/api/auth/google/callback', JWT_SECRET: 'test-jwt-secret',
+    PAYMENT_PROVIDER: 'paystack', PAYSTACK_SECRET_KEY: 'sk_test_x', PAYSTACK_DVA_PREFERRED_BANK: 'test-bank',
+  });
+  passport.authenticate = (_name, _options, callback) => () => callback(null, { id: 'user-id', role: 'user', token_version: 0, isNewGoogleAccount: true });
+  try {
+    authController.googleCallback(
+      { query: {}, session: { googleAuthMode: 'signup', destroy: (cb) => cb(null) } },
+      { cookie: () => {}, clearCookie: () => {}, redirect: (path) => { destination = path; } },
+      (error) => { if (error) throw error; },
+    );
+    assert.equal(destination, '/home');
+  } finally {
+    passport.authenticate = originalAuthenticate;
+    for (const key of keys) {
+      if (previous[key] === undefined) delete process.env[key];
+      else process.env[key] = previous[key];
+    }
+  }
+});
+
+test('Google sign-in while joining returns to Explore with that listing\'s details open', async () => {
+  const keys = ['GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET', 'GOOGLE_CALLBACK_URL', 'JWT_SECRET'];
+  const previous = Object.fromEntries(keys.map((key) => [key, process.env[key]]));
+  const originalAuthenticate = passport.authenticate;
+  const originalQuery = db.query;
+  const listingId = '0e6bab08-674c-4310-8915-5cf129f886c9';
+  Object.assign(process.env, {
+    GOOGLE_CLIENT_ID: 'test-client', GOOGLE_CLIENT_SECRET: 'test-secret',
+    GOOGLE_CALLBACK_URL: 'http://localhost:3000/api/auth/google/callback', JWT_SECRET: 'test-jwt-secret',
+  });
+  passport.authenticate = (_name, _options, callback) => () => callback(null, { id: 'user-id', role: 'user', token_version: 0 });
+  db.query = async (sql, params) => (/FROM subscriptions s/.test(sql) && params[0] === listingId ? { rows: [{ id: listingId }] } : { rows: [] });
+  try {
+    const destination = await new Promise((resolve) => {
+      authController.googleCallback(
+        { query: {}, session: { googleAuthMode: 'login', googleJoinListing: listingId, destroy: (cb) => cb(null) } },
+        { cookie: () => {}, clearCookie: () => {}, redirect: resolve },
+        (error) => { if (error) throw error; },
+      );
+    });
+    assert.equal(destination, `/home/explore?listing=${listingId}`);
+  } finally {
+    passport.authenticate = originalAuthenticate;
+    db.query = originalQuery;
+    for (const key of keys) {
+      if (previous[key] === undefined) delete process.env[key];
+      else process.env[key] = previous[key];
+    }
+  }
+});

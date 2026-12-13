@@ -710,7 +710,7 @@ test('admin delete: official listings with any sale or member listings are never
 });
 
 // ---- Search suggestions (landing + Explore search bars) -----------------------------------------------
-test('search suggestions: SplitRush and Verified Sellers groups list only services with an eligible, open listing', async (t) => {
+test('search suggestions: each result is one eligible, open listing (its id opens its details), grouped SplitRush / Verified Sellers', async (t) => {
   if (!available) return t.skip('PostgreSQL not available');
   const adminUser = await makeUser('admin', 'admin');
   const tag = `qz${uid()}`;                                   // unique text so other tests' data never matches
@@ -719,9 +719,9 @@ test('search suggestions: SplitRush and Verified Sellers groups list only servic
   const official = async (plan) => { const r = await api(adminUser, 'POST', '/api/admin/official-listings', { planId: plan, profitPercent: 20, sharingMethod: 'invitation' }); assert.equal(r.status, 201, r.text); return r.body.id; };
   const memberListing = async (plan, sharer) => { const r = await api(sharer, 'POST', '/api/subscriptions', createBody(plan)); assert.equal(r.status, 201, r.text); await approve(r.body.id); return r.body.id; };
 
-  // "Stream" is sold by SplitRush twice and by a verified seller: once per group.
-  await official(both.plan); await official(both.plan);
-  await memberListing(both.plan, await makeSharer());
+  // "Stream" is sold by SplitRush twice and by a verified seller: each listing is its own result.
+  const officialIds = [await official(both.plan), await official(both.plan)];
+  const memberId = await memberListing(both.plan, await makeSharer());
   // Unverified, suspended and full listings don't count.
   const unverified = await named(`${tag} Unverified`);
   const pending = await makeSharer();
@@ -739,9 +739,14 @@ test('search suggestions: SplitRush and Verified Sellers groups list only servic
 
   const res = await api(null, 'GET', `/api/services/suggestions?q=${tag.toUpperCase()}`);   // public, case-insensitive
   assert.equal(res.status, 200, res.text);
-  assert.deepEqual(res.body.official.map((s) => s.name), [`${tag} Stream`]);
-  assert.deepEqual(res.body.verified.map((s) => s.name), [`${tag} Stream`]);
-  assert.deepEqual(Object.keys(res.body.official[0]).sort(), ['id', 'logoPath', 'name', 'slug'], 'public service fields only');
+  assert.deepEqual(res.body.official.map((s) => s.name), [`${tag} Stream`, `${tag} Stream`]);
+  assert.deepEqual(res.body.official.map((s) => s.id).sort(), [...officialIds].sort(), 'the exact listing ids');
+  assert.deepEqual(res.body.verified.map((s) => s.id), [memberId]);
+  assert.deepEqual(Object.keys(res.body.official[0]).sort(), ['id', 'logoPath', 'name', 'period', 'plan', 'price', 'slug'], 'public listing fields only');
+  assert.ok(res.body.official.every((s) => Number.isInteger(s.price) && s.price > 0), 'seat price in kobo');
+  assert.ok(!res.text.includes('owner') && !res.text.includes('host'), 'no seller details');
+  // Each result's id opens exactly that listing.
+  assert.equal((await api(null, 'GET', `/api/subscriptions/${memberId}`)).body.id, memberId);
 
   // Prefix matches come first; LIKE wildcards are matched literally; empty text is refused.
   const early = await named(`Stream ${tag}`);
@@ -754,4 +759,84 @@ test('search suggestions: SplitRush and Verified Sellers groups list only servic
   // The public listing list carries the service slug Explore filters on.
   const list = await api(null, 'GET', '/api/subscriptions?limit=200');
   assert.ok(list.body.some((l) => l.service_slug === res.body.official[0].slug && l.ownership_type === 'official'));
+});
+
+// ---- Home carousels: Best Selling and New Offers (GET /api/subscriptions?sort=) -------------------------
+test('best selling ranks by real purchases and new offers by publish date; both drop full listings and your own', async (t) => {
+  if (!available) return t.skip('PostgreSQL not available');
+  const sharer = await makeSharer();
+  const viewer = await makeUser('viewer');
+  const plan3 = await makePlan(await makeService(), { seats: 3, originalPrice: 120000 });
+  const plan2 = await makePlan(await makeService(), { seats: 2, originalPrice: 120000 });
+  const listing = async (plan, createdAt) => {
+    const r = await api(sharer, 'POST', '/api/subscriptions', createBody(plan));
+    assert.equal(r.status, 201, r.text);
+    await approve(r.body.id);
+    await db.query('UPDATE subscriptions SET created_at=$2 WHERE id=$1', [r.body.id, createdAt]);
+    return r.body.id;
+  };
+  const twoSold = await listing(plan3, '2026-01-01');        // 2 purchases, 1 seat free
+  const oneSold = await listing(plan3, '2026-01-03');        // 1 purchase
+  const refunded = await listing(plan3, '2026-01-02');       // its only purchase was refunded
+  const fresh = await listing(plan3, '2026-01-05');          // newest, nothing sold
+  const full = await listing(plan2, '2026-01-04');           // sold out
+  await joinWithWallet(twoSold, 'a@example.com'); await joinWithWallet(twoSold, 'b@example.com');
+  await joinWithWallet(oneSold, 'c@example.com');
+  await joinWithWallet(refunded, 'd@example.com');
+  await db.query(`UPDATE memberships SET status='refunded' WHERE subscription_id=$1`, [refunded]);
+  await joinWithWallet(full, 'e@example.com'); await joinWithWallet(full, 'f@example.com');
+  const mine = [twoSold, oneSold, refunded, fresh, full];
+  const ours = (rows) => rows.map((r) => r.id).filter((id) => mine.includes(id));
+
+  const best = await api(viewer, 'GET', '/api/subscriptions?sort=best_selling&limit=200');
+  assert.equal(best.status, 200, best.text);
+  assert.deepEqual(ours(best.body), [twoSold, oneSold], 'most purchases first; no sales, refunded-only and full listings left out');
+  assert.ok(best.body.every((r) => r.available_seats > 0 && r.sold_count > 0));
+  for (let i = 1; i < best.body.length; i += 1) assert.ok(best.body[i - 1].sold_count >= best.body[i].sold_count);
+
+  const fresh1 = await api(viewer, 'GET', '/api/subscriptions?sort=newest&limit=200');
+  assert.deepEqual(ours(fresh1.body), [fresh, oneSold, refunded, twoSold], 'newest first, the full listing left out');
+  assert.ok(fresh1.body.every((r) => r.available_seats > 0));
+
+  // At most `limit` cards; the seller never sees their own listings in these rows.
+  assert.ok((await api(viewer, 'GET', '/api/subscriptions?sort=newest&limit=10')).body.length <= 10);
+  assert.deepEqual(ours((await api(sharer, 'GET', '/api/subscriptions?sort=newest&limit=200')).body), []);
+  // Without ?sort= the list is unchanged: full listings and your own still appear.
+  assert.ok(ours((await api(sharer, 'GET', '/api/subscriptions?limit=200')).body).includes(full));
+
+  // Join window data: the host and members appear only as generated avatars, never as ids or initials.
+  await db.query(`UPDATE memberships SET status='active' WHERE subscription_id=$1`, [twoSold]);
+  const { avatarUri } = require('../src/utils/avatar');
+  const detail = await api(viewer, 'GET', `/api/subscriptions/${twoSold}`);
+  assert.equal(detail.status, 200, detail.text);
+  assert.equal(detail.body.host_avatar, avatarUri(sharer.id));
+  assert.equal(detail.body.member_avatars.length, 2);
+  assert.ok(detail.body.member_avatars.every((uri) => uri.startsWith('data:image/svg+xml;')));
+  assert.equal(detail.body.member_ids, undefined);
+  assert.equal(detail.body.member_initials, undefined);
+  const { rows: memberIds } = await db.query('SELECT user_id FROM memberships WHERE subscription_id=$1', [twoSold]);
+  assert.ok(memberIds.every(({ user_id: id }) => !detail.text.includes(id)), 'member ids never leave the server');
+  assert.equal((await api(viewer, 'GET', '/api/subscriptions?limit=200')).body.find((r) => r.id === twoSold).member_initials, undefined);
+});
+
+test('/subscriptions/<id> has no page of its own: it opens the details window on the landing page or Explore', async (t) => {
+  if (!available) return t.skip('PostgreSQL not available');
+  const member = await makeUser('viewer');
+  const id = crypto.randomUUID();
+  const get = async (url, user) => {
+    const cookie = user ? `token=${jwt.sign({ sub: user.id, tokenVersion: user.token_version }, process.env.JWT_SECRET, { algorithm: 'HS256', expiresIn: '1h' })}` : '';
+    const res = await fetch(`${base}${url}`, { redirect: 'manual', headers: cookie ? { Cookie: cookie } : {} });
+    return { status: res.status, location: res.headers.get('location') };
+  };
+  assert.deepEqual(await get(`/subscriptions/${id}`), { status: 302, location: `/?listing=${id}` });
+  assert.deepEqual(await get(`/subscriptions/${id.toUpperCase()}?join=1`), { status: 302, location: `/?listing=${id}` });
+  assert.deepEqual(await get(`/subscriptions/${id}`, member), { status: 302, location: `/home/explore?listing=${id}` });
+  assert.deepEqual(await get('/subscriptions/https%3A%2F%2Fevil.example'), { status: 302, location: '/' });
+  assert.deepEqual(await get('/subscriptions/not-a-listing', member), { status: 302, location: '/home/explore' });
+  // After sign-in a new member verifies their email and comes back to the same place.
+  const unverified = await makeUser('fresh');
+  await db.query('UPDATE users SET email_verified=false WHERE id=$1', [unverified.id]);
+  const back = await get(`/home/explore?listing=${id}`, unverified);
+  assert.equal(back.status, 302);
+  assert.equal(back.location, `/home/verify-email?next=${encodeURIComponent(`/home/explore?listing=${id}`)}`);
 });

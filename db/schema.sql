@@ -145,6 +145,7 @@ CREATE TABLE subscriptions (
   sharing_method text NOT NULL DEFAULT 'invitation' CHECK (sharing_method IN ('invitation','credentials')),
   is_featured boolean NOT NULL DEFAULT false,
   approval_mode text NOT NULL DEFAULT 'automatic' CHECK (approval_mode IN ('automatic','manual')),
+  member_whatsapp_enabled boolean NOT NULL DEFAULT false,  -- 023: paid members of a live seat may WhatsApp the sharer
   provider_attestation_at timestamptz,
   provider_attestation_text text,
   access_instructions text,               -- instructions only; passwords are never stored

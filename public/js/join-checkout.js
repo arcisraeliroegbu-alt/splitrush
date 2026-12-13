@@ -1,7 +1,12 @@
-// Join checkout modal (landing, listing, Home and My subs pages).
+// The subscription details window: the ONLY place a listing's details are shown (landing, Explore,
+// Home and My subs; /subscriptions/<id> just redirects here). Opened by [data-join-id], a card in a
+// [data-card-opens-join] grid, or ?listing=<id> in the address (kept there while it is open, so a
+// refresh reopens it and Back closes it).
 // Steps: details -> summary (terms) -> payment -> bank transfer -> success.
 // Every amount comes from the server; the browser never sends a price, and nothing here can mark a
-// payment as paid. Signed-out visitors are sent to log in and brought back to the same listing.
+// payment as paid. Signed-out visitors see the details too; Join (or Save) sends them to sign up, and
+// they come back to Explore with this listing's details open (/home/explore?listing=<id>, built from a
+// checked UUID; never a URL taken from the page).
 (() => {
   const dialog = document.querySelector('[data-join-checkout]');
   if (!dialog) return;
@@ -33,6 +38,31 @@
     constructor(message, statusCode) { super(message); this.status = statusCode; }
   }
   const csrf = () => document.cookie.split('; ').find((row) => row.startsWith('csrf_token='))?.split('=')[1] || '';
+  // Member avatars come from the server (src/utils/avatar.js) as SVG data URIs; anything else is ignored.
+  const avatarSrc = (value) => (typeof value === 'string' && value.startsWith('data:image/svg+xml') ? value : null);
+  function avatarImg(src, size) {
+    const img = document.createElement('img');
+    img.className = 'avatar';
+    img.src = src;
+    img.width = size;
+    img.height = size;
+    img.alt = '';
+    img.decoding = 'async';
+    return img;
+  }
+
+  // ?listing=<id> in the address (lower-case UUID or null), and the address with it set or removed.
+  let closingFromHistory = false;
+  function addressListing() {
+    const id = new URLSearchParams(window.location.search).get('listing');
+    return id && UUID.test(id) ? id.toLowerCase() : null;
+  }
+  function addressWith(id) {
+    const url = new URL(window.location.href);
+    if (id) url.searchParams.set('listing', id); else url.searchParams.delete('listing');
+    return url.pathname + url.search + url.hash;
+  }
+
   async function requestJson(url, options = {}) {
     const response = await fetch(url, {
       credentials: 'same-origin',
@@ -41,9 +71,10 @@
       headers: { Accept: 'application/json', ...(options.headers || {}) },
     });
     const body = await response.json().catch(() => ({}));
-    // Signed in but the email isn't verified yet: go and verify, then come back here.
+    // Signed in but the email isn't verified yet: go and verify, then come back here. While a listing
+    // is being opened, "here" is that listing with its details open (the form /home/verify-email accepts).
     if (response.status === 403 && body && body.code === 'EMAIL_NOT_VERIFIED') {
-      const here = window.location.pathname + window.location.search;
+      const here = state.openingId ? `/home/explore?listing=${state.openingId}` : window.location.pathname + window.location.search;
       window.location.assign(`/home/verify-email?next=${encodeURIComponent(here)}`);
     }
     if (!response.ok) {
@@ -128,9 +159,7 @@
       secondary.textContent = 'Cancel';
       secondary.hidden = false;
     } else if (step === 'success') {
-      primary.textContent = state.membershipId ? 'View my subscription' : 'Go to your dashboard';
-      secondary.textContent = 'Close';
-      secondary.hidden = false;
+      primary.textContent = 'Close'; // closing goes to the subscription's page (see the dialog's close handler)
     }
     if (state.busy) primary.disabled = true;
   }
@@ -170,7 +199,11 @@
       setText('[data-join-savings-text]', `Full price ${naira(original)}${period}, you pay just ${naira(price)}${period}`);
     }
 
-    setText('[data-join-host-initial]', String(l.host_name || 'H').charAt(0).toUpperCase());
+    // Host: the generated avatar from the server (member hosts), or the SplitRush badge (Official Store).
+    const hostSrc = l.ownership_type === 'official' ? '/images/badges/splitrush.svg' : avatarSrc(l.host_avatar);
+    const hostAvatar = q('[data-join-host-avatar]');
+    hostAvatar.classList.toggle('join-host__avatar--official', l.ownership_type === 'official');
+    hostAvatar.replaceChildren(...(hostSrc ? [avatarImg(hostSrc, 32)] : []));
     setText('[data-join-host]', l.host_name || 'Marketplace host');
     show('[data-join-host-verified]', l.verification_status === 'verified');
 
@@ -188,13 +221,9 @@
     q('[data-join-capacity-label]').classList.toggle('is-urgent', left <= 1);
     q('[data-join-capacity-fill]').style.width = `${totalSeats ? Math.round((filled / totalSeats) * 100) : 0}%`;
 
-    const initials = Array.isArray(l.member_initials) ? l.member_initials.filter(Boolean) : [];
+    const memberAvatars = Array.isArray(l.member_avatars) ? l.member_avatars.map(avatarSrc).filter(Boolean) : [];
     show('[data-join-members]', filled > 0);
-    q('[data-join-member-avatars]').replaceChildren(...initials.slice(0, 4).map((initial) => {
-      const avatar = document.createElement('span');
-      avatar.textContent = String(initial).toUpperCase();
-      return avatar;
-    }));
+    q('[data-join-member-avatars]').replaceChildren(...memberAvatars.slice(0, 4).map((src) => avatarImg(src, 30)));
     setText('[data-join-member-count]', `${filled} member${filled === 1 ? '' : 's'} sharing this plan`);
 
     const rules = [{
@@ -243,8 +272,10 @@
     return value || undefined;
   };
   const walletUsable = () => state.wallet && state.wallet.walletCheckoutEnabled === true;
+  // Bank transfer is offered only when the server says it is on (SEAT_BANK_TRANSFER_ENABLED).
+  const bankUsable = () => Boolean(state.wallet && state.wallet.bankTransferEnabled === true);
   const walletEnough = () => walletUsable() && Number(state.wallet.availableBalance) >= total();
-  const methodReady = () => (state.method === 'bank') || (state.method === 'wallet' && walletEnough());
+  const methodReady = () => (state.method === 'bank' && bankUsable()) || (state.method === 'wallet' && walletEnough());
 
   function renderPayment() {
     const walletRadio = q('[data-join-method][value="wallet"]');
@@ -265,6 +296,8 @@
       line.classList.toggle('is-error', !walletEnough());
     }
     show('[data-join-fund]', walletUsable() && !walletEnough());
+    show('[data-join-method-bank]', bankUsable());
+    if (state.method === 'bank' && !bankUsable()) state.method = null;
     dialog.querySelectorAll('[data-join-method]').forEach((radio) => {
       radio.checked = radio.value === state.method;
       radio.closest('.join-method').classList.toggle('is-selected', radio.checked);
@@ -361,17 +394,43 @@
     state.history = [];
     setText('[data-join-success-text]', message);
     goTo('success', { push: false });
+    confetti();
     document.dispatchEvent(new CustomEvent('splitrush:joined', { detail: { subscriptionId: state.listing.id } }));
   }
 
-  // ---- open / login ----------------------------------------------------------------------------
-  function requireLogin(listingId) {
+  // A short burst of square confetti over the "Thanks!" step (skipped with reduced motion).
+  function confetti() {
+    const box = q('[data-join-confetti]');
+    if (!box) return;
+    box.replaceChildren();
+    if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const colours = ['#1a73e8', '#22a565', '#f9ab00', '#ea4335', '#c2e7ff', '#a142f4'];
+    for (let i = 0; i < 48; i += 1) {
+      const piece = document.createElement('i');
+      piece.style.left = `${Math.random() * 100}%`;
+      piece.style.background = colours[i % colours.length];
+      piece.style.setProperty('--dx', `${Math.round((Math.random() - 0.5) * 120)}px`);
+      piece.style.setProperty('--r', `${Math.round((Math.random() - 0.5) * 1080)}deg`);
+      piece.style.setProperty('--d', `${(1.4 + Math.random() * 1.2).toFixed(2)}s`);
+      piece.style.setProperty('--delay', `${(Math.random() * 0.35).toFixed(2)}s`);
+      if (i % 3 === 0) piece.style.height = '4px';
+      box.append(piece);
+    }
+    setTimeout(() => box.replaceChildren(), 3200);
+  }
+
+  // ---- open / sign up --------------------------------------------------------------------------
+  // Signed out and pressed Join (or Save): sign up, then back to this listing. The sign-up dialog also
+  // offers "Log in" and Google; all three return to /home/explore?listing=<id> (auth.js / Google).
+  function requireAccount(listingId) {
+    if (!UUID.test(String(listingId))) return;
     store.set(listingId);
-    const loginTrigger = document.querySelector('[data-auth="login"]');
-    if (loginTrigger) {
-      loginTrigger.click();                       // this page already has the login dialog
+    if (dialog.open) dialog.close();
+    const signupTrigger = document.querySelector('[data-auth="signup"]');
+    if (signupTrigger) {
+      signupTrigger.click();                      // this page already has the sign-up dialog
     } else {
-      window.location.assign(`/?auth=login&join=${encodeURIComponent(listingId)}`);
+      window.location.assign(`/?auth=signup&join=${encodeURIComponent(listingId)}`);
     }
   }
 
@@ -389,23 +448,39 @@
     setStatus('');
   }
 
-  async function openJoin(listingId) {
+  async function openJoin(listingId, { fromAddress = false } = {}) {
     if (!UUID.test(String(listingId))) return;
-    let me;
+    state.openingId = String(listingId).toLowerCase();
+    // Guests get the same details (GET /api/subscriptions/:id is public); only their own data is skipped.
+    let me = null;
     try {
       me = await requestJson('/api/auth/me');
-    } catch (error) {
-      if (error.status === 401) { requireLogin(listingId); return; }
+    } catch {
+      me = null;                                  // 401: a guest
+    }
+    // Signed in on the landing page: the details open over Explore subs instead (a shared link or a
+    // refresh replaces this page, so Back doesn't return to it and bounce).
+    if (me && document.body.classList.contains('page-home')) {
+      const target = `/home/explore?listing=${state.openingId}`;
+      if (fromAddress) window.location.replace(target); else window.location.assign(target);
+      return;
+    }
+    // Opened by a click: put ?listing=<id> in the address as a new history entry (Back closes it).
+    if (!fromAddress && addressListing() !== state.openingId) {
+      window.history.pushState({ splitrushListing: state.openingId }, '', addressWith(state.openingId));
     }
     store.clear();
     reset();
     state.me = me || null;
     if (!dialog.open) dialog.showModal();
+    const guest = !state.me;
+    const skipped = Promise.reject(new HttpError('Not signed in', 401));
+    skipped.catch(() => {});
     const [listingResult, walletResult, membershipsResult, bookmarksResult] = await Promise.allSettled([
       requestJson(`/api/subscriptions/${encodeURIComponent(listingId)}`),
-      requestJson('/api/wallet'),
-      requestJson('/api/memberships'),
-      requestJson('/api/subscriptions/bookmarks'),
+      guest ? skipped : requestJson('/api/wallet'),
+      guest ? skipped : requestJson('/api/memberships'),
+      guest ? skipped : requestJson('/api/subscriptions/bookmarks'),
     ]);
     show('[data-join-loading]', false);
     if (listingResult.status === 'rejected') {
@@ -427,7 +502,15 @@
 
   // ---- events ----------------------------------------------------------------------------------
   document.addEventListener('click', (event) => {
-    const trigger = event.target.closest('[data-join-id]');
+    let trigger = event.target.closest('[data-join-id]');
+    // Landing and Explore cards ([data-card-opens-join] grids): a click anywhere on the card opens the
+    // details too, except on its own links and buttons. A full card's button is disabled, but its
+    // details still open from the card. Keyboard users have the card's Join now button.
+    if (!trigger && !event.target.closest('a, button, input, select, textarea, label')) {
+      const card = event.target.closest('[data-card-opens-join] .card');
+      const button = card && card.querySelector('[data-join-id]');
+      if (button) { openJoin(button.dataset.joinId); return; }
+    }
     if (!trigger || trigger.disabled || dialog.contains(trigger)) return;
     event.preventDefault();
     openJoin(trigger.dataset.joinId);
@@ -437,6 +520,7 @@
     if (state.busy || !state.listing) return;
     const { step, listing } = state;
     if (step === 'details') {
+      if (!state.me) { requireAccount(listing.id); return; }
       renderSummary();
       goTo('summary');
       return;
@@ -496,12 +580,11 @@
       checkPayment();
       return;
     }
-    if (step === 'success') window.location.assign(state.membershipId ? `/home/subs/${encodeURIComponent(state.membershipId)}` : '/home');
+    if (step === 'success') dialog.close();
   });
 
   secondary.addEventListener('click', () => {
     if (state.step === 'transfer') show('[data-join-cancel-confirm]', true);
-    if (state.step === 'success') dialog.close();
   });
 
   q('[data-join-continue]').addEventListener('click', () => show('[data-join-cancel-confirm]', false));
@@ -528,6 +611,17 @@
   q('[data-join-close]').addEventListener('click', () => dialog.close());
   dialog.addEventListener('close', () => {
     stopTimers();
+    // After a confirmed join, closing (button, X, Escape or backdrop) goes to the new subscription's page.
+    if (state.step === 'success' && state.membershipId) {
+      window.location.assign(`/home/subs/${encodeURIComponent(state.membershipId)}`);
+      return;
+    }
+    // Take ?listing= out of the address: step back over the entry a click added, or just drop it.
+    if (closingFromHistory) { closingFromHistory = false; }
+    else if (addressListing()) {
+      if (window.history.state && window.history.state.splitrushListing) window.history.back();
+      else window.history.replaceState(window.history.state, '', addressWith(null));
+    }
     // A transfer in progress keeps going on the server; reopening Join shows the same account.
   });
   dialog.addEventListener('click', (event) => { if (event.target === dialog) dialog.close(); });
@@ -606,6 +700,7 @@
   q('[data-join-bookmark]').addEventListener('click', async (event) => {
     const button = event.currentTarget;
     if (!state.listing) return;
+    if (!state.me) { requireAccount(state.listing.id); return; }
     const saved = button.getAttribute('aria-pressed') === 'true';
     button.disabled = true;
     try {
@@ -619,19 +714,26 @@
     }
   });
 
-  // ---- return from login -----------------------------------------------------------------------
-  // /subscriptions/<id>?join=1 (after login) or ?join=<id>. The id must be a UUID and the listing is
-  // re-fetched from the server, so a manipulated value can only ever show "no longer available".
+  // ---- the address: ?listing=<id> ---------------------------------------------------------------
+  // On load (after sign-in, a shared link, a refresh) and on Back/Forward. The id must be a UUID and the
+  // listing is re-fetched from the server, so a manipulated value can only ever show "no longer
+  // available". The old ?join=<id> form is read once and rewritten as ?listing=<id>.
   const params = new URLSearchParams(window.location.search);
-  const joinParam = params.get('join');
-  if (joinParam && !params.get('auth')) {
-    const pathId = (window.location.pathname.match(/^\/subscriptions\/([0-9a-f-]{36})$/i) || [])[1];
-    const target = joinParam === '1' ? pathId : joinParam;
-    params.delete('join');
-    const rest = params.toString();
-    window.history.replaceState(null, '', `${window.location.pathname}${rest ? `?${rest}` : ''}${window.location.hash}`);
-    if (target && UUID.test(target)) openJoin(target);
+  if (!params.get('auth')) {
+    const legacy = params.get('join');
+    if (legacy && UUID.test(legacy) && !addressListing()) {
+      const url = new URL(window.location.href);
+      url.searchParams.delete('join');
+      url.searchParams.set('listing', legacy.toLowerCase());
+      window.history.replaceState(null, '', url.pathname + url.search + url.hash);
+    }
+    if (addressListing()) openJoin(addressListing(), { fromAddress: true });
   }
+  window.addEventListener('popstate', () => {
+    const id = addressListing();
+    if (!id && dialog.open) { closingFromHistory = true; dialog.close(); }
+    else if (id && !dialog.open) openJoin(id, { fromAddress: true });
+  });
 
   window.SplitRushJoin = { open: openJoin };
 })();

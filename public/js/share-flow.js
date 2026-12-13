@@ -36,7 +36,7 @@
     invite_link: 'Members open a join link you provide.',
   };
   const DRAFT_KEY = 'splitrush:share-draft';
-  const BLANK = { serviceId: '', planId: '', profit: String(PROFIT.defaultPercent), approval: 'manual', access: '', notes: '', agree: false };
+  const BLANK = { serviceId: '', planId: '', profit: String(PROFIT.defaultPercent), approval: 'manual', access: '', notes: '', agree: false, whatsapp: false };
 
   const $ = (selector, scope = root) => scope.querySelector(selector);
   const $$ = (selector, scope = root) => [...scope.querySelectorAll(selector)];
@@ -327,6 +327,7 @@
       reviewRow('Profit', `${percentText(p.profitPercent)} · ${koboText(p.seatPrice)} per seat · net profit ${koboText(p.netProfit)} if all seats fill`, 3),
       reviewRow('Rules and access', [
         state.approval === 'manual' ? 'You approve each request' : 'Accepted automatically',
+        config.whatsappReady && state.whatsapp ? 'Members can WhatsApp you' : '',
         METHOD_LABEL[state.access] + ({ credentials: ' (login details added, stored encrypted)', invite_link: ' (invite link added, stored encrypted)' }[state.access] || ''),
         state.notes.trim(),
       ].filter(Boolean).join(' · '), 4),
@@ -506,6 +507,7 @@
       sharingMethod: state.access,
       providerAttestation: true,
     };
+    if (config.whatsappReady && state.whatsapp === true) body.memberWhatsapp = true;
     if (state.notes.trim()) body.description = state.notes.trim();
     if (state.access === 'credentials') {
       body.accessDetails = { username: secrets.username.trim(), password: secrets.password };

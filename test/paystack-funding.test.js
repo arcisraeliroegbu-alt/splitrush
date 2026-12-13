@@ -95,7 +95,7 @@ async function makeUser(label, { phone = true, terms = true, role = 'user' } = {
   const { rows: [user] } = await db.query(
     `INSERT INTO users(email,full_name,first_name,last_name,role,email_verified,phone,terms_version,terms_accepted_at)
      VALUES ($1,$2,$3,'Tester',$4,true,$5,$6,CASE WHEN $6::text IS NULL THEN NULL ELSE now() END) RETURNING id, email`,
-    [email, `${label} Tester`, label, role, phone ? `+2348${phoneCounter}` : null, terms ? '2026-12-04' : null]);
+    [email, `${label} Tester`, label, role, phone ? `+2348${phoneCounter}` : null, terms ? require('../src/config/constants').TERMS_VERSION : null]);
   await db.query('INSERT INTO wallets(user_id) VALUES ($1)', [user.id]);
   return user;
 }
