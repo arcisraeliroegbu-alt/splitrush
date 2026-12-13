@@ -634,7 +634,7 @@ async function escalateUnresolved() {
           interruptionId: r.interruption_id,
         });
       });
-    } catch (e) { console.error('[escalateUnresolved]', r.membership_id, e.message); }
+    } catch (e) { console.error('[escalateUnresolved]', r.membership_id, e.message); require('../monitoring').reportBackground(e, 'escalateUnresolved', 'escalate'); }
   }
   return rows.length;
 }

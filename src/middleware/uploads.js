@@ -5,10 +5,16 @@ const multer = require('multer');
 const { AppError } = require('../utils/errors');
 
 const root = path.resolve(__dirname, '..', '..');
+// Where uploaded files live. Locally: public/uploads (served at /uploads) and storage/ (private).
+// On a host whose app folder is replaced on every deploy (Render), UPLOADS_ROOT points both at the
+// persistent disk: <UPLOADS_ROOT>/public (served at /uploads by app.js) and <UPLOADS_ROOT>/private.
+const uploadsRoot = process.env.UPLOADS_ROOT ? path.resolve(process.env.UPLOADS_ROOT) : null;
+const publicUploadsDir = uploadsRoot ? path.join(uploadsRoot, 'public') : path.join(root, 'public', 'uploads');
+const privateUploadsDir = uploadsRoot ? path.join(uploadsRoot, 'private') : path.join(root, 'storage');
 const stores = {
-  serviceLogo: { directory: path.join(root, 'public', 'uploads', 'service-logos'), publicPath: '/uploads/service-logos' },
-  categoryIcon: { directory: path.join(root, 'public', 'uploads', 'category-icons'), publicPath: '/uploads/category-icons' },
-  evidence: { directory: path.join(root, 'storage', 'listing-evidence'), publicPath: null },
+  serviceLogo: { directory: path.join(publicUploadsDir, 'service-logos'), publicPath: '/uploads/service-logos' },
+  categoryIcon: { directory: path.join(publicUploadsDir, 'category-icons'), publicPath: '/uploads/category-icons' },
+  evidence: { directory: path.join(privateUploadsDir, 'listing-evidence'), publicPath: null },
 };
 
 const upload = multer({
@@ -77,4 +83,5 @@ async function removeUploadedFile(kind, storageKey) {
   });
 }
 
-module.exports = { upload, singleUpload, storeUploadedFile, getPrivateEvidencePath, removeUploadedFile };
+module.exports = {
+  uploadsRoot, publicUploadsDir, upload, singleUpload, storeUploadedFile, getPrivateEvidencePath, removeUploadedFile };

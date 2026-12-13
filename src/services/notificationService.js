@@ -33,6 +33,7 @@ function linkFor(n) {
     if (data.contactMessageId) return '/admin/messages';
     if (data.payoutAccountId) return '/admin/money';
     if (data.paystackDepositId) return '/admin/money';
+    if (data.webhookReview) return '/admin/money';         // daily failed-webhook summary (design/MONITORING.md)
     return data.disputeId ? `/admin/cases/${data.disputeId}` : (data.withdrawalId ? '/admin/money' : '/admin/access');
   }
   if (data.payoutAccountId) return '/home/settings/payout';

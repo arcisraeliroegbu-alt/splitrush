@@ -1,0 +1,43 @@
+# Runs the whole test suite on every push and pull request. Render deploys staging/production only when
+# this passes (autoDeployTrigger: checksPass in render.yaml). No secrets are needed: the tests create
+# and drop their own throwaway databases on this job's PostgreSQL and fake Paystack/Flutterwave/Resend.
+name: tests
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: splitrush
+          POSTGRES_PASSWORD: splitrush
+          POSTGRES_DB: splitrush
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U splitrush"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgres://splitrush:splitrush@localhost:5432/splitrush
+      NODE_ENV: test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Migrations apply to a fresh database
+        run: npm run db:setup && npm run db:migrate && npm run db:status
+      - run: npm test -- --test-concurrency=2

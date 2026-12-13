@@ -315,7 +315,7 @@ async function autoResolveDue() {
       await decide({ adminId: null, disputeId: d.id, decision: full ? 'full' : 'partial', byType: 'auto',
         reason: 'Sharer did not respond within 48 hours; refund calculated from recorded interruption time.',
         refundStatus: plan.originalAmount > threshold ? 'pending_admin' : 'approved' }); // above threshold: admin must confirm
-    } catch (e) { console.error('auto-resolve failed', d.id, e.message); }
+    } catch (e) { console.error('auto-resolve failed', d.id, e.message); require('../monitoring').reportBackground(e, 'autoResolveDisputes', 'resolve_case'); }
   }
 }
 

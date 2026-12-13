@@ -70,7 +70,10 @@ async function queueAccount(client, userId) {
 function kick(accountId) {
   if (!accountId) return;
   setImmediate(() => {
-    processAccount(accountId).catch((error) => console.error('[paystack] account request failed', error.code || error.message));
+    processAccount(accountId).catch((error) => {
+      console.error('[paystack] account request failed', error.code || error.message);
+      require('../monitoring').reportBackground(error, 'paystackAccounts', 'request_account');
+    });
   });
 }
 
@@ -531,6 +534,7 @@ async function processWebhookEvent(event) {
     // Anything else (e.g. Pay with Transfer, transfer.* events: withdrawals are paid by hand) is only recorded.
     await db.query(`UPDATE webhook_events SET processing_status='processed', processed_at=now(), last_error=NULL WHERE id=$1`, [ins.rows[0].id]);
   } catch (error) {
+    require('../monitoring').captureError(error, { area: 'webhook', provider: 'paystack', event_type: event.event, webhook_event_id: ins.rows[0].id });
     await db.query(`UPDATE webhook_events SET processing_status='failed', last_error=$2 WHERE id=$1`,
       [ins.rows[0].id, String(error.code || error.message).slice(0, 300)]);
     throw error;                                         // non-2xx makes Paystack retry
@@ -548,7 +552,7 @@ async function reconcile() {
       WHERE attempts < $1 AND (status='queued' OR (status='failed' AND next_attempt_at <= now())
             OR (status='requesting' AND updated_at < now() - make_interval(secs => $2)))
       ORDER BY next_attempt_at LIMIT 20`, [MAX_ATTEMPTS, STALE_CLAIM_MS / 1000]);
-  for (const { id } of due) await processAccount(id).catch((e) => console.error('[paystack] request', e.code || e.message));
+  for (const { id } of due) await processAccount(id).catch((e) => { console.error('[paystack] request', e.code || e.message); require('../monitoring').reportBackground(e, 'paystackAccounts', 'request_account'); });
 
   // 2. Requests with no webhook yet: look the customer up; give up on this attempt after 30 minutes.
   const { rows: waiting } = await db.query(
@@ -575,7 +579,7 @@ async function reconcile() {
       WHERE status='active' AND last_intent_at > now() - interval '24 hours'
       ORDER BY last_intent_at DESC LIMIT 50`);
   for (const account of recent) {
-    if (account.fresh || account.sync_due) await syncDeposits(account).catch((e) => console.error('[paystack] sync', e.code || e.message));
+    if (account.fresh || account.sync_due) await syncDeposits(account).catch((e) => { console.error('[paystack] sync', e.code || e.message); require('../monitoring').reportBackground(e, 'paystackAccounts', 'sync_deposits'); });
     if (account.fresh || account.requery_due) await requery(account);
   }
 }

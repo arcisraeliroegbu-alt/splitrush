@@ -9,12 +9,21 @@ SplitRush is a Nigerian subscription-sharing marketplace: hosts list seats on a 
 ```bash
 npm install
 npm start                      # node server.js (exits if DATABASE_URL, JWT_SECRET or APP_URL is missing, if FLW_SECRET_KEY/FLW_SECRET_HASH are missing while Flutterwave is used,
-                               #  if a public APP_URL runs without NODE_ENV=production, or if production APP_URL isn't https)
+                               #  if a public APP_URL runs without NODE_ENV=production, if production APP_URL isn't https; staging/production (APP_ENV)
+                               #  also refuse a localhost or unencrypted database, a database stamped for another environment, or pending migrations)
 npm run dev                    # node --watch server.js
 npm test                       # node --test (all files in test/)
 node --test test/payment-rules.test.js                    # one file
 node --test --test-name-pattern="final seat" test/        # one test by name
-npm run db:init                # psql "$DATABASE_URL" -f db/schema.sql (fresh database only)
+npm run db:setup               # EMPTY database: db/schema.sql + every migration recorded (db:init is the same)
+npm run db:status              # read-only: applied / pending migrations, environment stamp
+npm run db:migrate             # apply pending migrations (one transaction each, advisory lock, exit 1 on failure)
+npm run db:deploy              # Render pre-deploy: setup if empty, else migrate; refuses an untracked database
+npm run db:baseline            # untracked database: which migrations are really there (read-only; -- --apply to record)
+npm run db:verify              # read-only counts / money totals / newest timestamps (backup and restore checks)
+npm run webhooks:failed        # read-only list of failed/stuck payment webhooks (last 7 days; -- 30 for 30)
+npm run monitoring:test        # sends one test report to Sentry (needs SENTRY_DSN)
+npm run config:check           # read-only: settings a staging/production deploy would refuse (src/config/productionChecks.js)
 ```
 
 There is no linter or formatter configured; `node --check <file>` is the quick syntax check.
@@ -23,7 +32,7 @@ There is no linter or formatter configured; `node --check <file>` is the quick s
 
 ## Database and migrations
 
-- There is no migration runner. `db/schema.sql` is the full schema for a fresh install; `db/migrations/NNN_*.sql` are applied by hand, in order, to existing databases. **Any schema change must be added in both places** (new migration file + the same DDL in `schema.sql`). Keep migrations idempotent (`IF NOT EXISTS`) and wrapped in `BEGIN/COMMIT`.
+- **Migrations are tracked** (design/DEPLOYMENT.md, `src/migrations/runner.js` + `scripts/db.js`): `schema_migrations` (filename, sha256, applied_at, applied_by `migrate|baseline|schema.sql`) and `schema_meta.environment` (the database's APP_ENV stamp, set on first use; a mismatch refuses). `db/schema.sql` is the full schema for a fresh install (`db:setup` records every migration as included; schema.sql itself does NOT create the tracking tables). `db/migrations/NNN_*.sql` run in name order, each in ONE transaction with its tracking row (the file's own `BEGIN;/COMMIT;` are blanked; transaction control inside a file is refused; `-- migrate:no-transaction` on the first line for CONCURRENTLY), under an advisory lock, `lock_timeout` 15 s. The app never migrates: on Render the pre-deploy command `npm run db:deploy` does, once per deploy; `server.js` only checks (staging/production refuse to start with pending migrations or the wrong stamp). **Any schema change must be added in both places** (new migration file + the same DDL in `schema.sql`). Never edit an applied migration (`db:status` flags changed checksums): add a new one. Keep migrations idempotent (`IF NOT EXISTS`), additive where possible (so an app rollback still works), and wrapped in `BEGIN/COMMIT`. `db:baseline` decides from the live catalogue (`src/migrations/evidence.js`) and never records a `partial` file without `--accept`.
 - All money is integer **kobo** (`bigint`). `pg` is configured to parse `bigint` to `Number` (`src/config/database.js`). Flutterwave speaks naira: convert with `toNaira`/`toKobo` in `src/utils/money.js` only at the API boundary.
 - `financial_ledger`, `wallet_transactions` and `audit_logs` are append-only (DB triggers reject UPDATE/DELETE). Corrections are new rows. `wallets` has `CHECK (available_balance >= 0)`.
 
@@ -60,6 +69,7 @@ Request pipeline (`src/app.js`): helmet (strict CSP, **no inline scripts**) → 
 - Reconcile jobs check still-payable records first, newest first, with back-off via `last_reconciled_at` (wallet: 4 min while open / 30 min after, expired or cancelled stop after 48h; payments: 10 / 45 min), so old dead records can't crowd out new ones.
 - Dynamic-account expiry comes only from Flutterwave's response (`expiry_date − created_at`, see `flutterwave.dynamicAccountExpiry`); the live API returns 12-hour times like `2026-11-28 1:20:20 AM`. Never invent an expiry.
 - Background jobs (`src/jobs/`, node-cron, each under a Postgres advisory lock, only when `RUN_JOBS=true`) expire reservations (reconciling with Flutterwave first), reconcile payments and wallet funding, release funds, expire memberships, flag missed delivery deadlines, send access check-ins / 72h auto-confirm / fix-window notices, escalate unresolved problems, credit approved refunds, send notification emails and send approved withdrawals.
+- **Monitoring** (design/MONITORING.md, `src/monitoring.js`): Sentry, off unless `SENTRY_DSN` (+ `SENTRY_ENVIRONMENT`). Report with `monitoring.captureError(err, {area, ...tags}, {key, ms})` (once per error object; `key`/`ms` throttles) or `reportBackground(err, job, op)` for an item a job skips; never put emails, codes, payloads or request bodies in the context (`beforeSend` also masks emails and 6+ digit runs, drops bodies/cookies/headers/query strings and console breadcrumbs). Already reported: unexpected 500s (`errorHandler`), unhandled errors, job failures (`jobs/index.js runExclusive`: one report per job per hour, skips a tick still running), webhook processing failures (before `webhook_events` is marked `failed`), every `emailService.send` failure, idle DB connection errors. `failedWebhookSummary` (08:00 Lagos) notifies admins (`webhook_failures`, counts only) when `webhook_events` has failed or stuck rows in the last 7 days (`webhookReviewService`). `GET /health` (registered first in `app.js`, `utils/healthCheck`) runs `SELECT 1`: 200 `{status:"ok",database:"ok"}`, else 503 `unavailable`/`timeout` (2 s), cached 5 s, never more than one query in flight.
 
 ### Access delivery and the 30-day earnings hold (agreed business rules)
 
@@ -84,6 +94,8 @@ Request pipeline (`src/app.js`): helmet (strict CSP, **no inline scripts**) → 
 - Pages: joiner `/home/subs/:id` (`subscription-access.js`), cases `/home/cases/:id` (`case.js`), sharer wallet `/home/earnings` (`earnings.js`) and `/home/withdrawals`, the Withdraw window also on Transactions and Settings, admin `/admin/access`, `/admin/cases`, `/admin/cases/:id`, `/admin/money`, `/admin/withdrawals` (`adminOversightPageController`, actions in `adminAccessController`/`accessAdminService`).
 
 ### Feature flags (`.env`)
+
+- **Deployment** (design/DEPLOYMENT.md, Render, `render.yaml`, `src/config/environment.js`): `APP_ENV` development | staging | production (default from NODE_ENV; staging/production need `NODE_ENV=production`). `DATABASE_SSL` disable | require | verify (default `require` when deployed, else the URL decides; when set, ssl params are stripped from `DATABASE_URL` so they can't conflict; `DATABASE_SSL_CA` for verify). Every pool comes from `environment.poolConfig` via `config/database.js`; log a database only with `describeDatabase` (host/name, never the password). **Settings check** (`config/productionChecks.productionConfig`, run by `server.js`, `db:deploy` before migrating, and `config:check`): staging/production refuse missing Resend settings, a `@resend.dev` sender (staging: unless `RESEND_TEST_RECIPIENT`), a malformed `SUBSCRIPTION_CREDENTIALS_KEY`/`PAYOUT_FINGERPRINT_KEY`, and with Paystack the wrong key type, no `whsec_` signing secret or `test-bank` in production; add new must-have settings there (messages name variables, never values). `UPLOADS_ROOT` moves uploads to the persistent disk (`<root>/public` served at `/uploads`, `<root>/private` for evidence); unset = `public/uploads` + `storage/`.
 
 - `WALLET_CHECKOUT_ENABLED` (default on unless `false`): paying from wallet balance.
 - `SEAT_BANK_TRANSFER_ENABLED` (default on unless `false`): paying for a seat or renewal by Flutterwave bank transfer. Off: the join modal and renewal dialog hide the option (`wallet.bankTransferEnabled` from `GET /api/wallet`), new transfers get 503 `BANK_TRANSFER_DISABLED` (an open one still resumes), and `server.js` needs the Flutterwave keys only if `PAYMENT_PROVIDER=flutterwave` or `FLW_PAYOUT_SUBACCOUNTS_ENABLED=true`.

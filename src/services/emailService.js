@@ -1,5 +1,6 @@
 const { Resend } = require('resend');
 const templates = require('./emailTemplates');
+const monitoring = require('../monitoring');
 
 let resendClient;
 let configuredApiKey;
@@ -29,25 +30,43 @@ function getClient(apiKey) {
   return resendClient;
 }
 
+// Delivery problems are reported to monitoring (no recipient, subject or content), at most once per
+// 15 minutes per kind, so an outage of the email provider is one alert, not thousands.
+const EMAIL_ALERT_MS = 15 * 60 * 1000;
+const reportEmailError = (error, kind) => monitoring.captureError(error, { area: 'email', op: 'send', email_error: kind },
+  { key: `email:${kind}`, ms: EMAIL_ALERT_MS });
+
 async function send(to, template) {
   const config = getEmailConfig();
-  if (!config) throw new Error('Resend email delivery is not configured');
+  if (!config) {
+    const error = new Error('Resend email delivery is not configured');
+    reportEmailError(error, 'not_configured');
+    throw error;
+  }
   if (typeof to !== 'string' || !to.trim()) throw new Error('A valid email recipient is required');
   const recipient = to.trim().toLowerCase();
   if (config.usesTestingSender && recipient !== config.testRecipient) {
     throw new Error('Resend testing sender is restricted to the configured test recipient');
   }
 
-  const { data, error } = await getClient(config.apiKey).emails.send({
-    from: config.from,
-    to: recipient,
-    subject: template.subject,
-    html: template.html,
-    text: template.text,
-  });
+  let response;
+  try {
+    response = await getClient(config.apiKey).emails.send({
+      from: config.from,
+      to: recipient,
+      subject: template.subject,
+      html: template.html,
+      text: template.text,
+    });
+  } catch (networkError) {
+    reportEmailError(networkError, 'request_failed');
+    throw networkError;
+  }
+  const { data, error } = response;
   if (error) {
     const deliveryError = new Error(`Resend email delivery failed: ${error.message || 'provider error'}`);
     deliveryError.code = error.name || 'RESEND_ERROR';
+    reportEmailError(deliveryError, deliveryError.code);
     throw deliveryError;
   }
   return data;

@@ -263,6 +263,7 @@ async function processWebhook(event) {
     }
     await db.query(`UPDATE webhook_events SET processing_status = 'processed', processed_at = now(), last_error = NULL WHERE id = $1`, [ins.rows[0].id]);
   } catch (e) {
+    require('../monitoring').captureError(e, { area: 'webhook', provider: 'flutterwave', event_type: event.event || 'unknown', webhook_event_id: ins.rows[0].id });
     await db.query(`UPDATE webhook_events SET processing_status = 'failed', last_error = $2 WHERE id = $1`,
       [ins.rows[0].id, String(e.code || e.message).slice(0, 300)]);
     throw e;                                          // non-2xx makes Flutterwave retry

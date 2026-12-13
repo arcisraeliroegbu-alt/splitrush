@@ -1,5 +1,6 @@
 // Central error responses. Expected AppErrors show their message; unexpected errors are logged and hidden.
 const { AppError } = require('../utils/errors');
+const monitoring = require('../monitoring');
 
 const notFound = (req, res, next) => next(new AppError(404, 'Route not found'));
 
@@ -24,6 +25,11 @@ const errorHandler = (err, req, res, next) => {
   // Never leak stack traces or SQL to clients, and never log request bodies.
   if (err && typeof err === 'object' && 'body' in err) delete err.body;
   console.error(err);
+  // Reported with the route pattern (never ids, query strings or the body) and the member's id only.
+  monitoring.captureError(err, {
+    area: 'http', method: req.method, route: `${req.baseUrl || ''}${req.route ? req.route.path : ''}` || 'unmatched',
+    user_id: req.user && req.user.id,
+  });
   res.status(500).json({ error: 'Internal server error', code: 'INTERNAL' });
 };
 module.exports = { notFound, errorHandler };

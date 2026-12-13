@@ -152,7 +152,7 @@ CREATE TABLE subscriptions (
   paused_reason text,                     -- 'group_report': paused by SplitRush, resumed by an admin only
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now(),
-  CHECK ((ownership_type = 'member' AND owner_id IS NOT NULL)
+  CONSTRAINT subscriptions_owner_type_check CHECK ((ownership_type = 'member' AND owner_id IS NOT NULL)
       OR (ownership_type = 'official' AND owner_id IS NULL))
 );
 CREATE INDEX subscriptions_admin_status_idx ON subscriptions(approval_status, status, created_at DESC);

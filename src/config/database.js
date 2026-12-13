@@ -5,7 +5,14 @@ const { Pool, types } = require('pg');
 // far below 2^53, so parsing to Number is safe and avoids string-math bugs.
 types.setTypeParser(20, (v) => parseInt(v, 10));
 
-const pool = new Pool({ connectionString: process.env.DATABASE_URL, max: 20 });
+// Connection string from DATABASE_URL; SSL from APP_ENV / DATABASE_SSL (src/config/environment.js).
+const pool = new Pool(require('./environment').poolConfig(process.env, { max: 20 }));
+// An idle connection that breaks (database restart, network drop) emits 'error' on the pool; without a
+// listener that would crash the server. The pool replaces the connection by itself.
+pool.on('error', (err) => {
+  console.error('[db] idle connection error', err.code || err.message);
+  require('../monitoring').captureError(err, { area: 'database', op: 'idle_client' }, { key: 'db:idle', ms: 15 * 60 * 1000 });
+});
 const query = (text, params) => pool.query(text, params);
 
 // Runs fn inside BEGIN/COMMIT. Any thrown error rolls everything back, so partial

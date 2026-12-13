@@ -159,7 +159,7 @@ async function processRefund(refundId) {
 const processApproved = async () => {
   const { rows } = await db.query(`SELECT id FROM refunds WHERE status = 'approved' ORDER BY created_at LIMIT 50`);
   for (const r of rows) {
-    try { await processRefund(r.id); } catch (e) { console.error('[refund] credit failed', r.id, e.message); }
+    try { await processRefund(r.id); } catch (e) { console.error('[refund] credit failed', r.id, e.message); require('../monitoring').reportBackground(e, 'reconcileRefunds', 'credit_refund'); }
   }
 };
 

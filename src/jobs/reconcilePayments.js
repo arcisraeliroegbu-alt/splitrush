@@ -22,6 +22,7 @@ exports.run = async () => {
       await payments.reconcileByReference(p.flutterwave_reference);
     } catch (error) {
       console.error('[payments] reconciliation failed', p.flutterwave_reference, error.message);
+      require('../monitoring').reportBackground(error, 'reconcilePayments', 'reconcile_payment');
     }
     await db.query('UPDATE payments SET last_reconciled_at = now() WHERE id = $1', [p.id]).catch(() => {});
   }

@@ -351,6 +351,44 @@ test('earnings release to the sharer wallet once, only when every rule holds; ad
   assert.ok(ledger.rows[0].n >= 2);
 });
 
+test('a release run that fails half-way changes nothing; the next run releases exactly once (monitored job)', async (t) => {
+  if (!available) return t.skip('PostgreSQL not available');
+  const ledger = require('../src/services/ledgerService');
+  const monitoring = require('../src/monitoring');
+  const { runExclusive } = require('../src/jobs');
+  const listing = await makeListing({ seats: 3 });
+  const a = await join(listing);
+  const b = await join(listing);
+  for (const s of [a, b]) { await deliver(listing, s.m); await ageSeat(s.m.id, 30 * 24 + 49); }
+  const before = await walletOf(listing.owner);
+  const reports = [];
+  const oldSink = monitoring.setSink((kind, error, context) => reports.push({ kind, error, context }));
+  monitoring.resetThrottle();
+  const record = ledger.record;
+  let calls = 0;
+  ledger.record = async (...args) => { calls += 1; if (calls === 2) throw new Error('simulated crash after the first earning'); return record(...args); };
+  const quiet = { log() {}, error() {} };
+  try {
+    assert.equal(await runExclusive('evaluateFundsRelease', () => payouts.evaluateFundsRelease(), { log: quiet }), 'failed');
+  } finally { ledger.record = record; }
+  try {
+    const mid = await walletOf(listing.owner);
+    assert.equal(mid.earnings_balance, before.earnings_balance, 'the failed run rolled back completely: nothing half-released');
+    assert.equal(mid.pending_balance, before.pending_balance);
+    assert.equal((await fundsOf(a.m.id)).status, 'protected');
+    assert.equal(reports.length, 1);
+    assert.equal(reports[0].context.job, 'evaluateFundsRelease');
+    assert.equal(reports[0].context.area, 'job');
+    assert.equal(await runExclusive('evaluateFundsRelease', () => payouts.evaluateFundsRelease(), { log: quiet }), 'ok');
+    assert.equal(await runExclusive('evaluateFundsRelease', () => payouts.evaluateFundsRelease(), { log: quiet }), 'ok');
+    const after = await walletOf(listing.owner);
+    assert.equal(after.earnings_balance - before.earnings_balance, 1000000, 'both seats released once, never twice');
+    const rows = await db.query(`SELECT count(*)::int n FROM wallet_transactions WHERE reference = ANY($1)`,
+      [[`EARN-AVAILABLE-${(await fundsOf(a.m.id)).id}`, `EARN-AVAILABLE-${(await fundsOf(b.m.id)).id}`]]);
+    assert.equal(rows.rows[0].n, 2);
+  } finally { monitoring.setSink(oldSink); }
+});
+
 test('a refund after release becomes a sharer debt: recovered from the next earning, withdrawals paused meanwhile', async (t) => {
   if (!available) return t.skip('PostgreSQL not available');
   const listing = await makeListing({ seats: 3 });

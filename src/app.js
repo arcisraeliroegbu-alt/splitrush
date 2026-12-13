@@ -15,6 +15,7 @@ const paymentService = require('./services/paymentService');
 const { siteLocals } = require('./config/site');
 const { avatarUri } = require('./utils/avatar');
 const footerLinks = require('./config/footerLinks');
+const { createHealthCheck, healthHandler } = require('./utils/healthCheck');
 
 const app = express();
 app.set('trust proxy', 1);                          // correct client IPs behind a proxy/load balancer (needed for rate limiting)
@@ -22,6 +23,10 @@ app.set('view engine', 'ejs');
 app.set('views', path.join(__dirname, '..', 'views'));
 
 app.use(helmet());                                  // secure HTTP headers
+// Uptime check (UptimeRobot): 200 when PostgreSQL answers SELECT 1, 503 if it fails or takes over 2 s.
+// Registered before everything else so a check costs one cached query and nothing more.
+const db = require('./config/database');
+app.get('/health', healthHandler(createHealthCheck({ query: (sql) => db.query(sql) })));
 // Small body limit blocks oversized payloads. The Paystack webhook signature is an HMAC of the exact
 // bytes received, so those requests also keep the raw body.
 app.use(express.json({
@@ -49,6 +54,9 @@ app.get('/images/brand/email-logo.png', (_req, res, next) => {
   next();
 });
 app.use(express.static(path.join(__dirname, '..', 'public')));
+// Uploaded logos and icons on the persistent disk (UPLOADS_ROOT, design/DEPLOYMENT.md).
+const uploadsStore = require('./middleware/uploads');
+if (uploadsStore.uploadsRoot) app.use('/uploads', express.static(uploadsStore.publicUploadsDir));
 // Business facts (src/config/site.js) and footer links for every view; no database access.
 app.use((req, res, next) => {
   res.locals.site = siteLocals();
@@ -77,7 +85,6 @@ app.use('/api/settings', require('./routes/settingsRoutes'));   // design/SETTIN
 app.use('/home', require('./routes/dashboardRoutes'));
 app.use('/admin', require('./routes/adminPageRoutes'));
 app.use('/', require('./routes/public.routes'));
-app.get('/health', (req, res) => res.json({ ok: true }));
 
 app.use(notFound);
 app.use(errorHandler);

@@ -987,6 +987,7 @@ async function reconcileWalletFunding() {
       await processWalletFundingWebhook({ tx_ref: attempt.tx_ref });
     } catch (error) {
       console.error('[wallet] funding reconciliation failed', attempt.tx_ref, error.message);
+      require('../monitoring').reportBackground(error, 'reconcileWalletFunding', 'reconcile_funding');
     }
     await db.query('UPDATE wallet_funding_attempts SET last_reconciled_at=now() WHERE id=$1', [attempt.id]).catch(() => {});
   }
@@ -1004,6 +1005,7 @@ async function reconcileWalletFunding() {
       else await completeSubaccountSweep(funding.id);
     } catch (error) {
       console.error('[wallet] subaccount funding reconciliation failed', funding.id, error.message);
+      require('../monitoring').reportBackground(error, 'reconcileWalletFunding', 'reconcile_subaccount');
     }
   }
 }

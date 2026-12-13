@@ -7,9 +7,9 @@ claude mcp add --transport http github-pat https://api.githubcopilot.com/mcp/ --
 ## Run
 1. `npm install`
 2. Copy `.env.example` to `.env` and fill in the values.
-3. Create the database, then `npm run db:init` (applies `db/schema.sql`). For an existing
-   database, apply each missing migration from `db/migrations/003_auth_extensions.sql`
-   through `db/migrations/009_payout_subaccount_funding.sql` in numeric order with `psql`.
+3. Create an empty database, then `npm run db:setup` (builds it from `db/schema.sql` and records every
+   migration). For a database from before migration tracking: `npm run db:baseline`, then
+   `npm run db:migrate`. Deploying: see `design/DEPLOYMENT.md`.
 4. Create the first admin by hand (register, then `UPDATE users SET role='admin' WHERE email='...'`).
 5. In the Flutterwave dashboard set the webhook URL to `https://YOUR_DOMAIN/api/webhooks/flutterwave`
    and the "secret hash" to the same value as `FLW_SECRET_HASH`. Use V3 webhooks. If dedicated accounts

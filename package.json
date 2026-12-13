@@ -6,9 +6,18 @@
   "scripts": {
     "start": "node server.js",
     "dev": "node --watch server.js",
-    "db:init": "psql \"$DATABASE_URL\" -f db/schema.sql",
+    "db:setup": "node scripts/db.js setup",
+    "db:init": "node scripts/db.js setup",
+    "db:status": "node scripts/db.js status",
+    "db:migrate": "node scripts/db.js migrate",
+    "db:deploy": "node scripts/db.js deploy",
+    "db:baseline": "node scripts/db.js baseline",
+    "db:verify": "node scripts/db-verify.js",
     "test": "node --test",
-    "credentials:rotate": "node scripts/rotate-credentials-key.js"
+    "credentials:rotate": "node scripts/rotate-credentials-key.js",
+    "webhooks:failed": "node scripts/failed-webhooks.js",
+    "monitoring:test": "node scripts/sentry-check.js",
+    "config:check": "node scripts/config-check.js"
   },
   "engines": {
     "node": ">=18"
@@ -16,6 +25,7 @@
   "dependencies": {
     "@dicebear/core": "^9.4.3",
     "@dicebear/identicon": "^9.4.3",
+    "@sentry/node": "^10.78.0",
     "bcryptjs": "^2.4.3",
     "connect-pg-simple": "^10.0.0",
     "cookie-parser": "^1.4.6",

@@ -60,15 +60,64 @@ if (!process.env.APP_URL && !process.env.APP_BASE_URL) {
   }
 }
 
+// Deployment target (design/DEPLOYMENT.md): APP_ENV, database SSL, and never a local database for
+// staging/production. Checked before anything connects.
+const environment = require('./src/config/environment');
+{
+  let problems;
+  try { environment.appEnv(); environment.sslMode(); problems = environment.databaseTargetProblems(); } catch (e) { problems = [e.message]; }
+  if (problems.length) { problems.forEach((p) => console.error(p)); process.exit(1); }
+  // Settings that would silently break sign-up emails, webhooks or saved keys (audit P1-6).
+  const config = require('./src/config/productionChecks').productionConfig();
+  config.warnings.forEach((w) => console.warn(`Warning: ${w}`));
+  if (config.problems.length) { config.problems.forEach((p) => console.error(p)); process.exit(1); }
+}
+
+// Error monitoring before the app loads, so startup errors and unhandled ones are reported too.
+const monitoring = require('./src/monitoring');
+monitoring.init();
+
 const app = require('./src/app');
 const { pool } = require('./src/config/database');
 const { startJobs, stopJobs } = require('./src/jobs');
 
-const port = process.env.PORT || 3000;
-const server = app.listen(port, () => console.log(`Server listening on :${port}`));
-if (process.env.RUN_JOBS !== 'false') startJobs();
+const port = process.env.PORT || 3000;          // Render sets PORT
+let server;
+
+// Before taking traffic: is the database the right one, with every migration applied? The app never
+// runs migrations itself (the deploy's pre-deploy step does, once). On staging/production a wrong
+// database or a missing migration stops the start, so the deploy fails and the previous version keeps
+// serving; in development it is only a warning. An unreachable database is not fatal here: /health
+// reports it and the app recovers when the database does.
+async function checkDatabase() {
+  const target = environment.appEnv();
+  const runner = require('./src/migrations/runner');
+  let ready;
+  try {
+    ready = await Promise.race([
+      runner.readiness({ pool, environment: target }),
+      new Promise((_, reject) => setTimeout(() => reject(new Error('no answer in 10 s')), 10000).unref()),
+    ]);
+  } catch (e) {
+    console.error(`[startup] could not check the database (${environment.describeDatabase(process.env.DATABASE_URL)}): ${e.code || e.message}`);
+    return;
+  }
+  if (!ready.problems.length) { console.log(`[startup] database ${environment.describeDatabase(process.env.DATABASE_URL)} ready (${target})`); return; }
+  const message = `[startup] database not ready: ${ready.problems.join('; ')}`;
+  if (environment.isDeployed()) { console.error(`${message}. Not starting.`); await pool.end().catch(() => {}); process.exit(1); }
+  console.warn(message);
+}
+
+checkDatabase().then(() => {
+  server = app.listen(port, () => console.log(`Server listening on :${port}`));
+  if (process.env.RUN_JOBS !== 'false') startJobs();
+});
 
 // Graceful shutdown so in-flight transactions finish before the pool closes.
-const shutdown = () => { stopJobs(); server.close(async () => { await pool.end(); process.exit(0); }); };
+const shutdown = () => {
+  stopJobs();
+  if (!server) process.exit(0);
+  server.close(async () => { await pool.end(); await monitoring.flush(); process.exit(0); });
+};
 process.on('SIGTERM', shutdown);
 process.on('SIGINT', shutdown);
