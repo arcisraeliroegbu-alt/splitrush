@@ -99,7 +99,13 @@ h3 { font-size: var(--fs-h3); font-weight: 500; line-height: 1.4; letter-spacing
   .nav__group + .nav__group { border-top: 1px solid var(--gray-100); }
   .nav__menu { position: static; min-width: 0; padding: 0 0 10px; border: 0; box-shadow: none; }
   .nav__menu a { padding: 10px 4px; font-size: 16px; }
+  /* Log in and Sign up (or Dashboard) move from the bar to one line at the top of the panel (owner, 2026-12-14). */
+  .nav__actions .nav__signin, .nav__actions .btn--nav { display: none; }
+  .nav__auth { display: flex; gap: 12px; padding: 8px 0 14px; border-bottom: 1px solid var(--gray-100); }
+  .nav__auth > * { flex: 1 1 0; display: inline-flex; align-items: center; justify-content: center; height: 48px; }
+  .nav__auth .nav__signin { border: 1px solid var(--gray-100); border-radius: var(--r-pill); }
 }
+@media (min-width: 961px) { .nav__auth { display: none; } }   /* desktop: Log in / Sign up stay in the bar */
 .nav__actions { margin-left: auto; display: flex; align-items: center; flex-shrink: 0; }
 /* Plan search in the bar, between Support and Log in (Enter searches; no button). */
 .site-search {
@@ -188,11 +194,18 @@ h3 { font-size: var(--fs-h3); font-weight: 500; line-height: 1.4; letter-spacing
   /* Smaller headline on phones so "Share the price of" fits on one line (about 36px on a 375px phone,
      30px at 320px). */
   .hero h1 { font-size: clamp(28px, 9.5vw, 44px); }
-  .site-search--hero { height: 56px; margin-top: var(--space-3); padding: 0 6px 0 var(--space-2); gap: 8px; }
+  .site-search--hero { height: 56px; margin-top: var(--space-3); padding: 0 var(--space-2); gap: 8px; }
   .site-search--hero svg { width: 20px; height: 20px; }
   .site-search--hero input { font-size: 16px; }   /* 16px stops iOS zooming in */
-  .site-search__button { height: 44px; padding: 0 16px; font-size: 14px; }
+  .site-search__button { display: none; }   /* phones: no Search button; Enter (the keyboard's Go) searches (owner, 2026-12-14) */
 }
+/* While scrolling, the hero search sticks just under the nav (home.js adds .is-stuck and a spacer of the same
+   height in its place, so nothing below jumps). Below the nav's menu panel (z-index 50). */
+.site-search--hero.is-stuck {
+  position: fixed; top: var(--stick-top, 86px); left: 50%; z-index: 45; width: min(calc(100% - 2 * max(5vw, 20px)), 680px);
+  margin: 0; transform: translateX(-50%);
+}
+.site-search-spacer[hidden] { display: none !important; }
 /* ---------- Offers ---------- */
 .grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 32px; }
 .offers { position: relative; z-index: 1; margin-top: calc(-1 * var(--cards-overlap)); padding: 0 0 var(--section-y); }
@@ -375,7 +388,6 @@ h3 { font-size: var(--fs-h3); font-weight: 500; line-height: 1.4; letter-spacing
 @media (max-width: 760px) {
   .nav__inner { gap: 12px; }
   .nav__actions { gap: 8px; }
-  .nav__signin { display: none; }
   .btn--nav { height: 44px; padding: 0 16px; font-size: var(--fs-button); }
   .logo { font-size: 21px; }
 

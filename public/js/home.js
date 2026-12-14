@@ -3,7 +3,7 @@
    1. Rotating service name (live service names from the server)
    2. Offers: category pills, hero search, show more — on server-rendered cards
    3. How-it-works switch (join / host)
-   5. Nav shadow
+   5. Nav shadow, and the hero search sticking under the nav while scrolling
    Joining is handled by join-checkout.js ([data-join-id]); log in / sign up by auth.js ([data-auth]).
    ========================================================= */
 (() => {
@@ -153,6 +153,47 @@
   /* 5. NAV SHADOW ------------------------------------------------------------------------------ */
   const nav = $('#nav');
   window.addEventListener('scroll', () => nav.classList.toggle('is-scrolled', window.scrollY > 8), { passive: true });
+
+  /* 5b. STICKY HERO SEARCH ---------------------------------------------------------------------
+     Once the search would scroll under the nav it is fixed just below it (.is-stuck); a spacer of the
+     same height (margin included) holds its place so the page doesn't jump. It returns when the
+     spacer comes back into view. */
+  const search = $('#site-search.site-search--hero');
+  if (search && nav) {
+    const GAP = 10;
+    const spacer = document.createElement('div');
+    spacer.className = 'site-search-spacer';
+    spacer.setAttribute('aria-hidden', 'true');
+    spacer.hidden = true;
+    search.before(spacer);
+    let stuck = false;
+    let margin = 0;
+    let ticking = false;
+    const update = () => {
+      ticking = false;
+      const limit = nav.getBoundingClientRect().bottom + GAP;
+      const naturalTop = stuck ? spacer.getBoundingClientRect().top + margin : search.getBoundingClientRect().top;
+      if (!stuck && naturalTop <= limit) {
+        margin = parseFloat(getComputedStyle(search).marginTop) || 0;
+        spacer.style.height = `${search.offsetHeight + margin}px`;
+        spacer.hidden = false;
+        stuck = true;
+        search.classList.add('is-stuck');
+      } else if (stuck && naturalTop > limit) {
+        stuck = false;
+        spacer.hidden = true;
+        search.classList.remove('is-stuck');
+      }
+      if (stuck) search.style.setProperty('--stick-top', `${Math.round(limit)}px`);
+    };
+    const schedule = () => { if (!ticking) { ticking = true; window.requestAnimationFrame(update); } };
+    window.addEventListener('scroll', schedule, { passive: true });
+    window.addEventListener('resize', () => {
+      if (stuck) { stuck = false; spacer.hidden = true; search.classList.remove('is-stuck'); }
+      schedule();
+    });
+    update();
+  }
 })();
 
 /* 6. WHY PEOPLE LOVE SPLITRUSH — sideways cards ------------------------------------------------

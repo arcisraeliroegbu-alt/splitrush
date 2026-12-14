@@ -14,6 +14,15 @@
     <%- include('./site-logo') %>
 
     <nav class="nav__links" id="nav-groups" aria-label="Main" data-nav-panel>
+      <%# Phones/tablets only (home.css): Log in and Sign up on one line at the top of the Menu panel. %>
+      <div class="nav__auth">
+        <% if (locals.user) { %>
+          <a href="/home" class="btn btn--primary btn--nav">Dashboard</a>
+        <% } else { %>
+          <a href="/?auth=login" class="nav__signin" data-auth="login">Log in</a>
+          <a href="/?auth=signup" class="btn btn--primary btn--nav" data-auth="signup">Sign up</a>
+        <% } %>
+      </div>
       <% NAV_GROUPS.forEach(function (group) { %>
         <div class="nav__group" data-nav-group>
           <button class="nav__trigger" type="button" aria-expanded="false" aria-controls="nav-menu-<%= group.id %>" data-nav-trigger>
