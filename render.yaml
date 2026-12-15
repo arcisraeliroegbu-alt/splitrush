@@ -41,8 +41,8 @@ services:
         value: require
       - key: RUN_JOBS
         value: "true"
-      - key: TRUST_PROXY_HOPS         # check with /api/admin/client-ip after the first deploy (DEPLOYMENT.md)
-        value: "1"
+      - key: TRUST_PROXY_HOPS         # 3 on Render (measured on staging, 15 Dec 2026); recheck with /api/admin/client-ip
+        value: "3"
       - key: APP_URL                  # e.g. https://splitrush-staging.onrender.com (no trailing slash)
         sync: false
       - key: JWT_SECRET

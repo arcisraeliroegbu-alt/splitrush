@@ -85,7 +85,7 @@ in this repository.**
 | `SENTRY_DSN`, `SENTRY_ENVIRONMENT` | ✓ | ✓ | design/MONITORING.md |
 | `PAYOUTS_ENABLED` | `true` | `false` until ready | accepts withdrawal requests |
 | `RUN_JOBS` | `true` | `true` | one instance, so jobs run there |
-| `TRUST_PROXY_HOPS` | check it | check it | how many proxies are in front of the app (default 1), see below |
+| `TRUST_PROXY_HOPS` | `3` | `3` | proxies in front of the app: 3 on Render, measured on staging (15 December 2026); confirm on production, see below |
 
 Generate a key: `node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"`. Store the
 production keys in a password manager. If `SUBSCRIPTION_CREDENTIALS_KEY` is lost, saved login details and
