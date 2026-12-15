@@ -8,8 +8,7 @@
 :where(.page-home main, .page-home .nav, .page-home .footer) p { font-size: inherit; color: inherit; font-weight: inherit; }
 *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; min-width: 0; }
 html { scroll-behavior: smooth; scroll-padding-top: 92px; }
-@media (max-width: 960px) { html { scroll-padding-top: 132px; } }   /* bar + search row */
-@media (max-width: 960px) { html:has(body.page-home) { scroll-padding-top: 84px; } }   /* landing: the search is in the hero */
+@media (max-width: 960px) { html { scroll-padding-top: 84px; } }
 body {
   font-family: var(--font); font-size: var(--fs-body); line-height: 1.5;
   color: var(--gray-900); background: var(--page);
@@ -107,7 +106,7 @@ h3 { font-size: var(--fs-h3); font-weight: 500; line-height: 1.4; letter-spacing
 }
 @media (min-width: 961px) { .nav__auth { display: none; } }   /* desktop: Log in / Sign up stay in the bar */
 .nav__actions { margin-left: auto; display: flex; align-items: center; flex-shrink: 0; }
-/* Plan search in the bar, between Support and Log in (Enter searches; no button). */
+/* Plan search (views/partials/site-search.ejs): the landing hero only. */
 .site-search {
   position: relative; display: flex; align-items: center; gap: var(--space-1); flex: 1 1 200px; max-width: 560px; height: 44px;
   margin-left: auto; padding: 0 var(--space-2); border: 1px solid transparent; border-radius: var(--r-pill); background: var(--gray-50);
@@ -118,18 +117,14 @@ h3 { font-size: var(--fs-h3); font-weight: 500; line-height: 1.4; letter-spacing
 .site-search svg { flex: none; width: 18px; height: 18px; fill: none; stroke: var(--gray-500); stroke-width: 2; stroke-linecap: round; }
 .site-search input { flex: 1; min-width: 0; height: 100%; border: 0; outline: 0; background: none; color: var(--black); font: 400 15px var(--font); text-overflow: ellipsis; }
 .site-search input::placeholder { color: var(--gray-500); }
-.site-search + .nav__actions { margin-left: 0; }
 @media (min-width: 961px) and (max-width: 1200px) {
-  /* Small laptops: tighter gaps so the search keeps room for its full placeholder. */
+  /* Small laptops: tighter gaps. */
   .nav__inner { gap: 20px; }
   .nav__links { margin-left: 0; }
   .nav__trigger { padding-inline: 10px; }
 }
 @media (max-width: 960px) {
-  /* Tablets and phones: the search gets its own full-width row under the logo and buttons. */
   .nav__inner { flex-wrap: wrap; row-gap: 10px; height: auto; min-height: 60px; padding-block: 8px 12px; }
-  .nav .site-search { order: 3; flex-basis: 100%; max-width: none; margin-left: 0; }
-  .site-search + .nav__actions { margin-left: auto; }
   .site-search input { font-size: 16px; }   /* 16px stops iOS zooming in */
 }
 .nav__signin { font: 600 var(--fs-button)/22px var(--font); letter-spacing: 0; text-transform: uppercase; padding: 0 8px; }
@@ -356,7 +351,6 @@ h3 { font-size: var(--fs-h3); font-weight: 500; line-height: 1.4; letter-spacing
 .cta-banner__icon svg { display: block; width: 100%; height: 100%; fill: currentColor; }
 @media (max-width: 760px) {
   .cta-banner__panel, .cta-banner--join .cta-banner__panel { grid-template-columns: 1fr; aspect-ratio: auto; }   /* phones: stacked, natural height */
-  .cta-banner--join .cta-banner__copy h2 { font-size: clamp(20px, 5.6vw, 28px); }   /* keeps the join heading on one line */
   .cta-banner__art { width: min(100%, 360px); justify-self: center; }   /* phones: under the button */
   .cta-banner__icon { order: -1; width: 96px; }   /* phones: the share icon above the copy */
 }

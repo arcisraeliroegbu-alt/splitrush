@@ -22,11 +22,34 @@ const mergeIntervals = (iv) => {                      // merges overlapping [sta
 };
 const sumMs = (iv) => iv.reduce((a, [s, e]) => a + (e - s), 0);
 
-// Unfulfilled hours inside one paid period, built from recorded interruption timestamps.
-async function computeUnfulfilledHours(client, { membershipId, periodStart, periodEnd }) {
+// Whole hours in one paid period: the refund formula's denominator. Plans can last 1-366 days (audit M-1).
+const periodHours = (periodStart, periodEnd) => Math.max(1, Math.round((+new Date(periodEnd) - +new Date(periodStart)) / C.HOUR));
+
+// When a reported problem starts counting for AUTOMATIC refunds (audit H-1). The joiner may claim any start;
+// it counts from at most REFUND_LOOKBACK_MS before now, and never before the joiner last said access works.
+// "It never worked" (neverWorked) counts from delivery when reported within NEVER_WORKED_REPORT_MS of it.
+// claimedStartedAt is set only when the claim is earlier than what counts: an admin can accept it in a case.
+async function refundableStart(client, m, { claimedAt, neverWorked = false, now = new Date() } = {}) {
+  const { rows: [yes] } = await client.query(
+    `SELECT max(responded_at) AS at FROM access_checks WHERE membership_id = $1 AND response = 'yes'`, [m.id]);
+  const confirmed = m.access_confirmed_at && m.confirmed_by === 'joiner' ? +new Date(m.access_confirmed_at) : 0;
+  const lastWorked = Math.max(confirmed, yes.at ? +new Date(yes.at) : 0);
+  const delivered = m.delivered_at ? +new Date(m.delivered_at) : 0;
+  const never = neverWorked && !lastWorked && delivered > 0;
+  const wanted = claimedAt ? +new Date(claimedAt) : (never ? delivered : +now);
+  const claimed = Math.max(+new Date(m.start_date), Math.min(wanted, +now));
+  const floor = never && +now - delivered <= C.NEVER_WORKED_REPORT_MS ? delivered : Math.max(+now - C.REFUND_LOOKBACK_MS, lastWorked);
+  const startedAt = Math.max(claimed, floor);
+  return { startedAt: new Date(startedAt), claimedStartedAt: startedAt - claimed > C.MIN ? new Date(claimed) : null };
+}
+
+// Unfulfilled hours inside one paid period, built from recorded interruption timestamps. claimed: true uses
+// the earlier start the joiner claimed, where there is one (only ever by an admin's decision).
+async function computeUnfulfilledHours(client, { membershipId, periodStart, periodEnd, claimed = false }) {
+  const from = claimed ? 'COALESCE(claimed_started_at, started_at)' : 'started_at';
   const { rows } = await client.query(
-    `SELECT started_at, restored_at FROM access_interruptions
-      WHERE membership_id = $1 AND started_at < $3 AND (restored_at IS NULL OR restored_at > $2)`,
+    `SELECT ${from} AS started_at, restored_at FROM access_interruptions
+      WHERE membership_id = $1 AND ${from} < $3 AND (restored_at IS NULL OR restored_at > $2)`,
     [membershipId, periodStart, periodEnd]);
   const restored = [], open = [];
   for (const r of rows) {
@@ -37,7 +60,7 @@ async function computeUnfulfilledHours(client, { membershipId, periodStart, peri
   // De minimis rule: restored interruptions totalling 12h or less are not refundable.
   const counted = sumMs(mergeIntervals(restored)) <= C.DE_MINIMIS_HOURS * C.HOUR ? [] : restored;
   const totalMs = sumMs(mergeIntervals([...open, ...counted]));
-  return Math.min(C.MEMBERSHIP_HOURS, Math.ceil(totalMs / C.HOUR));                   // whole hours, rounded up
+  return Math.min(periodHours(periodStart, periodEnd), Math.ceil(totalMs / C.HOUR));                   // whole hours, rounded up
 }
 
 async function alreadyRefunded(client, paymentId) {
@@ -71,7 +94,9 @@ async function syncFunds(client, paymentId, { fundsStatus, refundId } = {}) {
     if (dFee > 0) await ledger.record(client, { type: 'commission_reversal', refType: 'payment', refId: p.id, from: R.PLATFORM_REVENUE, to: R.REFUNDS_PAYABLE, amount: dFee });
     if (dFee < 0) await ledger.record(client, { type: 'commission_restored', refType: 'payment', refId: p.id, from: R.REFUNDS_PAYABLE, to: R.PLATFORM_REVENUE, amount: -dFee });
     const released = RELEASED.includes(f.status);
-    const status = released ? f.status : (earned === 0 ? 'reversed' : (fundsStatus || f.status));
+    // An admin hold survives a refund of part of the earning (audit M-3).
+    const next = f.hold_reason && fundsStatus === 'refund_pending' ? 'on_hold' : (fundsStatus || f.status);
+    const status = released ? f.status : (earned === 0 ? 'reversed' : next);
     const newOwnerAmount = Math.max(0, net - f.fee_recovered);
     await client.query(`UPDATE protected_funds SET platform_fee = $2, owner_amount = $3, status = $4 WHERE id = $1`,
       [f.id, fee, newOwnerAmount, status]);
@@ -126,6 +151,21 @@ async function createRefund(client, { paymentId, membershipId, disputeId, amount
   return ins.rows[0];
 }
 
+// A seat that ends early (left, or refunded in a case) also gives back every later period already paid for:
+// those months will never be served (audit H-2). Full refunds, fee included. Call inside the transaction
+// that ends the seat, then processRefund each one after commit (the refunds job is the backstop).
+async function refundPrepaidPeriods(client, membershipId, { requestedBy = null, approvedBy = null } = {}) {
+  const { rows } = await client.query(
+    `SELECT payment_id FROM protected_funds WHERE membership_id = $1 AND period_start > now() AND status <> 'reversed' ORDER BY period_start`, [membershipId]);
+  const created = [];
+  for (const { payment_id: paymentId } of rows) {
+    const r = await createRefund(client, { paymentId, membershipId, amount: Number.MAX_SAFE_INTEGER, reason: 'prepaid_period_not_served',
+      requestedBy, approvedBy, status: 'approved', key: `refund:prepaid:${paymentId}` });
+    if (r) created.push(r);
+  }
+  return created;
+}
+
 // Credits an approved refund to the payer's SplitRush wallet. One transaction: the refund row is
 // locked, the wallet credit uses a unique reference, so a refund can never be credited twice.
 // The ₦50,000 wallet cap does not apply (it only limits top-ups).
@@ -165,19 +205,21 @@ const processApproved = async () => {
 
 // Admin confirmation of a refund that automatic rules proposed (payments above the dispute threshold).
 async function approve(adminId, refundId) {
-  const refund = await db.withTransaction(async (c) => {
+  const { refund, prepaid } = await db.withTransaction(async (c) => {
     const { rows: [r] } = await c.query('SELECT * FROM refunds WHERE id = $1 FOR UPDATE', [refundId]);
+    let later = [];
     if (!r || r.status !== 'pending_admin') throw new AppError(409, 'Refund is not awaiting approval');
     await c.query(`UPDATE refunds SET status = 'approved', approved_by = $2 WHERE id = $1`, [refundId, adminId]);
     if (r.dispute_id) {
       await c.query(`UPDATE disputes SET status = 'decided', resolved_by = $2, resolved_at = now() WHERE id = $1`, [r.dispute_id, adminId]);
-      await require('./disputeService').restoreMembershipAfterDecision(c, r.membership_id, r.amount);
+      later = await require('./disputeService').restoreMembershipAfterDecision(c, r.membership_id, r.payment_id, { adminId });
       await require('./disputeService').afterConfirmedRefund(c, r.dispute_id);
     }
     await audit(c, { userId: adminId, action: 'refund.approve', entityType: 'refund', entityId: refundId, details: { amount: r.amount } });
-    return r;
+    return { refund: r, prepaid: later };
   });
   await processRefund(refund.id);
+  for (const p of prepaid) await processRefund(p.id);
   return { id: refundId, status: 'completed' };
 }
 
@@ -192,4 +234,4 @@ async function reject(adminId, refundId, reason) {
   });
 }
 
-module.exports = { computeUnfulfilledHours, alreadyRefunded, createRefund, syncFunds, processRefund, processApproved, approve, reject, refundForHours };
+module.exports = { periodHours, refundableStart, refundPrepaidPeriods, computeUnfulfilledHours, alreadyRefunded, createRefund, syncFunds, processRefund, processApproved, approve, reject, refundForHours };

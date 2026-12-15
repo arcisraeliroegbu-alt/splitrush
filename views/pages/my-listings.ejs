@@ -120,6 +120,9 @@
             <% if (l.paused_reason === 'group_report') { %>
               <div class="share-notice"><p class="share-notice__title">Paused by SplitRush</p><p>Several members reported problems. New joiners can’t join while we review. Fix access for each member; SplitRush will reopen it once it works.</p></div>
             <% } %>
+            <% if (l.paused_reason === 'owner_suspended') { %>
+              <div class="share-notice"><p class="share-notice__title">Paused by SplitRush</p><p>This offer was paused while your account was suspended. Contact support to have it checked and put back on sale.</p></div>
+            <% } %>
             <% if (l.latest_feedback && ['changes_requested', 'rejected'].includes(l.approval_status)) { %>
               <div class="share-notice"><p class="share-notice__title">Feedback from our review</p><p><%= l.latest_feedback %></p></div>
             <% } %>

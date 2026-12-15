@@ -7,6 +7,9 @@
 // Google sign-ups are verified by Google.
 // Each session cookie carries its own id (`sid`); logout records it in revoked_sessions (migration 022)
 // and it is refused from then on (security audit M1). token_version still ends every session at once.
+// Admins also enter an emailed code once per session (audit M-8, services/adminSessionService): until then
+// `authenticate` refuses them everywhere (403 ADMIN_CODE_REQUIRED), including the member API, where the
+// admin role has extra rights. allowUnverified places set req.adminCodePending instead.
 const jwt = require('jsonwebtoken');
 const db = require('../config/database');
 const { AppError, asyncHandler } = require('../utils/errors');
@@ -29,16 +32,23 @@ const build = ({ allowUnverified }) => asyncHandler(async (req, res, next) => {
   const { rows: [user] } = await db.query(
     `SELECT id, email, full_name, first_name, last_name, profile_picture_url,
             role, email_verified, account_status, token_version,
-            ($2::uuid IS NOT NULL AND EXISTS (SELECT 1 FROM revoked_sessions r WHERE r.sid = $2::uuid)) AS session_revoked
+            ($2::uuid IS NOT NULL AND EXISTS (SELECT 1 FROM revoked_sessions r WHERE r.sid = $2::uuid)) AS session_revoked,
+            ($2::uuid IS NOT NULL AND EXISTS (SELECT 1 FROM admin_sessions a WHERE a.sid = $2::uuid AND a.user_id = users.id AND a.expires_at > now())) AS admin_code_ok
        FROM users WHERE id = $1`,
     [payload.sub, payload.sid || null],
   );
   if (!user || user.account_status !== 'active') throw new AppError(403, 'Account is not active');
   if (payload.tokenVersion !== user.token_version || user.session_revoked) throw new AppError(401, 'Invalid or expired session');
+  req.adminCodePending = user.role === 'admin' && !user.admin_code_ok;
+  req.session_token = { sid: payload.sid, exp: payload.exp };
   delete user.session_revoked;
+  delete user.admin_code_ok;
   req.user = user;
   if (!user.email_verified && !allowUnverified) {
     throw new AppError(403, 'Please verify your email address first.', 'EMAIL_NOT_VERIFIED');
+  }
+  if (req.adminCodePending && !allowUnverified) {
+    throw new AppError(403, 'Enter the code we emailed you to finish signing in as an admin.', 'ADMIN_CODE_REQUIRED');
   }
   next();
 });

@@ -67,4 +67,14 @@ function databaseTargetProblems(env = process.env) {
   return problems;
 }
 
-module.exports = { ENVIRONMENTS, appEnv, isDeployed, sslMode, poolConfig, describeDatabase, databaseTargetProblems };
+// How many proxies stand between the visitor and this app (Express "trust proxy"; audit M-9). Too few and
+// every visitor looks like the same proxy, so one person's failed sign-ins slow everyone down; too many and
+// visitors can fake their address. Find the right number with GET /api/admin/client-ip (DEPLOYMENT.md).
+function trustProxyHops(env = process.env) {
+  const raw = String(env.TRUST_PROXY_HOPS || '').trim();
+  if (!raw) return 1;
+  if (!/^\d$/.test(raw)) throw new Error('TRUST_PROXY_HOPS must be a whole number from 0 to 9');
+  return Number(raw);
+}
+
+module.exports = { trustProxyHops, ENVIRONMENTS, appEnv, isDeployed, sslMode, poolConfig, describeDatabase, databaseTargetProblems };

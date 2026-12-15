@@ -85,10 +85,25 @@ in this repository.**
 | `SENTRY_DSN`, `SENTRY_ENVIRONMENT` | ✓ | ✓ | design/MONITORING.md |
 | `PAYOUTS_ENABLED` | `true` | `false` until ready | accepts withdrawal requests |
 | `RUN_JOBS` | `true` | `true` | one instance, so jobs run there |
+| `TRUST_PROXY_HOPS` | check it | check it | how many proxies are in front of the app (default 1), see below |
 
 Generate a key: `node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"`. Store the
 production keys in a password manager. If `SUBSCRIPTION_CREDENTIALS_KEY` is lost, saved login details and
 bank account numbers can't be read again.
+
+**Check the visitor address (audit M-9; do this on staging first, then on production).** Sign-in and sign-up
+limits count by IP address. If the app sees Render's proxy instead of the visitor, one person's failed
+sign-ins would slow everyone down.
+
+1. Sign in as an admin and open `/api/admin/client-ip`. Look up your own public address (search "what is my IP").
+2. `addressUsed` must be your public address. If it isn't, find your address in `chain` and set
+   `TRUST_PROXY_HOPS` to the `hopsToUseIt` beside it, then redeploy.
+3. Check again from a second network (for example mobile data). Never pick a higher number than needed:
+   visitors can then fake their address.
+
+**Admin sign-in code.** Admins enter a code emailed to them once per session, so an admin can't work without
+email. On staging with Resend's testing sender, the admin's address must be `RESEND_TEST_RECIPIENT`. Keep
+at least two admin accounts: appeals and an admin's own records need another admin.
 
 **Safety the code enforces:** staging and production refuse to start, or migrate, against a database on the
 same machine (`localhost`), without SSL, or without `NODE_ENV=production`. Each database is stamped with its

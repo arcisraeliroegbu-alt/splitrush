@@ -19,7 +19,7 @@ const { asyncHandler } = require('../utils/errors');
 router.use(authenticate, authorize('admin'));        // every admin route requires the admin role
 const id = validate(z.object({ id: z.string().uuid() }), 'params');
 const reason = validate(z.object({ reason: z.string().min(10).max(2000) }));
-const decision = z.object({ decision: z.enum(['full', 'partial', 'none']), reason: z.string().min(10).max(2000) }); // reason mandatory; NO amount field: backend calculates it
+const decision = z.object({ decision: z.enum(['full', 'partial', 'partial_claimed', 'none']), reason: z.string().min(10).max(2000) }); // reason mandatory; NO amount field: backend calculates it
 const review = z.object({
   planTier: z.string().min(1), termsUrl: z.string().url(), clauseReference: z.string().min(3),
   sharingAllowed: z.boolean(), unrelatedUsersAllowed: z.boolean(), commercialAllowed: z.boolean(), invitationsSupported: z.boolean(),
@@ -75,6 +75,17 @@ const memberStatusSchema = z.object({
   action: z.enum(['suspend','reactivate']), reason: z.string().max(1000).optional(),
 });
 
+// Which address the app sees for YOU, and the TRUST_PROXY_HOPS value that would pick each address in the
+// chain (audit M-9; design/DEPLOYMENT.md). Compare with your real public address.
+router.get('/client-ip', (req, res) => {
+  const chain = String(req.get('x-forwarded-for') || '').split(',').map((a) => a.trim()).filter(Boolean);
+  res.set('Cache-Control', 'private, no-store');
+  res.json({
+    addressUsed: req.ip,
+    trustProxyHops: req.app.get('trust proxy'),
+    chain: [...chain.map((address, i) => ({ address, hopsToUseIt: chain.length - i })), { address: req.socket.remoteAddress, hopsToUseIt: 0 }],
+  });
+});
 router.get('/dashboard', admin.dashboard);
 router.get('/disputes', admin.listDisputes);
 router.post('/disputes/:id/review', id, notOwn('dispute'), admin.reviewDispute);

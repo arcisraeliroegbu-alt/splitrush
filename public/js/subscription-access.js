@@ -351,12 +351,13 @@
         if (dm) box.append(el('div', 'sub-actions', [dm]));
       } else {
         if (interruption.joiner_choice === 'wait') box.append(para('You chose to keep waiting. You can still leave or ask SplitRush at any time.', 'share-hint'));
-        const leaveText = leaveQuote && leaveQuote.amount > 0 ? `Leave and get ${naira(leaveQuote.amount)} back` : 'Leave this seat';
+        const back = leaveQuote ? leaveQuote.amount + (leaveQuote.prepaidAmount || 0) : 0;
+        const leaveText = back > 0 ? `Leave and get ${naira(back)} back` : 'Leave this seat';
         box.append(el('div', 'sub-actions', [
           interruption.joiner_choice === 'wait' ? null : button('Keep waiting', 'button button--secondary', () => act(() => send(`/api/memberships/${encodeURIComponent(id)}/wait`, 'POST'), 'Your host was told you are still waiting.')),
           button(leaveText, 'button', () => askConfirm('Leave this seat?',
-            leaveQuote && leaveQuote.amount > 0
-              ? `${naira(leaveQuote.amount)} (the time without access) goes back to your SplitRush wallet. Your access ends now.`
+            back > 0
+              ? `${naira(back)} (the time without access${leaveQuote.prepaidAmount ? ' and the next month you already paid for' : ''}) goes back to your SplitRush wallet. Your access ends now.${leaveQuote.earlierClaim ? ' You said the problem started earlier than this refund can count. To ask for that time too, open a SplitRush case instead of leaving.' : ''}`
               : 'Your access ends now.', 'Leave seat',
             () => send(`/api/memberships/${encodeURIComponent(id)}/leave`, 'POST', undefined, true))),
           button('Ask SplitRush to step in', 'button button--secondary', () => { caseForm.reset(); caseForm.querySelector('[data-case-error]').textContent = ''; openDialog(caseDialog); }),

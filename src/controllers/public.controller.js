@@ -33,6 +33,7 @@ exports.landing = async (req, res, next) => {
          LEFT JOIN users u ON u.id=s.owner_id
          LEFT JOIN owner_profiles op ON op.user_id=s.owner_id
         WHERE s.status='active' AND s.approval_status='approved'
+          AND (s.ownership_type='official' OR u.account_status='active')
           AND sv.status='active' AND sv.eligibility_status='approved'
           AND (p.id IS NULL OR p.status='active')
         AND (s.sharing_method NOT IN ('credentials','invite_link') OR EXISTS (SELECT 1 FROM subscription_credentials sc WHERE sc.subscription_id = s.id))

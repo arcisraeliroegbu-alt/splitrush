@@ -34,9 +34,17 @@ function assertCanSell(tier) {
   if (tier === 'suspended' || tier === 'banned') throw new AppError(403, 'This sharer is not currently allowed to sell', 'SHARER_RESTRICTED');
 }
 
+// The seller's ACCOUNT must be active too: an admin suspension doesn't change the trust tier (audit M-4).
+// row: a listing joined with its owner's users.account_status AS owner_status.
+function assertOwnerActive(row) {
+  if (row.ownership_type === 'member' && row.owner_status !== 'active') {
+    throw new AppError(409, 'This sharer is not currently able to sell', 'SHARER_UNAVAILABLE');
+  }
+}
+
 // Only new (and restricted, 1-strike) sharers have an offer limit: new_tier_listing_cap listings at a
 // time (agreed: 5, editable on /admin/settings). Established sharers have no limit. Any plan size:
-// a listing always sells all of its plan's member seats. New sharers also get an extra payout holdback.
+// a listing always sells all of its plan's member seats. New sharers get an extra payout wait only if an admin sets one (new_tier_holdback_days, default 0).
 async function getLimits(db, ownerId) {
   const { rows: [p] } = await db.query('SELECT trust_tier FROM owner_profiles WHERE user_id = $1', [ownerId]);
   const limited = !p || ['new', 'restricted'].includes(p.trust_tier);
@@ -75,4 +83,4 @@ async function recalculateAll(db) {
   const { rows } = await db.query('SELECT user_id FROM owner_profiles');
   for (const r of rows) await refreshTier(db, r.user_id);
 }
-module.exports = { computeTier, refreshTier, issueStrike, assertCanSell, getLimits, openListingCount, assertCanOpenListing, recalculateAll };
+module.exports = { computeTier, refreshTier, issueStrike, assertCanSell, assertOwnerActive, getLimits, openListingCount, assertCanOpenListing, recalculateAll };

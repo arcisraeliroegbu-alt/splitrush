@@ -8,7 +8,7 @@ const DEFAULTS = {
   max_withdrawal: 20000000,      // kobo (₦200,000) per request (M3)
   daily_withdrawal_limit: 20000000, // kobo (₦200,000) per member per Lagos day (M3)
   dispute_threshold: 1000000,    // kobo (₦10,000) - above this, disputes need full admin review
-  new_tier_holdback_days: 7,
+  new_tier_holdback_days: 0,     // no extra wait (owner, 2026-12-15); an admin may set one for new sharers' new sales
   new_tier_listing_cap: 5,       // new/restricted sharers: open listings at a time (any plan size); established: no limit
   audit_sample_rate: 0.1,
   profit_min_bps: 1500,          // sharer profit limits (basis points); clamped to 15%-25% in code

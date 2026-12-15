@@ -379,7 +379,7 @@ async function adminList(tab = 'requested') {
   const { rows } = await db.query(
     `SELECT w.*, a.account_number_enc, a.account_number_nonce, a.account_number_tag, a.account_number_key_version, a.account_number,
             a.created_at AS account_added_at, a.created_at > now() - interval '7 days' AS new_account,
-            u.full_name, u.legal_name, u.email,
+            u.full_name, u.legal_name, u.email, u.account_status,
             (u.credentials_changed_at > now() - interval '7 days'
               OR EXISTS (SELECT 1 FROM audit_logs l WHERE l.user_id = w.user_id AND l.created_at > now() - interval '7 days'
                            AND l.action IN ('settings.legal_name.changed','settings.email_change.completed','withdrawal_pin.reset','payout_account.changed'))
@@ -392,7 +392,7 @@ async function adminList(tab = 'requested') {
     try { accountNumber = payoutAccounts.accountNumberFor(r); } catch { accountNumber = null; }   // never break the page
     return {
       id: r.id, userId: r.user_id, reference: r.reference, status: r.status, source: r.source, createdAt: r.created_at,
-      displayName: r.full_name, legalName: r.legal_name, email: maskEmail(r.email),
+      accountStatus: r.account_status, displayName: r.full_name, legalName: r.legal_name, email: maskEmail(r.email),
       amountKobo: Number(r.amount), payoutKobo: Number(r.net_amount), bankName: r.bank_name, bankCode: r.bank_code,
       accountName: r.account_name, last4: r.account_last4, accountNumber,
       accountAddedAt: r.account_added_at, newAccount: r.new_account, recentSecurityChange: r.recent_security_change,

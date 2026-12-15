@@ -44,6 +44,8 @@
 <p>Sharers must provide access for each member's full <%= facts.periodDays %>-day period, which starts when access is delivered. Where they don't:</p>
 <ul>
   <li>You're refunded for the hours of the <%= facts.periodDays %>-day period you couldn't use.</li>
+  <li>Automatic refunds count from up to <%= facts.refundLookbackHours %> hours before you reported the problem, and never from before you last told us your access worked. If access never worked, they count from delivery when you report it within <%= facts.neverWorkedHours %> hours of delivery. If a problem started earlier, open a case and SplitRush will look at the evidence.</li>
+  <li>If your seat ends early because access wasn't fixed, or a case refunds you in full, any later month you already paid for is refunded in full, including the service fee.</li>
   <li>Short interruptions that were fixed and add up to <%= facts.deMinimisHours %> hours or less aren't refunded.</li>
   <li>If access is never delivered within <%= facts.deliveryHours %> hours, you get a full refund.</li>
 </ul>
@@ -54,7 +56,7 @@
 <ol>
   <li>Check the access instructions in <a href="/home/subs">My subs</a>.</li>
   <li>Make sure you used the correct account or email for the invitation.</li>
-  <li>Report the problem from your subscription page, with the time it started. The Sharer has <%= facts.fixHours %> hours to fix it.</li>
+  <li>Report the problem from your subscription page as soon as you notice it, with the time it started. The Sharer has <%= facts.fixHours %> hours to fix it.</li>
   <li>If it isn't fixed in time, choose to keep waiting, leave the seat with a refund for the unused time, or open a case with SplitRush.</li>
 </ol>
 <p>Include a clear description of the problem. Never include passwords or OTPs.</p>

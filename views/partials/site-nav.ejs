@@ -38,11 +38,7 @@
       <% }) %>
     </nav>
 
-    <%# Plan search in the bar, except on the landing page, where it sits in the hero (hideNavSearch). %>
-    <% if (!locals.hideNavSearch) { %>
-      <%- include('site-search', { search: locals.search }) %>
-    <% } %>
-
+    <%# No search here (owner, 2026-12-15): it's in the landing hero and on Explore only. %>
     <div class="nav__actions">
       <% if (locals.user) { %>
         <a href="/home" class="btn btn--primary btn--nav">Dashboard</a>

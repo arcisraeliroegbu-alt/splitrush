@@ -16,10 +16,11 @@ async function resolveIncident(adminId, incidentId, { resumeListing, note }) {
     let resumed = false;
     if (resumeListing) {
       const { rows: [s] } = await c.query(
-        `SELECT s.status, s.approval_status, s.paused_reason, op.trust_tier FROM subscriptions s
-           LEFT JOIN owner_profiles op ON op.user_id=s.owner_id WHERE s.id=$1 FOR UPDATE OF s`, [i.subscription_id]);
+        `SELECT s.status, s.approval_status, s.paused_reason, s.ownership_type, op.trust_tier, ou.account_status AS owner_status FROM subscriptions s
+           LEFT JOIN owner_profiles op ON op.user_id=s.owner_id LEFT JOIN users ou ON ou.id=s.owner_id WHERE s.id=$1 FOR UPDATE OF s`, [i.subscription_id]);
       if (s.status === 'paused' && s.approval_status === 'approved' && s.paused_reason === 'group_report') {
         if (['suspended', 'banned'].includes(s.trust_tier)) throw new AppError(409, 'The sharer is suspended, so the listing cannot be resumed');
+        trust.assertOwnerActive(s);
         await c.query(`UPDATE subscriptions SET status='active', paused_reason=NULL, updated_at=now() WHERE id=$1`, [i.subscription_id]);
         resumed = true;
       }

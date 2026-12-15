@@ -351,16 +351,14 @@ async function checkGroupReports(c, subscriptionId) {
 // Records a problem. The sharer has 24h to fix it; the clock for refunds is the reported start time.
 async function recordInterruption(c, m, { reason = 'lost_access', description, startedAt, source = 'joiner_report' }) {
   const now = new Date();
-  const confirmedByJoiner = m.access_confirmed_at && m.confirmed_by === 'joiner';
-  // "Never worked" problems start when access was delivered (unless the joiner confirmed it worked).
-  const deliveryProblem = ['never_received', 'invite_missing', 'login_wrong'].includes(reason) && !confirmedByJoiner;
-  let started = startedAt ? new Date(startedAt) : (deliveryProblem && m.delivered_at ? new Date(m.delivered_at) : now);
-  if (started > now) started = now;
-  if (started < new Date(m.start_date)) started = new Date(m.start_date);
+  // What counts for an automatic refund is limited (refundService.refundableStart); an earlier claim is kept
+  // in claimed_started_at for an admin.
+  const { startedAt: started, claimedStartedAt } = await refunds.refundableStart(c, m, {
+    claimedAt: startedAt, neverWorked: ['never_received', 'invite_missing', 'login_wrong'].includes(reason), now });
   const fixDeadline = new Date(+now + C.FIX_WINDOW_MS);
   const { rows: [row] } = await c.query(
-    `INSERT INTO access_interruptions(membership_id, started_at, source, description, reason, fix_deadline)
-     VALUES ($1,$2,$3,$4,$5,$6) RETURNING *`, [m.id, started, source, description || null, reason, fixDeadline]);
+    `INSERT INTO access_interruptions(membership_id, started_at, source, description, reason, fix_deadline, claimed_started_at)
+     VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING *`, [m.id, started, source, description || null, reason, fixDeadline, claimedStartedAt]);
   await c.query(`UPDATE memberships SET fulfilment_status = 'interrupted', updated_at = now() WHERE id = $1`, [m.id]);
   if (m.sharer_id) {
     await notify(c, m.sharer_id, 'access_problem', `A member reported that ${REASON_LABEL[reason] || REASON_LABEL.other}. You have 24 hours to fix it.`, { membershipId: m.id });
@@ -435,8 +433,19 @@ async function quoteLeaveRefund(c, m) {
   if (!f) return null;
   const { rows: [p] } = await c.query('SELECT amount FROM payments WHERE id=$1', [f.payment_id]);
   const hours = await refunds.computeUnfulfilledHours(c, { membershipId: m.id, periodStart: f.period_start, periodEnd: f.period_end });
+  const totalHours = refunds.periodHours(f.period_start, f.period_end);
   const remaining = p.amount - (await refunds.alreadyRefunded(c, f.payment_id));
-  return { paymentId: f.payment_id, unfulfilledHours: hours, totalHours: C.MEMBERSHIP_HOURS, amount: Math.max(0, Math.min(refundForHours(p.amount, hours), remaining)) };
+  // Months already paid for after this one come back in full too (refundPrepaidPeriods).
+  const { rows: [later] } = await c.query(
+    `SELECT COALESCE(sum(x.amount - x.refunded),0)::bigint AS n FROM (
+       SELECT p.amount, (SELECT COALESCE(sum(r.amount),0) FROM refunds r WHERE r.payment_id=p.id AND r.status NOT IN ('rejected','failed')) AS refunded
+         FROM protected_funds pf JOIN payments p ON p.id=pf.payment_id
+        WHERE pf.membership_id=$1 AND pf.period_start > now() AND pf.status <> 'reversed') x`, [m.id]);
+  // The joiner says it began earlier than an automatic refund can count: only a SplitRush case can decide that.
+  const { rows: [earlier] } = await c.query(
+    'SELECT 1 FROM access_interruptions WHERE membership_id=$1 AND restored_at IS NULL AND claimed_started_at IS NOT NULL LIMIT 1', [m.id]);
+  return { paymentId: f.payment_id, unfulfilledHours: hours, totalHours, amount: Math.max(0, Math.min(refundForHours(p.amount, hours, totalHours), remaining)),
+    prepaidAmount: Number(later.n), earlierClaim: Boolean(earlier) };
 }
 
 async function loadOverdueProblem(c, m) {
@@ -460,7 +469,7 @@ async function chooseWait(joinerId, membershipId) {
 // After the 24h fix window: the joiner leaves. Unused time is refunded to their wallet, the seat is
 // freed, and the sharer receives a strike (agreed rule) with the processor fee recovered as for disputes.
 async function leaveSeat(joinerId, membershipId) {
-  const refund = await db.withTransaction(async (c) => {
+  const { refund, prepaid } = await db.withTransaction(async (c) => {
     const m = await loadMembership(c, membershipId, 'user_id', joinerId);
     if (m.status !== 'active') throw new AppError(409, 'This seat is not active');
     if (await openDisputeFor(c, m.id)) throw new AppError(409, 'SplitRush is already reviewing a case for this seat');
@@ -471,6 +480,8 @@ async function leaveSeat(joinerId, membershipId) {
       r = await refunds.createRefund(c, { paymentId: quote.paymentId, membershipId: m.id, amount: quote.amount, reason: 'access_not_fixed',
         requestedBy: joinerId, status: 'approved', key: `refund:leave:${m.id}:${open.id}` });
     }
+    const later = await refunds.refundPrepaidPeriods(c, m.id, { requestedBy: joinerId });
+    const back = (r ? r.amount : 0) + later.reduce((sum, x) => sum + x.amount, 0);
     await c.query(`UPDATE access_interruptions SET joiner_choice='leave', joiner_choice_at=now() WHERE id=$1`, [open.id]);
     await c.query(`UPDATE memberships SET status='left', fulfilment_status='failed', cancelled_at=now(), updated_at=now() WHERE id=$1`, [m.id]);
     if (m.sharer_id) {
@@ -478,12 +489,13 @@ async function leaveSeat(joinerId, membershipId) {
       await require('./disputeService').recoverProcessorFee(c, quote ? quote.paymentId : m.payment_id);
       await notify(c, m.sharer_id, 'member_left', 'A member left because access was not fixed within 24 hours. A strike was recorded and the unused time was refunded from this earning.', { membershipId: m.id });
     }
-    await notify(c, m.user_id, 'member_left_refund', r ? `You left this seat. ₦${Math.round(r.amount / 100).toLocaleString('en-NG')} is being returned to your SplitRush wallet.` : 'You left this seat.', { membershipId: m.id });
-    await audit(c, { userId: joinerId, action: 'membership.leave', entityType: 'membership', entityId: m.id, details: { refund: r && r.amount } });
-    return r;
+    await notify(c, m.user_id, 'member_left_refund', back ? `You left this seat. ₦${Math.round(back / 100).toLocaleString('en-NG')} is being returned to your SplitRush wallet.` : 'You left this seat.', { membershipId: m.id });
+    await audit(c, { userId: joinerId, action: 'membership.leave', entityType: 'membership', entityId: m.id, details: { refund: r && r.amount, prepaidRefund: back - (r ? r.amount : 0) } });
+    return { refund: r, prepaid: later };
   });
-  if (refund) await refunds.processRefund(refund.id);
-  return { id: membershipId, status: 'left', refund: refund ? { id: refund.id, amount: refund.amount } : null };
+  for (const r of [refund, ...prepaid].filter(Boolean)) await refunds.processRefund(r.id);
+  return { id: membershipId, status: 'left', refund: refund ? { id: refund.id, amount: refund.amount } : null,
+    prepaidRefunds: prepaid.map((r) => ({ id: r.id, amount: r.amount })) };
 }
 
 // Pulse-check answer (day 10 / day 20 / expiry). "No" opens a problem report.

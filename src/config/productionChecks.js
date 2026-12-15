@@ -40,6 +40,8 @@ function productionConfig(env = process.env) {
     if (live && String(env.PAYSTACK_DVA_PREFERRED_BANK || '').trim() === 'test-bank') problems.push('PAYSTACK_DVA_PREFERRED_BANK is "test-bank" in production: use the provider slug from Paystack.');
   }
 
+  try { require('./environment').trustProxyHops(env); } catch (error) { problems.push(`${error.message}.`); }
+  if (!String(env.TRUST_PROXY_HOPS || '').trim()) warnings.push('TRUST_PROXY_HOPS is not set (using 1): check it with /api/admin/client-ip, or sign-in limits may treat all visitors as one (design/DEPLOYMENT.md).');
   if (live && env.DEV_SHOW_EMAIL_CODES === 'true') problems.push('DEV_SHOW_EMAIL_CODES must be false in production.');
   if (!String(env.SENTRY_DSN || '').trim()) warnings.push('SENTRY_DSN is not set: errors are only in the logs (design/MONITORING.md).');
   if (live && !String(env.SUPPORT_WHATSAPP_NUMBER || '').trim() && !String(env.SUPPORT_EMAIL || '').trim()) warnings.push('Neither SUPPORT_WHATSAPP_NUMBER nor SUPPORT_EMAIL is set: members have no support contact on expired cards.');

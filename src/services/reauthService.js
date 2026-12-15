@@ -20,10 +20,11 @@ const { AppError } = require('../utils/errors');
 const { WRONG_PASSWORD } = require('../utils/confirmPassword');
 const devCodes = require('../utils/devCodes');
 
-const PURPOSES = ['payout_account', 'legal_name', 'pin_set', 'pin_reset'];
+const PURPOSES = ['payout_account', 'legal_name', 'pin_set', 'pin_reset', 'admin_login'];   // admin_login: adminSessionService only
 const COOKIE = 'reauth';
 const MAX_CODE_ATTEMPTS = 5;
 const MAX_CODES_PER_HOUR = 3;
+const MAX_ADMIN_CODES_PER_HOUR = 6;         // counted apart, so signing in never uses up a member's other codes
 const sha256 = (v) => crypto.createHash('sha256').update(String(v)).digest('hex');
 const codeHash = (userId, purpose, code) => sha256(`${userId}:${purpose}:${code}`);
 
@@ -31,7 +32,7 @@ function assertPurpose(purpose) {
   if (!PURPOSES.includes(purpose)) throw new AppError(422, 'Unknown confirmation purpose', 'BAD_PURPOSE');
 }
 
-const CODE_ONLY = ['payout_account'];
+const CODE_ONLY = ['payout_account', 'admin_login'];
 async function methodFor(userId, purpose = null, q = db) {
   if (CODE_ONLY.includes(purpose)) return 'email_code';
   const { rows: [u] } = await q.query('SELECT password_hash IS NOT NULL AS has_password FROM users WHERE id=$1', [userId]);
@@ -52,10 +53,12 @@ async function sendCode(userId, purpose, emailService = require('./emailService'
   const user = await db.withTransaction(async (c) => {
     const { rows: [u] } = await c.query('SELECT id, email, first_name, full_name FROM users WHERE id=$1 FOR UPDATE', [userId]);
     const { rows: [recent] } = await c.query(
-      `SELECT count(*)::int n FROM reauth_codes WHERE user_id=$1 AND created_at > now() - interval '1 hour'`, [userId]);
-    if (recent.n >= MAX_CODES_PER_HOUR) throw new AppError(429, 'Too many codes requested. Please wait a while and try again.', 'RATE_LIMITED');
+      `SELECT count(*)::int n FROM reauth_codes WHERE user_id=$1 AND created_at > now() - interval '1 hour'
+          AND (purpose='admin_login') = ($2::text='admin_login')`, [userId, purpose]);
+    if (recent.n >= (purpose === 'admin_login' ? MAX_ADMIN_CODES_PER_HOUR : MAX_CODES_PER_HOUR)) throw new AppError(429, 'Too many codes requested. Please wait a while and try again.', 'RATE_LIMITED');
     const { rows: [last] } = await c.query(
-      `SELECT 1 FROM reauth_codes WHERE user_id=$1 AND created_at > now() - make_interval(secs => $2) LIMIT 1`, [userId, C.REAUTH_CODE_GAP_MS / 1000]);
+      `SELECT 1 FROM reauth_codes WHERE user_id=$1 AND created_at > now() - make_interval(secs => $2)
+          AND (purpose='admin_login') = ($3::text='admin_login') LIMIT 1`, [userId, C.REAUTH_CODE_GAP_MS / 1000, purpose]);
     if (last) throw new AppError(429, 'Please wait a minute before asking for a new code.', 'CODE_TOO_SOON');
     await c.query('UPDATE reauth_codes SET used_at = now() WHERE user_id=$1 AND purpose=$2 AND used_at IS NULL', [userId, purpose]);
     await c.query(
@@ -172,4 +175,4 @@ async function revokeFromCookie(token) {
   }
 }
 
-module.exports = { PURPOSES, COOKIE, methodFor, sendCode, confirm, consume, peek, setCookie, clearCookie, revokeFromCookie };
+module.exports = { PURPOSES, COOKIE, methodFor, maskEmail, sendCode, checkCode, confirm, consume, peek, setCookie, clearCookie, revokeFromCookie };

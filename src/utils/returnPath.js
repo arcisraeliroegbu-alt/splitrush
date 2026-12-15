@@ -16,4 +16,10 @@ function verifyUrlFor(originalUrl) {
     ? `/home/verify-email?next=${encodeURIComponent(originalUrl)}` : '/home/verify-email';
 }
 
-module.exports = { SAFE_RETURN_PATH, isSafeReturnPath, loginUrlFor, verifyUrlFor };
+// The admin sign-in code page (audit M-8), with the page to return to afterwards.
+function adminCodeUrlFor(originalUrl) {
+  return isSafeReturnPath(originalUrl) && !originalUrl.startsWith('/home/admin-code')
+    ? `/home/admin-code?next=${encodeURIComponent(originalUrl)}` : '/home/admin-code';
+}
+
+module.exports = { adminCodeUrlFor, SAFE_RETURN_PATH, isSafeReturnPath, loginUrlFor, verifyUrlFor };

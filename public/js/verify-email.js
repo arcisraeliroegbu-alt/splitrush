@@ -1,6 +1,7 @@
 // Verify your email (/home/verify-email): enter the 6-digit code emailed at sign-up. If no code is live
 // (e.g. an older account, or the sign-up email failed), one is sent when the page opens. "Send a new code"
 // waits 60 seconds between codes (the server enforces it too). On success: back to the page they wanted.
+// The admin sign-in code page (/home/admin-code) uses the same form with its own data-send-url / data-check-url.
 (() => {
   const form = document.querySelector('[data-verify-form]');
   if (!form) return;
@@ -9,6 +10,8 @@
   const sentLine = document.querySelector('[data-verify-sent]');
   const resend = document.querySelector('[data-verify-resend]');
   const input = form.code;
+  const sendUrl = form.dataset.sendUrl || '/api/auth/email-verification/code';
+  const checkUrl = form.dataset.checkUrl || '/api/auth/email-verification';
   let timer = null;
 
   const say = (message, state) => { status.textContent = message; if (state) status.dataset.state = state; else delete status.dataset.state; };
@@ -38,7 +41,7 @@
   async function sendCode() {
     resend.disabled = true;
     try {
-      const result = await post('/api/auth/email-verification/code');
+      const result = await post(sendUrl);
       sentLine.textContent = `${result.message} Enter it below to continue.`;
       say('', null);
       countdown(result.resendAfterSeconds || 60);
@@ -57,8 +60,8 @@
     const button = form.querySelector('[type="submit"]');
     button.disabled = true;
     try {
-      await post('/api/auth/email-verification', { code: input.value });
-      say('Email verified. Taking you back…', 'success');
+      await post(checkUrl, { code: input.value });
+      say(form.dataset.success || 'Email verified. Taking you back…', 'success');
       window.location.assign(form.dataset.next || '/home');
     } catch (error) {
       input.value = '';

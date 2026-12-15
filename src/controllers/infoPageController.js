@@ -37,14 +37,17 @@ const PAGES = {
   terms: {
     title: 'Terms of Service | SplitRush',
     description: 'The terms that govern your use of the SplitRush subscription-sharing marketplace.',
+    pageJs: ['info'],
   },
   privacy: {
     title: 'Privacy Policy | SplitRush',
     description: 'What personal information SplitRush collects, why, who it is shared with and your rights.',
+    pageJs: ['info'],
   },
   'refund-policy': {
     title: 'Refund & Cancellation Policy | SplitRush',
     description: 'How SplitRush handles cancellations, access problems, wallet balances and refunds.',
+    pageJs: ['info'],
   },
 };
 
@@ -67,6 +70,8 @@ async function facts() {
     deliveryHours: HOURS(C.INVITATION_DEADLINE_MS),       // invite must be sent within this
     autoConfirmHours: HOURS(C.AUTO_CONFIRM_MS),           // silence counts as working access
     fixHours: HOURS(C.FIX_WINDOW_MS),                     // sharer's time to fix a reported problem
+    refundLookbackHours: HOURS(C.REFUND_LOOKBACK_MS),      // automatic refunds count from at most this long before a report
+    neverWorkedHours: HOURS(C.NEVER_WORKED_REPORT_MS),    // "never worked" counts from delivery if reported within this
     disputeAfterHours: HOURS(C.FINAL_WINDOW_MS),          // case window after the recorded end
     sharerReplyHours: HOURS(C.SHARER_RESPONSE_MS),
     appealHours: HOURS(C.APPEAL_WINDOW_MS),

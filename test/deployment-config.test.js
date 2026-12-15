@@ -84,13 +84,18 @@ const GOOD_LIVE = {
   SUBSCRIPTION_CREDENTIALS_KEY: Buffer.alloc(32, 7).toString('base64'),
   PAYOUT_FINGERPRINT_KEY: 'f'.repeat(48),
   PAYMENT_PROVIDER: 'paystack', PAYSTACK_SECRET_KEY: 'sk_live_x', PAYSTACK_WEBHOOK_SIGNING_SECRET: 'whsec_x', PAYSTACK_DVA_PREFERRED_BANK: 'wema-bank',
-  SENTRY_DSN: 'https://k@o.ingest.sentry.io/1', SUPPORT_EMAIL: 'help@splitrush.example',
+  SENTRY_DSN: 'https://k@o.ingest.sentry.io/1', SUPPORT_EMAIL: 'help@splitrush.example', TRUST_PROXY_HOPS: '1',
 };
 const problemsWith = (overrides) => productionConfig({ ...GOOD_LIVE, ...overrides }).problems.join('\n');
 
 test('a complete production configuration has no problems; development is never checked', () => {
   assert.deepEqual(productionConfig(GOOD_LIVE), { problems: [], warnings: [] });
   assert.deepEqual(productionConfig({ NODE_ENV: 'development' }), { problems: [], warnings: [] });
+});
+
+test('an unset TRUST_PROXY_HOPS is a warning and an invalid one a problem (audit M-9)', () => {
+  assert.match(productionConfig({ ...GOOD_LIVE, TRUST_PROXY_HOPS: '' }).warnings.join(), /TRUST_PROXY_HOPS/);
+  assert.match(problemsWith({ TRUST_PROXY_HOPS: 'true' }), /TRUST_PROXY_HOPS/);
 });
 
 test('production refuses missing email settings and Resend\'s testing sender', () => {

@@ -41,7 +41,7 @@ const codes = [];       // emailed "Confirm it's you" codes (captured from the f
 
 async function api(user, method, url, body, { csrf = true, token, grant } = {}) {
   const csrfToken = crypto.randomBytes(24).toString('hex');
-  const session = token || (user && jwt.sign({ sub: user.id, tokenVersion: user.token_version }, process.env.JWT_SECRET, { algorithm: 'HS256', expiresIn: '1h' }));
+  const session = token || (user && jwt.sign({ sub: user.id, sid: user.id, tokenVersion: user.token_version }, process.env.JWT_SECRET, { algorithm: 'HS256', expiresIn: '1h' }));
   const cookies = [csrf ? `csrf_token=${csrfToken}` : null, session ? `token=${session}` : null, grant ? `reauth=${grant}` : null].filter(Boolean).join('; ');
   const response = await realFetch(`${base}${url}`, {
     method,
@@ -130,6 +130,7 @@ test.before(async () => {
   const schema = new Client({ connectionString: process.env.DATABASE_URL });
   await schema.connect();
   await schema.query(fs.readFileSync(path.join(__dirname, '..', 'db', 'schema.sql'), 'utf8'));
+  await require('./support/adminSessions').trustTestAdmins(schema);
   await schema.end();
   Object.assign(process.env, {
     JWT_SECRET: 'test-jwt-secret', FLW_SECRET_KEY: 'test-secret', FLW_SECRET_HASH: 'test-hash', APP_URL: 'http://localhost',
@@ -482,6 +483,7 @@ it('the grant cookie is HttpOnly, Secure, SameSite=Strict; bound to user and pur
   const beforeLogout = await grantFor(l, 'payout_account');
   const out = await api(l, 'POST', '/api/auth/logout', {}, { grant: beforeLogout });
   assert.match(out.grantCookie || '', /^reauth=;/, 'logout clears the cookie');
+  await db.query('DELETE FROM revoked_sessions WHERE user_id=$1', [l.id]);       // as if signed in again: only the grant is tested here
   assert.equal((await api(l, 'POST', '/api/settings/payout-account', { bankCode: '058', accountNumber: acct('ADA OKAFOR') }, { grant: beforeLogout })).body.code, 'CONFIRM_REQUIRED', 'invalid after logout');
 
   const r = await makeUser();

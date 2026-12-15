@@ -27,7 +27,7 @@ async function api(user, method, url, body) {
     Cookie: `csrf_token=${csrf}`,
   };
   if (user) {
-    const token = jwt.sign({ sub: user.id, tokenVersion: user.token_version }, process.env.JWT_SECRET, { algorithm: 'HS256', expiresIn: '1h' });
+    const token = jwt.sign({ sub: user.id, sid: user.id, tokenVersion: user.token_version }, process.env.JWT_SECRET, { algorithm: 'HS256', expiresIn: '1h' });
     headers.Cookie += `; token=${token}`;
   }
   if (body !== undefined) headers['Content-Type'] = 'application/json';
@@ -83,6 +83,7 @@ test.before(async () => {
   const schema = new Client({ connectionString: process.env.DATABASE_URL });
   await schema.connect();
   await schema.query(fs.readFileSync(path.join(__dirname, '..', 'db', 'schema.sql'), 'utf8'));
+  await require('./support/adminSessions').trustTestAdmins(schema);
   await schema.end();
   Object.assign(process.env, {
     JWT_SECRET: 'test-jwt-secret', FLW_SECRET_KEY: 'test-secret', FLW_SECRET_HASH: 'test-hash', APP_URL: 'http://localhost',

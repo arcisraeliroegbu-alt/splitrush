@@ -48,9 +48,10 @@ async function insertDispute(c, m, f, { joinerId, reason, description, startedAt
       `UPDATE access_interruptions SET escalated_dispute_id=$2, joiner_choice=COALESCE(joiner_choice,'escalate'),
               joiner_choice_at=COALESCE(joiner_choice_at,now()) WHERE id=$1`, [open.id, d.id]);
   } else if (reason !== 'no_access') {
-    const started = startedAt ? new Date(Math.min(+new Date(startedAt), Date.now())) : new Date();
-    await c.query(`INSERT INTO access_interruptions(membership_id, started_at, source, description, escalated_dispute_id) VALUES ($1,$2,'dispute',$3,$4)`,
-      [m.id, new Date(Math.max(+started, +new Date(m.start_date))), description, d.id]);
+    // The same limit as a problem report: an earlier claimed start waits for an admin (audit H-1).
+    const start = await refunds.refundableStart(c, m, { claimedAt: startedAt });
+    await c.query(`INSERT INTO access_interruptions(membership_id, started_at, source, description, escalated_dispute_id, claimed_started_at) VALUES ($1,$2,'dispute',$3,$4,$5)`,
+      [m.id, start.startedAt, description, d.id, start.claimedStartedAt]);
   }
   await event(c, d.id, system ? null : joinerId, system ? 'opened_by_system' : 'opened', { reason, tier });
   if (m.sharer_id) {
@@ -153,28 +154,41 @@ async function respond(sharerId, disputeId, message) {
 async function proposeRefund(c, d) {
   const { rows: [m] } = await c.query('SELECT * FROM memberships WHERE id = $1', [d.membership_id]);
   const { rows: [p] } = await c.query('SELECT * FROM payments WHERE id = $1', [d.payment_id]);
-  const f = await currentFunds(c, m.id);
+  // The period the case is about (a renewal may have started since it was opened).
+  const { rows: [f] } = await c.query('SELECT * FROM protected_funds WHERE payment_id = $1', [d.payment_id]);
+  const totalHours = refunds.periodHours(f.period_start, f.period_end);       // the plan's real length (audit M-1)
   const neverDelivered = d.reason === 'no_access' && !(m.access_confirmed_at && m.confirmed_by === 'joiner');
-  const hours = neverDelivered ? C.MEMBERSHIP_HOURS
-    : await refunds.computeUnfulfilledHours(c, { membershipId: m.id, periodStart: f.period_start, periodEnd: f.period_end });
+  const period = { membershipId: m.id, periodStart: f.period_start, periodEnd: f.period_end };
+  const hours = neverDelivered ? totalHours : await refunds.computeUnfulfilledHours(c, period);
+  const claimedHours = neverDelivered ? totalHours : await refunds.computeUnfulfilledHours(c, { ...period, claimed: true });
   const remaining = p.amount - (await refunds.alreadyRefunded(c, p.id));
-  return { unfulfilledHours: hours, totalHours: C.MEMBERSHIP_HOURS, originalAmount: p.amount, refundAmount: Math.min(refundForHours(p.amount, hours), remaining), remaining };
+  // What this case already refunded counts towards its result, so an appeal only ever adds the difference.
+  const { rows: [prior] } = await c.query(
+    `SELECT COALESCE(sum(amount),0)::bigint AS n FROM refunds WHERE dispute_id = $1 AND status NOT IN ('rejected','failed')`, [d.id]);
+  const due = (h) => Math.max(0, Math.min(refundForHours(p.amount, h, totalHours) - Number(prior.n), remaining));
+  return { unfulfilledHours: hours, totalHours, originalAmount: p.amount, refundAmount: due(hours), remaining, alreadyRefundedHere: Number(prior.n),
+    claimedHours: claimedHours > hours ? claimedHours : null, claimedRefundAmount: claimedHours > hours ? due(claimedHours) : null };
 }
 
-// After a decision, return the membership to its normal state (or mark it refunded).
-async function restoreMembershipAfterDecision(c, membershipId, refundAmount) {
-  const { rows: [m] } = await c.query('SELECT end_date, payment_id FROM memberships WHERE id = $1', [membershipId]);
-  const { rows: [p] } = await c.query('SELECT amount FROM payments WHERE id = $1', [m.payment_id]);
-  const full = refundAmount >= p.amount;
+// After a decision, return the membership to its normal state, or end it when the disputed period was refunded
+// in full. Returns the refunds made for later months already paid for (audit H-2), to process after commit.
+async function restoreMembershipAfterDecision(c, membershipId, paymentId, { adminId = null } = {}) {
+  const { rows: [p] } = await c.query('SELECT amount FROM payments WHERE id = $1', [paymentId]);
+  const full = (await refunds.alreadyRefunded(c, paymentId)) >= p.amount;
   await c.query(
     `UPDATE memberships SET status = CASE WHEN $2 THEN 'refunded' WHEN delivered_at IS NULL THEN 'pending_invitation'
                                      WHEN end_date <= now() THEN 'expired' ELSE 'active' END,
+            cancelled_at = CASE WHEN $2 THEN now() ELSE cancelled_at END,
             fulfilment_status = CASE WHEN $2 THEN 'failed' ELSE fulfilment_status END, updated_at = now() WHERE id = $1 AND status = 'disputed'`, [membershipId, full]);
+  return full ? refunds.refundPrepaidPeriods(c, membershipId, { approvedBy: adminId }) : [];
 }
 
 // Records a decision. byType='auto' uses automatic rules; refundStatus='pending_admin' queues for confirmation.
-async function decide({ adminId, disputeId, decision, reason, byType = 'admin', refundStatus = 'approved' }) {
-  const refund = await db.withTransaction(async (c) => {
+// decision 'partial_claimed' (admins only) is a partial refund counted from the start the joiner claimed.
+async function decide({ adminId, disputeId, decision: choice, reason, byType = 'admin', refundStatus = 'approved' }) {
+  const fromClaim = choice === 'partial_claimed';
+  const decision = fromClaim ? 'partial' : choice;
+  const toProcess = await db.withTransaction(async (c) => {
     const { rows: [d] } = await c.query('SELECT * FROM disputes WHERE id = $1 FOR UPDATE', [disputeId]);
     if (!d) throw new AppError(404, 'Dispute not found');
     if (!['awaiting_sharer', 'under_review', 'awaiting_evidence', 'appealed'].includes(d.status)) throw new AppError(409, 'Dispute cannot be decided in its current state');
@@ -182,31 +196,40 @@ async function decide({ adminId, disputeId, decision, reason, byType = 'admin', 
       const { rows: [last] } = await c.query('SELECT admin_id FROM dispute_decisions WHERE dispute_id = $1 ORDER BY created_at DESC LIMIT 1', [d.id]);
       if (last && last.admin_id === adminId) throw new AppError(403, 'An appeal must be reviewed by a different admin');
     }
+    const { rows: [waiting] } = await c.query(`SELECT 1 FROM refunds WHERE dispute_id = $1 AND status = 'pending_admin'`, [d.id]);
+    if (waiting) throw new AppError(409, 'Approve or reject the refund already proposed for this case first.', 'REFUND_PENDING');
     const proposal = await proposeRefund(c, d);
     let amount = 0;
     if (decision === 'full') amount = proposal.remaining;                    // everything not yet refunded
     if (decision === 'partial') {
-      amount = proposal.refundAmount;                                        // computed from recorded timestamps
-      if (amount <= 0) throw new AppError(422, 'No unfulfilled period is recorded. Add interruption evidence or choose "no refund".');
+      if (fromClaim && proposal.claimedRefundAmount === null) throw new AppError(422, 'The joiner did not claim an earlier start. Choose "partial".');
+      amount = fromClaim ? proposal.claimedRefundAmount : proposal.refundAmount;   // computed from recorded timestamps
+      if (amount <= 0 && !proposal.alreadyRefundedHere) throw new AppError(422, 'No unfulfilled period is recorded. Add interruption evidence or choose "no refund".');
     }
-    await c.query(
+    const { rows: [made] } = await c.query(
       `INSERT INTO dispute_decisions(dispute_id, decision, decided_by_type, total_hours, unfulfilled_hours, original_amount, refund_amount, admin_reason, admin_id)
-       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)`,
-      [d.id, decision, byType, proposal.totalHours, decision === 'full' ? proposal.totalHours : proposal.unfulfilledHours, proposal.originalAmount, amount, reason, adminId || null]);
+       VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id`,
+      [d.id, decision, byType, proposal.totalHours, decision === 'full' ? proposal.totalHours : (fromClaim ? proposal.claimedHours : proposal.unfulfilledHours), proposal.originalAmount, amount, reason, adminId || null]);
 
     let r = null;
     if (amount > 0) {
       r = await refunds.createRefund(c, { paymentId: d.payment_id, membershipId: d.membership_id, disputeId: d.id, amount, reason: `dispute_${decision}`,
-        requestedBy: d.joiner_id, approvedBy: refundStatus === 'approved' ? adminId : null, status: refundStatus, key: `refund:dispute:${d.id}:${decision}` });
+        requestedBy: d.joiner_id, approvedBy: refundStatus === 'approved' ? adminId : null, status: refundStatus, key: `refund:decision:${made.id}` });
+      // One refund per decision: a refund rejected earlier can never stand in for this one (audit M-2).
+      // Anything other than exactly the decided refund undoes the whole decision.
+      if (!r || r.status !== refundStatus || Number(r.amount) !== amount) throw new AppError(409, 'The refund could not be created, so nothing was decided. Please try again.', 'REFUND_NOT_CREATED');
     } else {
-      await c.query(`UPDATE protected_funds SET status = CASE WHEN hold_reason IS NOT NULL THEN 'on_hold' ELSE 'protected' END WHERE payment_id = $1 AND status = 'disputed'`, [d.payment_id]); // unfreeze (an admin hold stays)
+      await c.query(
+        `UPDATE protected_funds SET status = CASE WHEN hold_reason IS NOT NULL THEN 'on_hold' WHEN $2 THEN 'partially_refunded' ELSE 'protected' END
+          WHERE payment_id = $1 AND status = 'disputed'`, [d.payment_id, proposal.remaining < proposal.originalAmount]); // unfreeze (an admin hold stays)
     }
     const pending = refundStatus === 'pending_admin' && amount > 0;
     await c.query(
       `UPDATE disputes SET status = $2, resolved_by = $3, resolved_at = CASE WHEN $2 = 'decided' THEN now() ELSE resolved_at END, tier = CASE WHEN $4 THEN 'automatic' ELSE tier END WHERE id = $1`,
       [d.id, pending ? 'under_review' : 'decided', adminId || null, byType === 'auto']);
+    let later = [];
     if (!pending) {
-      await restoreMembershipAfterDecision(c, d.membership_id, amount);
+      later = await restoreMembershipAfterDecision(c, d.membership_id, d.payment_id, { adminId });
       if (amount > 0 && d.sharer_id) {                 // uphold against a member sharer, when one exists
         await trust.issueStrike(c, d.sharer_id, d.id, `Upheld dispute: ${d.reason}`);
         await recoverProcessorFee(c, d.payment_id);
@@ -216,11 +239,11 @@ async function decide({ adminId, disputeId, decision, reason, byType = 'admin', 
         await notify(c, d.sharer_id, 'dispute_decided', `Decision: ${decision} refund. ${reason}`, { disputeId: d.id });
       }
     }
-    await event(c, d.id, adminId, 'decision', { decision, amount, byType });
+    await event(c, d.id, adminId, 'decision', { decision, amount, byType, ...(fromClaim ? { fromClaimedStart: true } : {}) });
     if (adminId) await audit(c, { userId: adminId, action: 'dispute.decision', entityType: 'dispute', entityId: d.id, details: { decision, amount, reason } });
-    return r && r.status === 'approved' ? r : null;
+    return [r, ...later].filter((x) => x && x.status === 'approved');
   });
-  if (refund) await refunds.processRefund(refund.id);  // contact Flutterwave only after the DB commit
+  for (const r of toProcess) await refunds.processRefund(r.id);                // wallet credit, after the DB commit
   return { disputeId, decision };
 }
 
@@ -300,12 +323,19 @@ async function autoResolveDue() {
   for (const d of rows) {
     try {
       const plan = await db.withTransaction(async (c) => {
-        const { rows: [m] } = await c.query('SELECT access_confirmed_at, confirmed_by FROM memberships WHERE id = $1', [d.membership_id]);
+        const { rows: [m] } = await c.query(
+          `SELECT m.access_confirmed_at, m.confirmed_by, m.delivered_at,
+                  (SELECT min(i.reported_at) FROM access_interruptions i WHERE i.escalated_dispute_id = $2) AS reported_at,
+                  EXISTS (SELECT 1 FROM access_interruptions i WHERE i.escalated_dispute_id = $2 AND i.claimed_started_at IS NOT NULL) AS earlier_claim
+             FROM memberships m WHERE m.id = $1`, [d.membership_id, d.id]);
+        // "It never worked", said more than 72h after delivery: believable or not, a person decides (audit H-1).
+        const firstReport = Math.min(+new Date(d.opened_at), m.reported_at ? +new Date(m.reported_at) : Infinity);
+        const lateNeverWorked = d.reason === 'no_access' && m.delivered_at && firstReport - +new Date(m.delivered_at) > C.NEVER_WORKED_REPORT_MS;
         const { rows: [rej] } = await c.query(
           `SELECT count(*) AS n FROM disputes x JOIN dispute_decisions dd ON dd.dispute_id = x.id WHERE x.joiner_id = $1 AND dd.decision = 'none' AND x.created_at > now() - interval '90 days'`, [d.joiner_id]);
         const proposal = await proposeRefund(c, d);
         // Evidence check: anything suspicious pauses automation and goes to a human.
-        const suspicious = (d.reason === 'no_access' && m.access_confirmed_at && m.confirmed_by === 'joiner') || rej.n >= 3 || proposal.refundAmount <= 0;
+        const suspicious = lateNeverWorked || m.earlier_claim || (d.reason === 'no_access' && m.access_confirmed_at && m.confirmed_by === 'joiner') || rej.n >= 3 || proposal.refundAmount <= 0;
         if (suspicious) { await c.query(`UPDATE disputes SET status = 'under_review' WHERE id = $1`, [d.id]); await event(c, d.id, null, 'auto_escalated'); return null; }
         if (Math.random() < auditRate) await c.query(`INSERT INTO risk_flags(subject_type, subject_id, flag_type, source) VALUES ('dispute',$1,'audit_sample','autoResolve')`, [d.id]);
         return proposal;

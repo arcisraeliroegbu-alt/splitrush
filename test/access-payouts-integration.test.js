@@ -179,13 +179,32 @@ test('invite seats wait for delivery (12h deadline); the 30 days and the earning
   assert.equal(n.rowCount, 1);
 });
 
-test('new sharers wait 7 extra days before release', async (t) => {
+test('every sharer waits only the 48 hours; an admin can set an extra wait for new sharers', async (t) => {
   if (!available) return t.skip('PostgreSQL not available');
-  const listing = await makeListing({ tier: 'new' });
-  const { m } = await join(listing);
-  const d = await deliver(listing, m);
-  const f = await fundsOf(m.id);
-  assert.ok(Math.abs((new Date(f.release_eligible_at) - new Date(d.end_date)) / HOUR - (48 + 7 * 24)) < 0.01);
+  const { setSetting } = require('../src/config/settings');
+  const admin = await makeUser('admin', 'admin');
+  const waitHours = async (tier) => {
+    const listing = await makeListing({ tier });
+    const { m } = await join(listing);
+    const d = await deliver(listing, m);
+    return Math.round((new Date((await fundsOf(m.id)).release_eligible_at) - new Date(d.end_date)) / HOUR);
+  };
+  for (const tier of ['new', 'restricted', 'established']) assert.equal(await waitHours(tier), 48, tier);
+  await setSetting('new_tier_holdback_days', 7, admin.id);
+  try {
+    assert.equal(await waitHours('new'), 48 + 7 * 24);
+    assert.equal(await waitHours('established'), 48);
+    // Migration 026 turns it off and shortens earnings still on hold, never ones already released.
+    const held = await makeListing({ tier: 'new' });
+    const { m } = await join(held);
+    const { m: released } = await join(held);
+    await db.query(`UPDATE protected_funds SET status='eligible' WHERE membership_id=$1`, [released.id]);
+    await db.query(fs.readFileSync(path.join(__dirname, '..', 'db', 'migrations', '026_no_extra_sharer_wait.sql'), 'utf8'));
+    const gap = async (id) => { const f = await fundsOf(id); return Math.round((new Date(f.release_eligible_at) - new Date(f.period_end)) / HOUR); };
+    assert.equal(await gap(m.id), 48);
+    assert.equal(await gap(released.id), 48 + 7 * 24);
+  } finally { await setSetting('new_tier_holdback_days', 0, admin.id); }
+  assert.equal(await waitHours('new'), 48);
 });
 
 test('shared-login listings take no joiners until login details are saved; then access is instant', async (t) => {

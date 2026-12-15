@@ -1,7 +1,7 @@
 <%#
   Top of a legal page (design/FOOTER.md §18): title, "Last updated" (only once site.legalLastUpdated
   is set), then the layout: numbered contents (a sticky side column on
-  desktop, above the text on smaller screens) and the white text card, which starts with the intro.
+  desktop, a dropdown fixed under the header on smaller screens) and the white text card, which starts with the intro.
   The page's sections follow; legal-end.ejs closes the card, the layout, the container and the band.
   Locals: heading, intro, sections [{ id, title }] (already filtered), site.
 %>
@@ -14,9 +14,14 @@
 <section class="info-band">
   <div class="container">
     <div class="legal-layout">
-      <nav class="legal-toc" aria-label="Contents">
+      <%# Phones and tablets: a "Contents" pill that stays under the header and opens the list (info.js). %>
+      <nav class="legal-toc" aria-label="Contents" data-legal-toc>
         <h2>Contents</h2>
-        <ol>
+        <button class="legal-toc__toggle" type="button" aria-expanded="false" aria-controls="legal-toc-list" data-legal-toc-toggle>
+          Contents
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+        </button>
+        <ol id="legal-toc-list">
           <% sections.forEach(function (section) { %><li><a href="#<%= section.id %>"><%= section.title %></a></li><% }) %>
         </ol>
       </nav>

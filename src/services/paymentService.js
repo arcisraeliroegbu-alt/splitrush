@@ -49,10 +49,14 @@ async function startCheckout({ userId, subscriptionId, joinRequestId, termsAccep
   if (termsAccepted !== true) throw new AppError(422, 'Accept the subscription sharing terms before continuing');
   const existing = await findOpenCheckout(userId, subscriptionId);
   if (existing) return checkoutResponse(existing);
+  if (!require('./walletService').seatBankTransferEnabled()) {               // same switch as bank transfers (audit L-6)
+    throw new AppError(503, 'This payment method is not available. Add money to your wallet and pay from your wallet balance.', 'BANK_TRANSFER_DISABLED');
+  }
 
   const ctx = await db.withTransaction(async (c) => {
     const { rows: [sub] } = await c.query('SELECT approval_mode FROM subscriptions WHERE id = $1', [subscriptionId]);
     if (!sub) throw new AppError(404, 'Listing not found');
+    await seats.assertCanStartCheckout(c, userId);
     let reservation;
     if (sub.approval_mode === 'manual') {
       // Manual listings: payment is only possible AFTER the sharer approved the request.
@@ -92,12 +96,14 @@ async function secureSeat(client, p) {
       const { rows: [listing] } = await client.query(
         `SELECT s.status,s.approval_status,sv.status AS service_status,sv.eligibility_status,
                 s.sharing_method,sv.credential_sharing_allowed,sv.invitation_sharing_allowed,sv.invite_link_sharing_allowed,
+                s.ownership_type,ou.account_status AS owner_status,
                 (sc.subscription_id IS NOT NULL) AS credentials_ready
-           FROM subscriptions s JOIN services sv ON sv.id=s.service_id
+           FROM subscriptions s JOIN services sv ON sv.id=s.service_id LEFT JOIN users ou ON ou.id=s.owner_id
            LEFT JOIN subscription_credentials sc ON sc.subscription_id=s.id
           WHERE s.id=$1`, [p.subscription_id]);
       if (listing && listing.status === 'active' && listing.approval_status === 'approved'
           && listing.service_status === 'active' && listing.eligibility_status === 'approved'
+          && (listing.ownership_type !== 'member' || listing.owner_status === 'active')
           && serviceAllows(listing, listing.sharing_method)
           && (!isSecretMethod(listing.sharing_method) || listing.credentials_ready)) {
         return r.id;
@@ -117,7 +123,8 @@ async function secureSeat(client, p) {
 
 // Credits a verified payment that could not be fulfilled to the payer's wallet. The money is already
 // in held customer funds (payment_received), so no ledger movement is needed beyond the wallet entry.
-async function creditWalletForUnfulfilledPayment(client, p) {
+async function creditWalletForUnfulfilledPayment(client, p,
+  message = 'The seat was no longer available, so your payment was added to your SplitRush wallet.') {
   await client.query(`INSERT INTO wallets(user_id,currency) VALUES ($1,'NGN') ON CONFLICT (user_id) DO NOTHING`, [p.user_id]);
   const { rows: [wallet] } = await client.query('SELECT * FROM wallets WHERE user_id=$1 FOR UPDATE', [p.user_id]);
   // Agreed: the ₦50,000 cap only limits top-ups, so money owed back to a customer is always credited.
@@ -134,8 +141,7 @@ async function creditWalletForUnfulfilledPayment(client, p) {
   await client.query(
     `INSERT INTO audit_logs(user_id,action,entity_type,entity_id,details) VALUES ($1,'payment.refunded_to_wallet','payment',$2,$3)`,
     [p.user_id, p.id, { amount: p.amount }]);
-  await notify(client, p.user_id, 'payment_refund',
-    'The seat was no longer available, so your payment was added to your SplitRush wallet.', { paymentId: p.id });
+  await notify(client, p.user_id, 'payment_refund', message, { paymentId: p.id });
   return true;
 }
 
@@ -153,7 +159,14 @@ async function applySuccessfulPayment(client, paymentId, verified) {
 
   if (p.purpose === 'renewal') {
     const { rows: [m] } = await client.query(
-      `SELECT m.end_date FROM renewal_orders ro JOIN memberships m ON m.id = ro.membership_id WHERE ro.id = $1`, [p.renewal_order_id]);
+      `SELECT m.end_date, m.status FROM renewal_orders ro JOIN memberships m ON m.id = ro.membership_id WHERE ro.id = $1 FOR UPDATE OF m`, [p.renewal_order_id]);
+    // The seat ended (left or refunded) while this transfer was on its way: there is nothing to extend, so
+    // the money goes to the payer's wallet (audit M-6).
+    if (['left', 'refunded', 'cancelled_no_delivery'].includes(m.status)) {
+      await client.query(`UPDATE renewal_orders SET status = 'failed' WHERE id = $1`, [p.renewal_order_id]);
+      await creditWalletForUnfulfilledPayment(client, p, 'Your seat had already ended, so your renewal payment was added to your SplitRush wallet.');
+      return { applied: true, walletCredit: true };
+    }
     let rid = null;
     if (new Date(m.end_date) <= new Date()) {
       rid = await secureSeat(client, p);

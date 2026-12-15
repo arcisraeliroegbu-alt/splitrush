@@ -25,7 +25,7 @@ async function request(method, url, { user, body, csrf = true, forwardedFor = ip
   const token = crypto.randomBytes(24).toString('hex');
   const cookies = [];
   if (csrf) cookies.push(`csrf_token=${token}`);
-  if (user) cookies.push(`token=${jwt.sign({ sub: user.id, tokenVersion: user.token_version }, process.env.JWT_SECRET, { algorithm: 'HS256', expiresIn: '1h' })}`);
+  if (user) cookies.push(`token=${jwt.sign({ sub: user.id, sid: user.id, tokenVersion: user.token_version }, process.env.JWT_SECRET, { algorithm: 'HS256', expiresIn: '1h' })}`);
   const response = await fetch(`${base}${url}`, {
     method,
     redirect: 'manual',
@@ -87,6 +87,7 @@ test.before(async () => {
   const schema = new Client({ connectionString: process.env.DATABASE_URL });
   await schema.connect();
   await schema.query(fs.readFileSync(path.join(__dirname, '..', 'db', 'schema.sql'), 'utf8'));
+  await require('./support/adminSessions').trustTestAdmins(schema);
   await schema.end();
   Object.assign(process.env, {
     JWT_SECRET: 'test-jwt-secret', FLW_SECRET_KEY: 'test-secret', FLW_SECRET_HASH: 'test-hash', APP_URL: 'https://splitrush.example',
@@ -189,7 +190,7 @@ it('pages quote the live rules and the confirmed decisions', async () => {
   assert.match(terms, /at least 18 years old/);                               // D11
   assert.doesNotMatch(terms, /Draft — pending legal review|Pending legal review/);  // reviewed: same text everywhere
   assert.match(terms, /SplitRush is operated by Redbox Communication/);
-  assert.match(terms, /Last updated: 13 December 2026/);
+  assert.match(terms, /Last updated: 15 December 2026/);
   const contactPage = (await page('/contact')).text;
   assert.match(contactPage, /href="https:\/\/wa\.me\/2348011112222"/);        // D9
   assert.doesNotMatch(contactPage, /mailto:/);                                 // D2: no email set
@@ -203,11 +204,11 @@ it('production shows the reviewed text with its date and operator; canonical URL
     assert.doesNotMatch(terms, /id="liability"/);
     assert.doesNotMatch(terms, /Pending legal review/);
     assert.match(terms, /<link rel="canonical" href="https:\/\/splitrush\.example\/terms">/);
-    assert.match(terms, /Last updated: 13 December 2026/);
+    assert.match(terms, /Last updated: 15 December 2026/);
     assert.match(terms, /SplitRush is operated by Redbox Communication/);
     for (const url of ['/privacy', '/refund-policy']) {
       const text = (await page(url)).text;
-      assert.match(text, /Last updated: 13 December 2026/, url);
+      assert.match(text, /Last updated: 15 December 2026/, url);
       assert.doesNotMatch(text, /Pending legal review|Draft — pending/, url);
     }
     assert.match((await page('/privacy')).text, /Redbox Communication \("SplitRush"\) respects your privacy/);
@@ -411,4 +412,19 @@ it('Report a Problem lists only the signed-in member\'s own subscriptions', asyn
   assert.ok(html.includes(`href="/home/subs/${adaSeat}"`));
   assert.ok(!html.includes(`/home/subs/${bolaSeat}`));
   assert.doesNotMatch(html, /BolaService/);
+});
+
+test('information pages have no search; legal pages have the Contents dropdown and its script', async (t) => {
+  if (!available) return t.skip('PostgreSQL not available');
+  for (const url of [...PUBLIC_PAGES, '/help/subscriptions']) {
+    const { text } = await page(url);
+    assert.doesNotMatch(text, /site-search/, url);
+    const legal = ['/terms', '/privacy', '/refund-policy'].includes(url);
+    assert.equal(/data-legal-toc-toggle/.test(text), legal, url);
+    if (!legal) continue;
+    assert.match(text, /aria-expanded="false" aria-controls="legal-toc-list"/);
+    assert.match(text, /src="\/js\/info\.js/);
+    const links = [...text.match(/<ol id="legal-toc-list">[\s\S]*?<\/ol>/)[0].matchAll(/href="#([\w-]+)"/g)].map((m) => m[1]);
+    for (const id of links) assert.ok(text.includes(`id="${id}"`), `${url}#${id} exists`);
+  }
 });

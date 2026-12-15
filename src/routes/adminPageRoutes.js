@@ -2,7 +2,7 @@ const router = require('express').Router();
 const authenticate = require('../middleware/authenticate').allowUnverified;   // requireAdminPage redirects unverified admins itself
 const pages = require('../controllers/adminPageController');
 const oversight = require('../controllers/adminOversightPageController');
-const { loginUrlFor, verifyUrlFor } = require('../utils/returnPath');
+const { loginUrlFor, verifyUrlFor, adminCodeUrlFor } = require('../utils/returnPath');
 
 function requireAdminPage(req, res, next) {
   authenticate(req, res, (error) => {
@@ -12,6 +12,7 @@ function requireAdminPage(req, res, next) {
     }
     if (!req.user.email_verified) return res.redirect(verifyUrlFor(req.originalUrl));
     if (req.user.role !== 'admin') return res.redirect('/home');
+    if (req.adminCodePending) return res.redirect(adminCodeUrlFor(req.originalUrl));   // audit M-8
     next();
   });
 }

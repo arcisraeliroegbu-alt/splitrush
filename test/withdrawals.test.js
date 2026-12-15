@@ -24,7 +24,7 @@ const PIN = '2580';
 
 async function api(user, method, url, body, { csrf = true, grant, headers = {} } = {}) {
   const csrfToken = crypto.randomBytes(24).toString('hex');
-  const session = user && jwt.sign({ sub: user.id, tokenVersion: user.token_version }, process.env.JWT_SECRET, { algorithm: 'HS256', expiresIn: '1h' });
+  const session = user && jwt.sign({ sub: user.id, sid: user.id, tokenVersion: user.token_version }, process.env.JWT_SECRET, { algorithm: 'HS256', expiresIn: '1h' });
   const cookies = [csrf ? `csrf_token=${csrfToken}` : null, session ? `token=${session}` : null, grant ? `reauth=${grant}` : null].filter(Boolean).join('; ');
   const response = await realFetch(`${base}${url}`, {
     method,
@@ -86,6 +86,7 @@ test.before(async () => {
   const schema = new Client({ connectionString: process.env.DATABASE_URL });
   await schema.connect();
   await schema.query(fs.readFileSync(path.join(__dirname, '..', 'db', 'schema.sql'), 'utf8'));
+  await require('./support/adminSessions').trustTestAdmins(schema);
   await schema.end();
   Object.assign(process.env, {
     JWT_SECRET: 'test-jwt-secret', FLW_SECRET_KEY: 'test-secret', FLW_SECRET_HASH: 'test-hash', APP_URL: 'http://localhost',

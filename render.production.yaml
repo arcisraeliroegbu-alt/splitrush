@@ -44,6 +44,8 @@ services:
         value: /var/data/uploads
       - key: RUN_JOBS
         value: "true"
+      - key: TRUST_PROXY_HOPS         # check with /api/admin/client-ip after the first deploy (DEPLOYMENT.md)
+        value: "1"
       - key: APP_URL                  # https://<your domain>, no trailing slash
         sync: false
       - key: JWT_SECRET

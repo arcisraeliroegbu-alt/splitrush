@@ -18,11 +18,12 @@ async function lockSubscription(client, id) {
   const { rows: [sub] } = await client.query(
     `SELECT s.*,sv.status AS service_status,sv.eligibility_status,
             sv.invitation_sharing_allowed,sv.credential_sharing_allowed,sv.invite_link_sharing_allowed,
-            op.trust_tier,p.max_member_seats,p.status AS plan_status,p.sharing_methods,
+            op.trust_tier,ou.account_status AS owner_status,p.max_member_seats,p.status AS plan_status,p.sharing_methods,
             (sc.subscription_id IS NOT NULL) AS credentials_ready
        FROM subscriptions s
        JOIN services sv ON sv.id = s.service_id
        LEFT JOIN owner_profiles op ON op.user_id = s.owner_id
+       LEFT JOIN users ou ON ou.id = s.owner_id
        LEFT JOIN subscription_plans p ON p.id=s.plan_id
        LEFT JOIN subscription_credentials sc ON sc.subscription_id=s.id
       WHERE s.id = $1 FOR UPDATE OF s`, [id]);
@@ -47,6 +48,7 @@ async function reserveSeat(client, { subscriptionId, userId, type = 'checkout', 
   if (sub.ownership_type === 'member') {
     if (!sub.trust_tier) throw new AppError(403, 'The listing owner is not eligible to sell');
     trust.assertCanSell(sub.trust_tier);
+    trust.assertOwnerActive(sub);
     if (sub.owner_id === userId) throw new AppError(403, 'You cannot join your own listing', 'SELF_DEALING');
   }
 
@@ -69,6 +71,18 @@ async function reserveSeat(client, { subscriptionId, userId, type = 'checkout', 
     await client.query('ROLLBACK TO SAVEPOINT reserve_seat');
     if (e.code === '23505') throw new AppError(409, 'You already hold a seat on this listing');
     throw e;
+  }
+}
+
+// Each unpaid provider checkout holds a seat, so a member may have only a few open at a time (audit L-5).
+// The user row is locked: simultaneous requests are counted one after another.
+async function assertCanStartCheckout(client, userId) {
+  await client.query('SELECT 1 FROM users WHERE id = $1 FOR UPDATE', [userId]);
+  const { rows: [open] } = await client.query(
+    `SELECT count(*)::int AS n FROM payments p JOIN seat_reservations r ON r.id = p.reservation_id
+      WHERE p.user_id = $1 AND p.purpose = 'new' AND p.status IN ('initialized','pending') AND r.status = ANY($2)`, [userId, C.LIVE_RESERVATION]);
+  if (open.n >= C.MAX_OPEN_CHECKOUTS) {
+    throw new AppError(429, `You already have ${open.n} payments waiting. Finish or cancel one before starting another.`, 'TOO_MANY_CHECKOUTS');
   }
 }
 
@@ -136,4 +150,4 @@ async function syncJoinRequests() {
         AND reservation_id IN (SELECT id FROM seat_reservations WHERE status IN ('expired','cancelled'))`);
 }
 
-module.exports = { reserveSeat, setReservationStatus, createJoinRequest, approveJoinRequest, rejectJoinRequest, syncJoinRequests };
+module.exports = { reserveSeat, assertCanStartCheckout, setReservationStatus, createJoinRequest, approveJoinRequest, rejectJoinRequest, syncJoinRequests };

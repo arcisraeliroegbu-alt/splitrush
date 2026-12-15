@@ -23,7 +23,7 @@ let db; let pool; let server; let base; let wallet; let payouts; let refunds; le
 async function api(user, method, url, body) {
   const csrf = crypto.randomBytes(24).toString('hex');
   const cookies = [`csrf_token=${csrf}`];
-  if (user) cookies.push(`token=${jwt.sign({ sub: user.id, tokenVersion: user.token_version }, process.env.JWT_SECRET, { algorithm: 'HS256', expiresIn: '1h' })}`);
+  if (user) cookies.push(`token=${jwt.sign({ sub: user.id, sid: user.id, tokenVersion: user.token_version }, process.env.JWT_SECRET, { algorithm: 'HS256', expiresIn: '1h' })}`);
   const response = await fetch(`${base}${url}`, {
     method,
     // Each request looks like a different client, so the app's per-IP rate limit (120/min) doesn't throttle the suite.
@@ -92,6 +92,7 @@ test.before(async () => {
   const schema = new Client({ connectionString: process.env.DATABASE_URL });
   await schema.connect();
   await schema.query(fs.readFileSync(path.join(__dirname, '..', 'db', 'schema.sql'), 'utf8'));
+  await require('./support/adminSessions').trustTestAdmins(schema);
   await schema.end();
   Object.assign(process.env, {
     JWT_SECRET: 'test-jwt-secret', FLW_SECRET_KEY: 'test-secret', FLW_SECRET_HASH: 'test-hash', APP_URL: 'http://localhost',
@@ -824,7 +825,7 @@ test('/subscriptions/<id> has no page of its own: it opens the details window on
   const member = await makeUser('viewer');
   const id = crypto.randomUUID();
   const get = async (url, user) => {
-    const cookie = user ? `token=${jwt.sign({ sub: user.id, tokenVersion: user.token_version }, process.env.JWT_SECRET, { algorithm: 'HS256', expiresIn: '1h' })}` : '';
+    const cookie = user ? `token=${jwt.sign({ sub: user.id, sid: user.id, tokenVersion: user.token_version }, process.env.JWT_SECRET, { algorithm: 'HS256', expiresIn: '1h' })}` : '';
     const res = await fetch(`${base}${url}`, { redirect: 'manual', headers: cookie ? { Cookie: cookie } : {} });
     return { status: res.status, location: res.headers.get('location') };
   };

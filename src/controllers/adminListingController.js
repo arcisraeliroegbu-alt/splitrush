@@ -8,6 +8,7 @@ const pricing = require('../services/pricingService');
 const { assertMethodAllowed, isSecretMethod } = require('../utils/accessMethods');
 const credentials = require('../services/credentialService');
 
+const OWNER_SUSPENDED = 'This sharer\'s account is suspended. Reactivate the member before putting their offer on sale.';
 const LIVE_MEMBERSHIPS = ['pending_invitation','active','disputed'];
 const LIVE_RESERVATIONS = ['active','pending_payment_hold'];
 
@@ -123,13 +124,14 @@ exports.updateListing = asyncHandler(async (req, res) => {
     }
     if (b.status === 'active') {
       const { rows: [eligibility] } = await client.query(
-        `SELECT sv.status,sv.eligibility_status,op.verification_status
-           FROM services sv LEFT JOIN owner_profiles op ON op.user_id=$2 WHERE sv.id=$1`,
+        `SELECT sv.status,sv.eligibility_status,op.verification_status,ou.account_status AS owner_status
+           FROM services sv LEFT JOIN owner_profiles op ON op.user_id=$2 LEFT JOIN users ou ON ou.id=$2 WHERE sv.id=$1`,
         [current.service_id, current.owner_id]);
       if (!eligibility || eligibility.status !== 'active' || eligibility.eligibility_status !== 'approved'
           || (current.ownership_type === 'member' && eligibility.verification_status !== 'verified')) {
         throw new AppError(409, 'The service and member account must be eligible before publishing');
       }
+      if (current.ownership_type === 'member' && eligibility.owner_status !== 'active') throw new AppError(409, OWNER_SUSPENDED, 'OWNER_SUSPENDED');
     }
     // Access method change: only while nobody holds or is buying a seat (paid members keep the
     // method they paid for), and only to a method the service and plan allow.
@@ -160,6 +162,7 @@ exports.updateListing = asyncHandler(async (req, res) => {
       }
       const { rows: [result] } = await client.query(
         `UPDATE subscriptions SET title=COALESCE($2,title), description=COALESCE($3,description), status=COALESCE($4,status),
+                paused_reason=CASE WHEN $4::text='active' THEN NULL ELSE paused_reason END,
                 is_featured=COALESCE($5,is_featured), updated_at=now() WHERE id=$1 RETURNING *`,
         [current.id, b.title && b.title.trim(), b.description, b.status, b.isFeatured]);
       if (b.status && ['paused','active','archived'].includes(b.status)) {
@@ -192,7 +195,7 @@ exports.updateListing = asyncHandler(async (req, res) => {
     const { rows: [result] } = await client.query(
       `UPDATE subscriptions SET title=COALESCE($2,title), description=COALESCE($3,description),
               plan_price=$4, original_price=$5, total_seats=COALESCE($6,total_seats),
-              status=COALESCE($7,status), is_featured=COALESCE($8,is_featured), updated_at=now()
+              status=COALESCE($7,status), paused_reason=CASE WHEN $7::text='active' THEN NULL ELSE paused_reason END, is_featured=COALESCE($8,is_featured), updated_at=now()
         WHERE id=$1 RETURNING *`,
       [current.id, b.title && b.title.trim(), b.description, planPrice, originalPrice, b.totalSeats, b.status, b.isFeatured]);
     if (b.status && ['paused','active','archived'].includes(b.status)) {
@@ -214,13 +217,14 @@ exports.reviewListing = asyncHandler(async (req, res) => {
   }
   const result = await db.withTransaction(async (client) => {
     const { rows: [listing] } = await client.query(
-      `SELECT s.*, sv.status AS service_status, sv.eligibility_status, u.id AS member_owner_id,
+      `SELECT s.*, sv.status AS service_status, sv.eligibility_status, u.id AS member_owner_id, u.account_status AS owner_status,
               op.verification_status
          FROM subscriptions s JOIN services sv ON sv.id=s.service_id
          LEFT JOIN users u ON u.id=s.owner_id LEFT JOIN owner_profiles op ON op.user_id=s.owner_id
         WHERE s.id=$1 FOR UPDATE OF s`, [req.params.id]);
     if (!listing) throw new AppError(404, 'Listing not found');
     if (listing.ownership_type === 'official') throw new AppError(409, 'Official Store listings do not use member approval');
+    if (['approved', 'resumed'].includes(decision) && listing.owner_status !== 'active') throw new AppError(409, OWNER_SUSPENDED, 'OWNER_SUSPENDED');
     let status = 'pending_review';
     let approvalStatus = decision;
     if (decision === 'approved') {
@@ -241,7 +245,8 @@ exports.reviewListing = asyncHandler(async (req, res) => {
       approvalStatus = 'approved';
     }
     const { rows: [updated] } = await client.query(
-      `UPDATE subscriptions SET approval_status=$2,status=$3,updated_at=now() WHERE id=$1 RETURNING *`,
+      `UPDATE subscriptions SET approval_status=$2,status=$3,paused_reason=CASE WHEN $3::text='active' THEN NULL ELSE paused_reason END,updated_at=now()
+        WHERE id=$1 RETURNING *`,
       [listing.id, approvalStatus, status]);
     await client.query(
       `INSERT INTO listing_approval_history(subscription_id,admin_id,decision,feedback) VALUES ($1,$2,$3,$4)`,

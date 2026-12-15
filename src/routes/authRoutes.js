@@ -89,5 +89,13 @@ router.post('/email-verification/code', authenticate, codeSendLimiter, c.sendEma
 router.post('/email-verification', authenticate, codeCheckLimiter, validate(z.object({
   code: z.string().trim().regex(/^\d{6}$/, 'Enter the 6-digit code from the email'),
 }).strict()), c.verifyEmailCode);
+// Admin second step (audit M-8): send and check the sign-in code of this session.
+const adminSessions = require('../services/adminSessionService');
+const { asyncHandler } = require('../utils/errors');
+router.post('/admin-code/send', authenticate, perUser(60 * 60 * 1000, 10),
+  asyncHandler(async (req, res) => res.status(202).json(await adminSessions.sendCode(req.user))));
+router.post('/admin-code', authenticate, perUser(15 * 60 * 1000, 10), validate(z.object({
+  code: z.string().trim().regex(/^\d{6}$/, 'Enter the 6-digit code from the email'),
+}).strict()), asyncHandler(async (req, res) => res.json(await adminSessions.verify(req.user, req.session_token, req.body.code))));
 router.get('/me', authenticate, c.me);
 module.exports = router;

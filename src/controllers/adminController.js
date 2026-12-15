@@ -85,7 +85,8 @@ exports.verifySharer = asyncHandler(async (req, res) => {
         `UPDATE subscriptions s SET status='active',updated_at=now()
            FROM services sv
           WHERE s.service_id=sv.id AND s.owner_id=$1 AND s.status='pending_review'
-            AND s.approval_status='approved' AND sv.status='active' AND sv.eligibility_status='approved'`,
+            AND s.approval_status='approved' AND sv.status='active' AND sv.eligibility_status='approved'
+            AND EXISTS (SELECT 1 FROM users u WHERE u.id=s.owner_id AND u.account_status='active')`,
         [req.params.id]);
     }
     await audit(c, { userId: req.user.id, action: 'sharer.verify', entityType: 'user', entityId: req.params.id, details: { status: b.status } });

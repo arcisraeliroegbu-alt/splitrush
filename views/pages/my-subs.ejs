@@ -7,7 +7,7 @@
   const discount = (price, original) => (Number(original) > Number(price) ? Math.round((1 - Number(price) / Number(original)) * 100) : 0);
   function listingState(l) {
     if (l.status === 'closed') return ['Closed', ''];
-    if (l.status === 'paused') return [l.paused_reason === 'group_report' ? 'Paused by SplitRush' : 'Paused', ''];
+    if (l.status === 'paused') return [['group_report', 'owner_suspended'].includes(l.paused_reason) ? 'Paused by SplitRush' : 'Paused', ''];
     if (l.approval_status === 'rejected') return ['Not approved', 'cancelled'];
     if (l.approval_status === 'changes_requested') return ['Changes requested', 'pending'];
     if (l.status === 'active' && l.approval_status === 'approved') return ['Live', 'active'];

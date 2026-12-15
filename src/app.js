@@ -18,7 +18,8 @@ const footerLinks = require('./config/footerLinks');
 const { createHealthCheck, healthHandler } = require('./utils/healthCheck');
 
 const app = express();
-app.set('trust proxy', 1);                          // correct client IPs behind a proxy/load balancer (needed for rate limiting)
+// Correct client IPs behind the host's proxies (rate limits depend on it): TRUST_PROXY_HOPS, default 1.
+app.set('trust proxy', require('./config/environment').trustProxyHops());
 app.set('view engine', 'ejs');
 app.set('views', path.join(__dirname, '..', 'views'));
 

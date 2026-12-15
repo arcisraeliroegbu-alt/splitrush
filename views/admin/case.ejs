@@ -50,7 +50,7 @@
   <h3>Recorded problems (used for the refund calculation)</h3>
   <ul>
     <% detail.interruptions.forEach(function (i) { %>
-      <li><%= when(i.started_at) %> → <%= i.restored_at ? when(i.restored_at) : 'not restored' %> · <%= i.source %><%= i.reason ? ' · ' + i.reason.replace(/_/g, ' ') : '' %><%= i.description ? ': ' + i.description : '' %><%= i.sharer_note ? ' · sharer: ' + i.sharer_note : '' %></li>
+      <li><%= when(i.started_at) %><% if (i.claimed_started_at) { %> (member claims since <%= when(i.claimed_started_at) %>)<% } %> → <%= i.restored_at ? when(i.restored_at) : 'not restored' %> · <%= i.source %><%= i.reason ? ' · ' + i.reason.replace(/_/g, ' ') : '' %><%= i.description ? ': ' + i.description : '' %><%= i.sharer_note ? ' · sharer: ' + i.sharer_note : '' %></li>
     <% }) %>
     <% if (!detail.interruptions.length) { %><li class="admin-muted">None recorded.</li><% } %>
   </ul>
@@ -96,9 +96,9 @@
     <% if (d.status === 'appealed' && sameAdminAsLastDecision) { %>
       <p class="admin-badge admin-badge--bad">You made the previous decision. A different admin must review this appeal.</p>
     <% } else { %>
-      <p class="admin-muted">Amounts are calculated by the server: full = everything not yet refunded (<%= naira(s.remaining || 0) %>); partial = the recorded time without access (<%= naira(s.refundAmount || 0) %>). Refunds go to the member’s SplitRush wallet. An upheld refund records a strike against the sharer.</p>
+      <p class="admin-muted">Amounts are calculated by the server: full = everything not yet refunded (<%= naira(s.remaining || 0) %>); partial = the recorded time without access (<%= naira(s.refundAmount || 0) %>).<% if (s.claimedRefundAmount !== null && s.claimedRefundAmount !== undefined) { %> The member says it started earlier than an automatic refund can count: if you accept that, choose “from the claimed start” (<%= naira(s.claimedRefundAmount) %>, <%= s.claimedHours %> hours).<% } %> Refunds go to the member’s SplitRush wallet. An upheld refund records a strike against the sharer.</p>
       <form class="admin-inline-form admin-inline-form--row" data-api-form data-endpoint="/api/admin/disputes/<%= d.id %>/decision" data-method="POST" data-reload>
-        <label>Decision<select name="decision" required><option value="partial">Partial refund</option><option value="full">Full refund</option><option value="none">No refund</option></select></label>
+        <label>Decision<select name="decision" required><option value="partial">Partial refund</option><% if (s.claimedRefundAmount) { %><option value="partial_claimed">Partial refund from the claimed start</option><% } %><option value="full">Full refund</option><option value="none">No refund</option></select></label>
         <label style="grid-column:span 2">Reason (shown to both parties)<textarea name="reason" minlength="10" required></textarea></label>
         <div class="admin-actions"><button class="button" type="submit">Record decision</button></div>
         <p class="admin-status" data-form-status role="status" aria-live="polite"></p>

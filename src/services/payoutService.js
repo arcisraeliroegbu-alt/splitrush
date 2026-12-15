@@ -48,6 +48,9 @@ async function evaluateFundsRelease() {
          FROM payments p, memberships m
         WHERE f.payment_id = p.id AND m.id = f.membership_id AND f.owner_id IS NOT NULL
           AND f.status IN ('protected','partially_refunded')
+          AND f.hold_reason IS NULL
+          -- a period that began only after the seat had ended was never served (refunded, never paid out)
+          AND NOT (m.status IN ('left','refunded','cancelled_no_delivery') AND f.period_start > COALESCE(m.cancelled_at, m.updated_at))
           AND f.release_eligible_at <= now()
           AND m.delivered_at IS NOT NULL
           AND p.status IN ('successful','partially_refunded') AND p.needs_manual_review = false

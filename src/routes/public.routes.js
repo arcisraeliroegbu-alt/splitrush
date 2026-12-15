@@ -9,7 +9,7 @@ router.get('/verify-email', authController.verifyEmail);
 // Email change link (sent to the NEW address from Settings). Works signed in or out.
 router.get('/verify-email-change', require('../controllers/settingsController').verifyEmailChange);
 // Information and legal pages (design/FOOTER.md). Public; signed-in state only changes nav/footer links.
-// Legal text was reviewed by the owner (13 December 2026, site.legalLastUpdated). After any reviewed change,
+// Legal text was reviewed by the owner (site.legalLastUpdated). After any reviewed change,
 // update legalLastUpdated and bump TERMS_VERSION in src/config/constants.js.
 ['how-it-works', 'about', 'faqs', 'contact', 'help', 'terms', 'privacy', 'refund-policy'].forEach((route) => {
   router.get(`/${route}`, optionalAuthenticate, infoPages.page(route));

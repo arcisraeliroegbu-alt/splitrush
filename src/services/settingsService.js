@@ -178,12 +178,16 @@ async function completeEmailChange(token) {
       // Every session ends (sign in again with the new address) and reset links sent to the OLD address
       // stop working (security audit M2).
       await c.query('UPDATE password_reset_tokens SET used_at=now() WHERE user_id=$1 AND used_at IS NULL', [u.id]);
+      // The Google login linked under the OLD address stops opening this account (audit M-5; owner decision
+      // 2026-12-15). The member has a password (an email change needs one); Continue with Google using the
+      // new address links it again.
+      const { rowCount: googleUnlinked } = await c.query(`DELETE FROM oauth_accounts WHERE user_id=$1 AND provider='google'`, [u.id]);
       const pausedUntil = await cooldown.start(c, u.id);
       await c.query('UPDATE email_change_requests SET used_at=now() WHERE id=$1', [r.id]);
       await audit(c, { userId: u.id, action: 'settings.email_change.completed', entityType: 'user', entityId: u.id,
-        details: { from: maskEmail(u.email), to: maskEmail(r.new_email) } });
+        details: { from: maskEmail(u.email), to: maskEmail(r.new_email), googleUnlinked: googleUnlinked > 0 } });
       // Bell + email to the NEW address (the job reads the current email).
-      await notify(c, u.id, 'security_alert', `Your SplitRush email was changed to ${maskEmail(r.new_email)}. ${cooldown.pauseText(pausedUntil)} If this wasn't you, contact support immediately.`);
+      await notify(c, u.id, 'security_alert', `Your SplitRush email was changed to ${maskEmail(r.new_email)}. ${googleUnlinked ? 'Google sign-in with the old address no longer works. ' : ''}${cooldown.pauseText(pausedUntil)} If this wasn't you, contact support immediately.`);
       return { state: 'changed', oldEmail: u.email, newEmail: r.new_email, name: firstName(u) };
     });
   } catch (error) {

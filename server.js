@@ -65,7 +65,7 @@ if (!process.env.APP_URL && !process.env.APP_BASE_URL) {
 const environment = require('./src/config/environment');
 {
   let problems;
-  try { environment.appEnv(); environment.sslMode(); problems = environment.databaseTargetProblems(); } catch (e) { problems = [e.message]; }
+  try { environment.appEnv(); environment.sslMode(); environment.trustProxyHops(); problems = environment.databaseTargetProblems(); } catch (e) { problems = [e.message]; }
   if (problems.length) { problems.forEach((p) => console.error(p)); process.exit(1); }
   // Settings that would silently break sign-up emails, webhooks or saved keys (audit P1-6).
   const config = require('./src/config/productionChecks').productionConfig();

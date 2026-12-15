@@ -19,8 +19,14 @@ module.exports = {
   FINAL_WINDOW_MS: 48 * HOUR,           // dispute window after expiry
   SHARER_RESPONSE_MS: 48 * HOUR,
   APPEAL_WINDOW_MS: 72 * HOUR,
+  // Automatic refunds (security audit H-1): time without access counts from at most this long before the
+  // problem was reported; "it never worked" counts from delivery only if reported within the second window.
+  // An earlier start the joiner claims is kept for an admin to decide, never refunded automatically.
+  REFUND_LOOKBACK_MS: 24 * HOUR,
+  NEVER_WORKED_REPORT_MS: 72 * HOUR,
   DE_MINIMIS_HOURS: 12,                 // restored interruptions totalling <= this are not refunded
   MAX_PENDING_REQUESTS: 3,
+  MAX_OPEN_CHECKOUTS: 2,                // unpaid provider checkouts (each holds a seat) per member at a time
   // Payout accounts (design/WITHDRAWALS.md v2.0, M6): EVERY new account (first or replacement) can be
   // used this long after it was ADDED (approval doesn't restart the clock). A replacement waits while the
   // current account keeps working, then takes over (switch-over).
@@ -38,7 +44,7 @@ module.exports = {
   // Version of the Terms/Privacy text accepted at signup. Bump it whenever that text changes in a way
   // users must accept again. 2026-12-04 added the Paystack wallet account (consent is in the Terms):
   // a Paystack account is only requested for users who accepted this version or later.
-  TERMS_VERSION: '2026-12-13',
+  TERMS_VERSION: '2026-12-15',
   HOUR, MIN,
   // Seats are "taken" by memberships in these states...
   LIVE_MEMBERSHIP: ['pending_invitation', 'active', 'disputed'],

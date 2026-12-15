@@ -341,10 +341,11 @@ async function debitJoinerWallet(client, { userId, subscriptionId, joinRequestId
   const { rows: [sub] } = await client.query(
     `SELECT s.*,sv.status AS service_status,sv.eligibility_status,
             sv.invitation_sharing_allowed,sv.credential_sharing_allowed,sv.invite_link_sharing_allowed,
-            op.trust_tier,p.status AS plan_status,p.max_member_seats,p.sharing_methods,
+            op.trust_tier,ou.account_status AS owner_status,p.status AS plan_status,p.max_member_seats,p.sharing_methods,
             (sc.subscription_id IS NOT NULL) AS credentials_ready
        FROM subscriptions s JOIN services sv ON sv.id=s.service_id
        LEFT JOIN owner_profiles op ON op.user_id=s.owner_id
+       LEFT JOIN users ou ON ou.id=s.owner_id
        LEFT JOIN subscription_plans p ON p.id=s.plan_id
        LEFT JOIN subscription_credentials sc ON sc.subscription_id=s.id
       WHERE s.id=$1 FOR UPDATE OF s`,
@@ -357,6 +358,7 @@ async function debitJoinerWallet(client, { userId, subscriptionId, joinRequestId
   if (sub.ownership_type === 'member') {
     if (!sub.trust_tier) throw new AppError(403, 'The listing owner is not eligible to sell');
     trust.assertCanSell(sub.trust_tier);
+    trust.assertOwnerActive(sub);
     if (sub.owner_id === userId) throw new AppError(403, 'You cannot join your own listing', 'SELF_DEALING');
   }
   if (!serviceAllows(sub, sub.sharing_method) || (isSecretMethod(sub.sharing_method) && !sub.credentials_ready)) {
@@ -479,8 +481,8 @@ async function startDynamicBankTransfer(userId, subscriptionId, joinRequestId, t
       return { reservation: prep.reservation, price: prep.price, checkout: prep.checkout, user, payment };
     }
     const { rows: [sub] } = await c.query(
-      `SELECT s.*,sv.status AS service_status,sv.eligibility_status
-         FROM subscriptions s JOIN services sv ON sv.id=s.service_id
+      `SELECT s.*,sv.status AS service_status,sv.eligibility_status,ou.account_status AS owner_status
+         FROM subscriptions s JOIN services sv ON sv.id=s.service_id LEFT JOIN users ou ON ou.id=s.owner_id
         WHERE s.id=$1 FOR UPDATE OF s`,
       [subscriptionId]);
     if (!sub) throw new AppError(404, 'Listing not found');
@@ -489,6 +491,8 @@ async function startDynamicBankTransfer(userId, subscriptionId, joinRequestId, t
       throw new AppError(409, 'Listing is not available');
     }
     if (sub.owner_id === userId) throw new AppError(403, 'You cannot join your own listing');
+    trust.assertOwnerActive(sub);
+    await seats.assertCanStartCheckout(c, userId);
     let reservation;
     if (sub.approval_mode === 'manual') {
       if (!joinRequestId) throw new AppError(400, 'This listing requires an approved join request');
@@ -1029,10 +1033,11 @@ async function prepareRenewal(c, userId, membershipId) {
     `SELECT m.*,s.status AS listing_status,s.approval_status,s.ownership_type,s.owner_id,s.sharing_method,s.plan_id,
             sv.status AS service_status,sv.eligibility_status,
             sv.invitation_sharing_allowed,sv.credential_sharing_allowed,sv.invite_link_sharing_allowed,
-            op.trust_tier,sp.status AS plan_status,sp.sharing_methods,
+            op.trust_tier,ou.account_status AS owner_status,sp.status AS plan_status,sp.sharing_methods,
             (sc.subscription_id IS NOT NULL) AS credentials_ready
        FROM memberships m JOIN subscriptions s ON s.id=m.subscription_id
        JOIN services sv ON sv.id=s.service_id LEFT JOIN owner_profiles op ON op.user_id=s.owner_id
+       LEFT JOIN users ou ON ou.id=s.owner_id
        LEFT JOIN subscription_plans sp ON sp.id=s.plan_id
        LEFT JOIN subscription_credentials sc ON sc.subscription_id=s.id
       WHERE m.id = $1 AND m.user_id = $2 FOR UPDATE OF m`, [membershipId, userId]);
@@ -1049,6 +1054,7 @@ async function prepareRenewal(c, userId, membershipId) {
   if (m.ownership_type === 'member') {
     if (!m.trust_tier) throw new AppError(403, 'The listing owner is not eligible to sell');
     trust.assertCanSell(m.trust_tier);
+    trust.assertOwnerActive(m);
   }
   const { rows: [d] } = await c.query(`SELECT 1 FROM disputes WHERE membership_id = $1 AND status = ANY($2)`, [m.id, C.OPEN_DISPUTE]);
   if (d) throw new AppError(409, 'Resolve the open case before renewing');

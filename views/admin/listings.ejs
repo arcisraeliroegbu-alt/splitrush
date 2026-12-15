@@ -82,6 +82,7 @@
           <span class="admin-item__meta"><%= listing.service_name %> · <%= listing.plan_name || 'Legacy plan' %> · <%= ngn(listing.plan_price) %>/seat<% if (!legacy) { %> (<%= listing.profit_bps / 100 %>% profit)<% } %> · <%= free %>/<%= listing.total_seats %> seats free · <%= METHOD[listing.sharing_method] || listing.sharing_method %> · <%= official ? 'Official Store' : listing.owner_name %></span>
           <span class="admin-badge <%= listing.approval_status === 'approved' ? 'admin-badge--good' : 'admin-badge--warn' %>"><%= listing.approval_status.replace('_', ' ') %></span>
           <span class="admin-badge <%= listing.status === 'active' ? 'admin-badge--good' : 'admin-badge--warn' %>"><%= listing.status.replace('_', ' ') %></span>
+          <% if (listing.status === 'paused' && listing.paused_reason) { %><span class="admin-badge admin-badge--warn"><%= { owner_suspended: 'sharer was suspended', group_report: 'several members reported problems' }[listing.paused_reason] || listing.paused_reason %></span><% } %>
           <% if (listing.is_featured) { %><span class="admin-badge">Featured</span><% } %>
           <% if (official && secret && !listing.has_access_details) { %><span class="admin-badge admin-badge--warn"><%= listing.sharing_method === 'credentials' ? 'Login details missing' : 'Invite link missing' %></span><% } %>
           <% if (listing.pricing_review_required) { %><span class="admin-badge admin-badge--warn">Needs re-pricing</span><% } %>

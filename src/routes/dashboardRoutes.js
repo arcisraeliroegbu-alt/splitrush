@@ -78,6 +78,18 @@ router.get('/verify-email', authenticate, asyncHandler(async (req, res) => {
   });
 }));
 
+// Admin sign-in code (audit M-8): every other signed-in page sends an admin here until it's entered.
+router.get('/admin-code', authenticate, asyncHandler(async (req, res) => {
+  const requested = String(req.query.next || '');
+  const next = isSafeReturnPath(requested) ? requested : '/admin/dashboard';
+  if (!req.adminCodePending) return res.redirect(req.user.role === 'admin' ? next : '/home');
+  const status = await require('../services/adminSessionService').status(req.user);
+  res.set('Cache-Control', 'private, no-store');
+  return res.render('pages/admin-code', {
+    title: 'SplitRush | Admin sign-in code', user: req.user, next, status, noindex: true, pageCss: ['dashboard', 'share', 'settings'], pageJs: ['verify-email'],
+  });
+}));
+
 // Report a Problem (design/FOOTER.md §17, owner decision: no new report system). Access problems use
 // the existing per-subscription report/case flow, so this page lists the signed-in user's OWN joined
 // subscriptions that can still be reported (live, or ended within the case window); payment,

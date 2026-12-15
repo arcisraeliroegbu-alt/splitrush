@@ -36,15 +36,25 @@ exports.updateMemberStatus = asyncHandler(async (req, res) => {
   const { action, reason } = req.body;
   if (req.params.id === req.user.id) throw new AppError(409, 'You cannot change your own admin account status');
   if (action === 'suspend' && !reason?.trim()) throw new AppError(422, 'Enter a reason for suspending this member');
-  const { rows: [member] } = await db.query(
-    `UPDATE users SET account_status=$2,suspension_reason=$3,suspended_by=$4,
-            token_version=token_version+1,updated_at=now()
-      WHERE id=$1 AND role='user' RETURNING id,email,account_status,suspension_reason`,
-    [req.params.id, action === 'suspend' ? 'suspended' : 'active',
-      action === 'suspend' ? reason.trim() : null, action === 'suspend' ? req.user.id : null]);
-  if (!member) throw new AppError(404, 'Member not found');
-  await emailChanges.cancelPending(db, member.id);   // its sessions just ended, so must any email-change link
-  await audit(db, { userId: req.user.id, action: `member.${action}`, entityType: 'user', entityId: member.id, details: { reason: member.suspension_reason } });
+  const member = await db.withTransaction(async (c) => {
+    const { rows: [changed] } = await c.query(
+      `UPDATE users SET account_status=$2,suspension_reason=$3,suspended_by=$4,
+              token_version=token_version+1,updated_at=now()
+        WHERE id=$1 AND role='user' RETURNING id,email,account_status,suspension_reason`,
+      [req.params.id, action === 'suspend' ? 'suspended' : 'active',
+        action === 'suspend' ? reason.trim() : null, action === 'suspend' ? req.user.id : null]);
+    if (!changed) throw new AppError(404, 'Member not found');
+    await emailChanges.cancelPending(c, changed.id);   // its sessions just ended, so must any email-change link
+    // A suspended sharer stops selling at once (audit M-4). Reactivating never puts offers back on sale: an
+    // admin checks and resumes each one on Admin → Listings (owner decision, 2026-12-15).
+    let pausedOffers = 0;
+    if (action === 'suspend') {
+      ({ rowCount: pausedOffers } = await c.query(
+        `UPDATE subscriptions SET status='paused', paused_reason='owner_suspended', updated_at=now() WHERE owner_id=$1 AND status='active'`, [changed.id]));
+    }
+    await audit(c, { userId: req.user.id, action: `member.${action}`, entityType: 'user', entityId: changed.id, details: { reason: changed.suspension_reason, pausedOffers } });
+    return { ...changed, pausedOffers };
+  });
   res.json(member);
 });
 

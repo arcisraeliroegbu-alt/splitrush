@@ -98,6 +98,9 @@ it('baseline records only what is really there; the rest is applied by migrate',
     await db.pool.query(fs.readFileSync(path.join(__dirname, '..', 'db', 'schema.sql'), 'utf8'));
     // Make it look like an older database: 023 never applied, owner rule under the old automatic name.
     await db.pool.query('ALTER TABLE subscriptions DROP COLUMN member_whatsapp_enabled');
+    await db.pool.query(`DROP TABLE admin_sessions; ALTER TABLE access_interruptions DROP COLUMN claimed_started_at;
+      ALTER TABLE reauth_codes DROP CONSTRAINT reauth_codes_purpose_allowed;
+      ALTER TABLE reauth_codes ADD CONSTRAINT reauth_codes_purpose_check CHECK (purpose IN ('payout_account','legal_name','pin_set','pin_reset'))`);
     await db.pool.query('ALTER TABLE subscriptions RENAME CONSTRAINT subscriptions_owner_type_check TO subscriptions_check1');
     await assert.rejects(runner.migrate({ pool: db.pool, environment: 'development', log: quiet }), (e) => e.code === 'NOT_BASELINED');
 
@@ -105,7 +108,7 @@ it('baseline records only what is really there; the rest is applied by migrate',
     assert.equal(dry.applied, false);
     assert.equal(await tableExists(db.pool, 'schema_migrations'), false, 'a dry run changes nothing');
     assert.deepEqual(dry.blocked, ['006_admin_mvp.sql'], 'partly there: needs a person');
-    assert.deepEqual(dry.pending, ['023_member_whatsapp.sql', '024_owner_type_check_name.sql']);
+    assert.deepEqual(dry.pending, ['023_member_whatsapp.sql', '024_owner_type_check_name.sql', '025_audit_fixes.sql', '026_no_extra_sharer_wait.sql']);
     assert.ok(dry.toRecord.includes('022_revoked_sessions.sql') && !dry.toRecord.includes('023_member_whatsapp.sql'));
 
     await assert.rejects(runner.baseline({ pool: db.pool, environment: 'development', apply: true, log: quiet }), (e) => e.code === 'BASELINE_PARTIAL');
@@ -115,7 +118,7 @@ it('baseline records only what is really there; the rest is applied by migrate',
     assert.ok((await recorded(db.pool)).every((r) => r.applied_by === 'baseline'));
 
     const run = await runner.migrate({ pool: db.pool, environment: 'development', log: quiet });
-    assert.deepEqual(run.applied, ['023_member_whatsapp.sql', '024_owner_type_check_name.sql']);
+    assert.deepEqual(run.applied, ['023_member_whatsapp.sql', '024_owner_type_check_name.sql', '025_audit_fixes.sql', '026_no_extra_sharer_wait.sql']);
     const col = await db.pool.query(`SELECT 1 FROM information_schema.columns WHERE table_name='subscriptions' AND column_name='member_whatsapp_enabled'`);
     assert.equal(col.rowCount, 1, '023 really ran');
     const named = await db.pool.query(`SELECT conname FROM pg_constraint WHERE conrelid='subscriptions'::regclass AND conname IN ('subscriptions_check1','subscriptions_owner_type_check')`);

@@ -44,6 +44,7 @@
           <td><strong><%= w.displayName %></strong>
             <p class="admin-muted">Legal name: <%= w.legalName || '—' %></p>
             <p class="admin-muted"><%= w.email %></p>
+            <% if (w.accountStatus !== 'active') { %><p><span class="admin-badge admin-badge--bad">Account <%= w.accountStatus %>: check before paying</span></p><% } %>
             <% if (w.recentSecurityChange) { %><p><span class="admin-badge admin-badge--warn">Security change in the last 7 days</span></p><% } %></td>
           <td>
             <p><strong><%= w.bankName %></strong> <button class="admin-link-button admin-copy" type="button" data-copy="<%= w.bankName %>" aria-label="Copy bank name">Copy</button></p>

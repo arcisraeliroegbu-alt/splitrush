@@ -19,7 +19,8 @@ const AVAILABLE_SQL = `GREATEST(0, s.total_seats - (
 
 // A listing members can see: live, approved, on an eligible service and plan, and (Password / Invite
 // link) with its access details saved. Used by the public list and the search suggestions.
-const PUBLISHED_SQL = `s.status='active' AND s.approval_status='approved'
+const OWNER_ACTIVE_SQL = `(s.ownership_type='official' OR EXISTS (SELECT 1 FROM users ou WHERE ou.id=s.owner_id AND ou.account_status='active'))`;   // audit M-4
+const PUBLISHED_SQL = `s.status='active' AND s.approval_status='approved' AND ${OWNER_ACTIVE_SQL}
         AND sv.status='active' AND sv.eligibility_status='approved'
         AND (p.id IS NULL OR p.status='active')
         AND (s.sharing_method NOT IN ('credentials','invite_link') OR EXISTS (SELECT 1 FROM subscription_credentials sc WHERE sc.subscription_id = s.id))`;
@@ -148,7 +149,7 @@ exports.get = asyncHandler(async (req, res) => {
        LEFT JOIN categories cat ON cat.id=sv.category_id
        LEFT JOIN users u ON u.id = s.owner_id
        LEFT JOIN owner_profiles op ON op.user_id = s.owner_id
-      WHERE s.id=$3 AND s.status='active' AND s.approval_status='approved'
+      WHERE s.id=$3 AND s.status='active' AND s.approval_status='approved' AND ${OWNER_ACTIVE_SQL}
         AND sv.status='active' AND sv.eligibility_status='approved'
         AND (p.id IS NULL OR p.status='active')
         AND (s.sharing_method NOT IN ('credentials','invite_link') OR EXISTS (SELECT 1 FROM subscription_credentials sc WHERE sc.subscription_id = s.id))`, [C.LIVE_MEMBERSHIP, C.LIVE_RESERVATION, req.params.id]);
