@@ -11,3 +11,5 @@ service-account*.json
 storage/
 public/uploads/
 *.log
+# Security audit reports describe open weaknesses: keep them off GitHub.
+/audit/
