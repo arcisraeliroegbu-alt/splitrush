@@ -234,8 +234,8 @@
       <div class="features__grid">
         <article class="feature">
           <span class="feature__icon" aria-hidden="true"><%- pixel('padlock') %></span>
-          <h3>Hosts are paid after your month</h3>
-          <p>A host's share stays pending until <%= rules.releaseHours %> hours after your month ends, and is only released if you got access and no problem or case is open.</p>
+          <h3>Hosts are paid after your <%= rules.periodDays %> days</h3>
+          <p>A host's share stays pending until <%= rules.releaseHours %> hours after your <%= rules.periodDays %>-day period ends, and is only released if you got access and no problem or case is open.</p>
         </article>
         <article class="feature">
           <span class="feature__icon" aria-hidden="true"><%- pixel('refund') %></span>
@@ -281,7 +281,7 @@
       </details>
       <details name="faq">
         <summary>When does the host get paid? <span class="faq__icon" aria-hidden="true"></span></summary>
-        <p>The host's share stays pending during your month and is released <%= rules.releaseHours %> hours after it ends, if access was delivered and no problem or case is open. The <%= rules.serviceFee %> SplitRush service fee is added to what members pay.</p>
+        <p>The host's share stays pending during your <%= rules.periodDays %>-day period and is released <%= rules.releaseHours %> hours after it ends, if access was delivered and no problem or case is open. The <%= rules.serviceFee %> SplitRush service fee is added to what members pay.</p>
       </details>
       <details name="faq">
         <summary>What happens if my access stops? <span class="faq__icon" aria-hidden="true"></span></summary>
@@ -302,4 +302,4 @@
 <%- include('../partials/site-footer', { user, categories }) %>
 <%- include('../partials/join-checkout') %>
 <%- include('../partials/auth-modal') %>
-<%- include('../partials/scripts', { pageJs: ['category-row', 'search-suggest', 'home', 'wallet-funding', 'join-checkout'] }) %>
+<%- include('../partials/scripts', { pageJs: ['category-row', 'search-suggest', 'home', 'wallet-funding', 'confetti', 'join-checkout'] }) %>

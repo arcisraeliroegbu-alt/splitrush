@@ -354,6 +354,10 @@
 /* Buttons stay with their section; the notes sit at the bottom so cards in a row line up. */
 .subs-card--joined .btn{margin-top:0}
 .subs-card--joined .subs-notes{margin-top:auto}
+.subs-card--joined .subs-card__msg:empty{margin-top:-14px}   /* an empty message line takes no extra space */
+/* Active cards: button, "Report a problem" and the notes stay together at the bottom, evenly spaced. */
+.subs-card--joined.is-active .subs-access{margin-top:auto}
+.subs-card--joined.is-active .subs-notes{margin-top:0}
 .subs-badge__dot{width:7px;height:7px;border-radius:50%;background:currentColor}
 .subs-badge--time{color:var(--brand-700)}
 .subs-badge--date{background:var(--danger-100);color:var(--danger-700)}
@@ -371,6 +375,10 @@
 .subs-access[hidden],.subs-locked[hidden],.subs-creds[hidden],.subs-access__fallback[hidden],.subs-access__btn[hidden]{display:none!important}
 .subs-card .subs-access__btn{width:100%;height:48px;padding:0 20px;gap:10px}
 .subs-access__btn svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+/* 14px to the button above and to the notes below; the padding only makes it easier to tap. */
+.subs-access__report{justify-self:center;margin:-6px 0 -10px;padding:10px 12px;line-height:1.2;color:var(--link);font-size:.9375rem;font-weight:500;text-decoration:underline;text-underline-offset:2px}
+.subs-access__report:hover{color:var(--brand-700)}
+.subs-access__report:focus-visible{outline:3px solid var(--brand-200);outline-offset:2px;border-radius:8px}
 .subs-access__btn:disabled{opacity:.6;cursor:progress}
 .subs-access__note{color:var(--gray-900);font-size:.875rem;line-height:1.5;overflow-wrap:anywhere}
 .subs-access__note a,.subs-access__fallback a{color:var(--link);text-decoration:underline;overflow-wrap:anywhere}

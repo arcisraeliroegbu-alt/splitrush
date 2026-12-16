@@ -11,7 +11,7 @@ const SITE = {
   location: 'Nigeria',               // D8
   paymentsLine: 'Payments are processed by Paystack and Flutterwave.',   // D7 (plain text, no logos)
   minimumAge: 18,                    // D11
-  legalLastUpdated: '15 December 2026',  // date of the latest legal review (owner, 2026-12-13); change with every reviewed update
+  legalLastUpdated: '16 December 2026',  // date of the latest legal review (owner, 2026-12-13); change with every reviewed update
   // M1 (design/WITHDRAWALS.md v2.0): the payout time promised to members. Withdrawals are paid by hand
   // by the owner; only promise what is met every day, weekends included.
   payoutTimeText: 'within 24 hours',

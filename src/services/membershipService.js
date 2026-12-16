@@ -142,7 +142,7 @@ async function extendFromRenewal(client, payment, reservationId) {
   if (reservationId) await client.query(`UPDATE seat_reservations SET status = 'converted' WHERE id = $1`, [reservationId]);
   await createProtectedFunds(client, { payment, membershipId: m.id, ownerId: m.sharer_id, periodStart, periodEnd });
   await notify(client, m.user_id, 'renewal_success', `Renewal confirmed. Your access now runs until ${periodEnd.toDateString()}.`, { membershipId: m.id });
-  if (m.sharer_id) await notify(client, m.sharer_id, 'renewal_received', 'A member renewed their seat. The new earning is on hold until that month ends.', { membershipId: m.id });
+  if (m.sharer_id) await notify(client, m.sharer_id, 'renewal_received', 'A member renewed their seat. The new earning is on hold until those 30 days end.', { membershipId: m.id });
   return m;
 }
 
@@ -371,7 +371,7 @@ async function reportAccess(joinerId, membershipId, body) {
   return db.withTransaction(async (c) => {
     const m = await loadMembership(c, membershipId, 'user_id', joinerId);
     if (m.status === 'pending_invitation') throw new AppError(409, 'Your access has not been delivered yet. If the deadline passes you can cancel for a full refund.');
-    if (m.status === 'expired') throw new AppError(409, 'This month has ended. Report the problem to SplitRush instead.', 'USE_DISPUTE');
+    if (m.status === 'expired') throw new AppError(409, 'This 30-day period has ended. Report the problem to SplitRush instead.', 'USE_DISPUTE');
     if (m.status !== 'active') throw new AppError(409, 'Problems can only be reported on an active seat');
     if (await openDisputeFor(c, m.id)) throw new AppError(409, 'SplitRush is already reviewing a case for this seat');
     const open = await openInterruption(c, m.id);
@@ -549,7 +549,7 @@ async function cancelNoDelivery(joinerId, membershipId) {
 // ---- Scheduled-job helpers ----
 async function expireDue() {
   const { rows } = await db.query(`UPDATE memberships SET status = 'expired', updated_at = now() WHERE status = 'active' AND end_date <= now() RETURNING id, user_id`);
-  for (const m of rows) await notify(db, m.user_id, 'membership_expired', 'Your month has ended. You have 48 hours to report any access problem.', { membershipId: m.id });
+  for (const m of rows) await notify(db, m.user_id, 'membership_expired', 'Your 30-day period has ended. You have 48 hours to report any access problem.', { membershipId: m.id });
   // After the 48h window with no open dispute or unresolved report, the membership is closed (counts toward sharer completions).
   await db.query(
     `UPDATE memberships m SET status = 'closed', updated_at = now()
@@ -595,7 +595,7 @@ async function sendAccessPulses() {
       WHERE status='active' AND fulfilment_status = 'invited' AND access_confirmed_at IS NULL AND delivered_at IS NOT NULL
         AND delivered_at + ($1 || ' milliseconds')::interval <= now() RETURNING id, user_id`, [String(C.AUTO_CONFIRM_MS)]);
   for (const m of auto) {
-    await notify(db, m.user_id, 'access_auto_confirmed', 'We did not hear from you for 3 days, so your access is marked as working. You can still report a problem any time this month.', { membershipId: m.id });
+    await notify(db, m.user_id, 'access_auto_confirmed', 'We did not hear from you for 3 days, so your access is marked as working. You can still report a problem any time before your subscription ends.', { membershipId: m.id });
   }
   // Tell the joiner when the host's 24h fix window has passed (once per report).
   const { rows: overdue } = await db.query(

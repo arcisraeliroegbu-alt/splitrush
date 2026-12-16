@@ -16,8 +16,8 @@
 
   </main>
 
-  <!-- Report a problem (J4). While the month is running it goes to the host (24h to fix);
-       after the month ends (48h window) it goes straight to SplitRush as a case. -->
+  <!-- Report a problem (J4). While the 30 days are running it goes to the host (24h to fix);
+       after they end (48h window) it goes straight to SplitRush as a case. -->
   <dialog class="dashboard-dialog" data-report-dialog aria-labelledby="report-title">
     <form class="dashboard-dialog__panel share-form" data-report-form novalidate>
       <h2 id="report-title">What’s wrong?</h2>
@@ -92,10 +92,20 @@
     </form>
   </dialog>
 
+  <!-- Renewed: opens after a confirmed renewal and closes by itself (a tap or Escape closes it sooner) -->
+  <dialog class="dashboard-dialog renewed-dialog" data-renewed-dialog aria-labelledby="renewed-title" aria-describedby="renewed-text">
+    <div class="dashboard-dialog__panel join-done" tabindex="-1" autofocus>
+      <div class="join-done__confetti" data-renewed-confetti aria-hidden="true"></div>
+      <%- include('../partials/pixel-check', { cls: 'join-done__check--blue' }) %>
+      <h2 class="join-done__title" id="renewed-title">Renewed!</h2>
+      <p class="join-done__lead" id="renewed-text">Your next 30 days are confirmed</p>
+    </div>
+  </dialog>
+
   <!-- Renew: same price and payment methods as joining (server quote) -->
   <dialog class="dashboard-dialog" data-renew-dialog aria-labelledby="renew-title">
     <div class="dashboard-dialog__panel share-form">
-      <h2 id="renew-title">Renew for another month</h2>
+      <h2 id="renew-title">Renew for another 30 days</h2>
       <dl class="join-summary" data-renew-summary><div><dt>Loading price…</dt><dd></dd></div></dl>
       <div class="join-methods share-options" data-renew-methods>
         <label class="join-method"><input type="radio" name="renew-method" value="wallet" checked>
@@ -111,7 +121,7 @@
         <div><dt>Account number</dt><dd data-renew-account></dd></div>
         <div><dt>Pay before</dt><dd data-renew-expiry></dd></div>
       </dl>
-      <p class="share-hint" data-renew-hint>Your new month starts right after the current one ends.</p>
+      <p class="share-hint" data-renew-hint>Your new 30 days start right after the current ones end.</p>
       <p class="share-error" data-renew-error role="alert"></p>
       <div class="share-actions share-actions--dialog">
         <button class="button button--secondary" type="button" data-dialog-cancel>Close</button>
@@ -120,4 +130,4 @@
     </div>
   </dialog>
 </div>
-<%- include('../partials/scripts', { pageJs: ['dashboard-shared', 'subscription-access'] }) %>
+<%- include('../partials/scripts', { pageJs: ['dashboard-shared', 'confetti', 'subscription-access'] }) %>

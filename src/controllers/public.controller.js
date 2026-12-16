@@ -61,7 +61,7 @@ exports.landing = async (req, res, next) => {
       maxDiscount,
       user: req.user || null,
       // Rule numbers quoted in the landing copy, from the same constants the code enforces.
-      rules: { fixHours: Math.round(C.FIX_WINDOW_MS / C.HOUR), releaseHours: Math.round(C.FINAL_WINDOW_MS / C.HOUR), serviceFee: `${C.COMMISSION_BPS / 100}%` },
+      rules: { periodDays: Math.round(C.MEMBERSHIP_MS / (24 * C.HOUR)), fixHours: Math.round(C.FIX_WINDOW_MS / C.HOUR), releaseHours: Math.round(C.FINAL_WINDOW_MS / C.HOUR), serviceFee: `${C.COMMISSION_BPS / 100}%` },
       bodyClass: 'page-home',
       pageCss: ['home'],
     });

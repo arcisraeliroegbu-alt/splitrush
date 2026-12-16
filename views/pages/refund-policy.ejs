@@ -45,7 +45,7 @@
 <ul>
   <li>You're refunded for the hours of the <%= facts.periodDays %>-day period you couldn't use.</li>
   <li>Automatic refunds count from up to <%= facts.refundLookbackHours %> hours before you reported the problem, and never from before you last told us your access worked. If access never worked, they count from delivery when you report it within <%= facts.neverWorkedHours %> hours of delivery. If a problem started earlier, open a case and SplitRush will look at the evidence.</li>
-  <li>If your seat ends early because access wasn't fixed, or a case refunds you in full, any later month you already paid for is refunded in full, including the service fee.</li>
+  <li>If your seat ends early because access wasn't fixed, or a case refunds you in full, any later <%= facts.periodDays %>-day period you already paid for is refunded in full, including the service fee.</li>
   <li>Short interruptions that were fixed and add up to <%= facts.deMinimisHours %> hours or less aren't refunded.</li>
   <li>If access is never delivered within <%= facts.deliveryHours %> hours, you get a full refund.</li>
 </ul>

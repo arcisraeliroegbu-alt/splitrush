@@ -215,6 +215,10 @@
                 <% if (m.status_key === 'ending_soon' && canRenew) { %>
                   <a class="btn btn--outline subs-access__btn" href="<%= renewHref %>"><%- ICON.refresh %>Renew early</a>
                 <% } %>
+                <%# Opens the report form on the subscription page. Not while a problem or case is already open (the hint above links to it). %>
+                <% if (['access_ready', 'fixed', 'active', 'ending_soon'].includes(m.status_key)) { %>
+                  <a class="subs-access__report" href="/home/subs/<%= m.id %>?report=1" aria-label="Report a problem with <%= m.service_name %>">Report a problem</a>
+                <% } %>
               </div>
             <% } %>
 

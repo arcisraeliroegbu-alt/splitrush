@@ -190,7 +190,7 @@ it('pages quote the live rules and the confirmed decisions', async () => {
   assert.match(terms, /at least 18 years old/);                               // D11
   assert.doesNotMatch(terms, /Draft — pending legal review|Pending legal review/);  // reviewed: same text everywhere
   assert.match(terms, /SplitRush is operated by Redbox Communication/);
-  assert.match(terms, /Last updated: 15 December 2026/);
+  assert.match(terms, /Last updated: 16 December 2026/);
   const contactPage = (await page('/contact')).text;
   assert.match(contactPage, /href="https:\/\/wa\.me\/2348011112222"/);        // D9
   assert.doesNotMatch(contactPage, /mailto:/);                                 // D2: no email set
@@ -204,11 +204,11 @@ it('production shows the reviewed text with its date and operator; canonical URL
     assert.doesNotMatch(terms, /id="liability"/);
     assert.doesNotMatch(terms, /Pending legal review/);
     assert.match(terms, /<link rel="canonical" href="https:\/\/splitrush\.example\/terms">/);
-    assert.match(terms, /Last updated: 15 December 2026/);
+    assert.match(terms, /Last updated: 16 December 2026/);
     assert.match(terms, /SplitRush is operated by Redbox Communication/);
     for (const url of ['/privacy', '/refund-policy']) {
       const text = (await page(url)).text;
-      assert.match(text, /Last updated: 15 December 2026/, url);
+      assert.match(text, /Last updated: 16 December 2026/, url);
       assert.doesNotMatch(text, /Pending legal review|Draft — pending/, url);
     }
     assert.match((await page('/privacy')).text, /Redbox Communication \("SplitRush"\) respects your privacy/);
@@ -232,7 +232,7 @@ it('every in-page link on the Help Centre and FAQs points at a section that exis
 // ---- Help Centre (five category cards -> /help/<category>, shared content with /faqs) -------------
 const HELP = [
   ['getting-started', 'Getting started', 'New to SplitRush? Start here.', 13],
-  ['subscriptions', 'Subscriptions', 'Access, problems and the end of your month.', 13],
+  ['subscriptions', 'Subscriptions', 'Access, problems and the end of your subscription.', 13],
   ['payments-wallet', 'Payments &amp; wallet', 'Funding, balances, earnings and withdrawals.', 20],
   ['refunds-disputes', 'Refunds &amp; disputes', 'When something goes wrong.', 13],
   ['account-security', 'Account &amp; security', 'Keep your account safe.', 12],

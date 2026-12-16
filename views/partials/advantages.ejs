@@ -43,7 +43,7 @@
           </div>
           <div class="adv__copy">
             <h3>Earn from empty seats</h3>
-            <p>List your empty seats. Members pay upfront, and your earnings reach your wallet after each month.</p>
+            <p>List your empty seats. Members pay upfront, and your earnings reach your wallet after each <%= rules.periodDays %>-day period.</p>
           </div>
         </li>
 
@@ -145,13 +145,13 @@
               <ol class="ill__steps">
                 <li class="is-done"><span><%- check %></span>Paid</li>
                 <li class="is-done"><span><%- check %></span>Access confirmed</li>
-                <li><span></span>Host paid <em class="ill__pill">after your month</em></li>
+                <li><span></span>Host paid <em class="ill__pill">after your <%= rules.periodDays %> days</em></li>
               </ol>
             </div>
           </div>
           <div class="adv__copy">
             <h3>Your money is protected</h3>
-            <p>Your payment is held until your access works. Hosts only get paid after your month is over.</p>
+            <p>Your payment is held until your access works. Hosts only get paid after your <%= rules.periodDays %> days are over.</p>
           </div>
         </li>
 

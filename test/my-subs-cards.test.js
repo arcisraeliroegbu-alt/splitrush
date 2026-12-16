@@ -245,3 +245,18 @@ test('an expired seat on a listing that is no longer live offers no renewal', as
   assert.ok(!card.includes('?renew=1'));
   assert.match(card, /can't be renewed right now/);
 });
+
+test('an active card links straight to the report form; not when a problem is open, or when waiting or expired', async (t) => {
+  if (!available) return t.skip('PostgreSQL not available');
+  const joiner = await makeUser('reporter');
+  const link = async (id) => new RegExp(`href="/home/subs/${id}\\?report=1"`).test(cardOf((await api(joiner, 'GET', '/home/subs')).text, id));
+  const seat = await joinSeat(await makeListing('credentials', { username: 'u', password: 'p' }), joiner);
+  assert.equal(await link(seat), true);
+  await require('../src/services/membershipService').reportAccess(joiner.id, seat, { reason: 'login_wrong', description: 'It does not work' });
+  assert.equal(await link(seat), false, 'already reported');
+  const waiting = await joinSeat(await makeListing('invitation'), joiner);
+  assert.equal(await link(waiting), false, 'nothing delivered yet');
+  const expired = await joinSeat(await makeListing('credentials', { username: 'u', password: 'p' }), joiner);
+  await agePeriod(expired, 31);
+  assert.equal(await link(expired), false);
+});

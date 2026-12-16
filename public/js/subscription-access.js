@@ -144,7 +144,7 @@
       return label;
     }));
     reportDialog.querySelector('[data-report-lead]').textContent = toCase
-      ? 'Your month has ended, so this goes straight to SplitRush as a case. The host gets 48 hours to respond.'
+      ? 'Your 30-day period has ended, so this goes straight to SplitRush as a case. The host gets 48 hours to respond.'
       : 'Your host has 24 hours to fix it. We record the time it started.';
     reportDialog.querySelector('[data-report-min]').textContent = `At least ${toCase ? 20 : 5} characters. Never share passwords here.`;
     reportForm.reset();
@@ -211,6 +211,28 @@
   const renewDialog = document.querySelector('[data-renew-dialog]');
   const renewPay = renewDialog.querySelector('[data-renew-pay]');
   let renewPoll = null;
+
+  // "Renewed!": only after the server confirmed the payment. Closes by itself after 4 seconds; a tap or Escape
+  // closes it sooner.
+  const RENEWED_MS = 4000;
+  const renewedDialog = document.querySelector('[data-renewed-dialog]');
+  let renewedTimer = null;
+  function closeRenewed() {
+    window.clearTimeout(renewedTimer);
+    if (!renewedDialog.open || renewedDialog.classList.contains('is-leaving')) return;
+    renewedDialog.classList.add('is-leaving');
+    window.setTimeout(() => { closeDialog(renewedDialog); renewedDialog.classList.remove('is-leaving'); }, 250);
+  }
+  renewedDialog.addEventListener('click', closeRenewed);
+  renewedDialog.addEventListener('close', () => window.clearTimeout(renewedTimer));
+  function showRenewed() {
+    status.textContent = '';
+    closeDialog(renewDialog);
+    openDialog(renewedDialog);
+    window.SplitRushConfetti?.(renewedDialog.querySelector('[data-renewed-confetti]'));
+    window.clearTimeout(renewedTimer);
+    renewedTimer = window.setTimeout(closeRenewed, RENEWED_MS);
+  }
   async function openRenew() {
     const err = renewDialog.querySelector('[data-renew-error]');
     err.textContent = '';
@@ -243,7 +265,7 @@
     err.textContent = '';
     try {
       const result = await send(`/api/memberships/${encodeURIComponent(id)}/renew`, 'POST', { method }, true);
-      if (method === 'wallet') { closeDialog(renewDialog); status.textContent = 'Renewed. Your new month is confirmed.'; await load(); return; }
+      if (method === 'wallet') { showRenewed(); await load(); return; }
       renewDialog.querySelector('[data-renew-methods]').hidden = true;
       const t = renewDialog.querySelector('[data-renew-transfer]');
       t.hidden = false;
@@ -257,7 +279,7 @@
       renewPoll = window.setInterval(async () => {
         try {
           const s = await requestJson(`/api/payments/${encodeURIComponent(result.paymentId)}/status`);
-          if (s.status === 'successful') { window.clearInterval(renewPoll); closeDialog(renewDialog); status.textContent = 'Payment confirmed. Your new month is booked.'; await load(); }
+          if (s.status === 'successful') { window.clearInterval(renewPoll); showRenewed(); await load(); }
           if (s.status === 'refunded') { window.clearInterval(renewPoll); err.textContent = 'The seat was no longer available, so the money was added to your wallet.'; }
         } catch { /* keep polling */ }
       }, 6000);
@@ -357,7 +379,7 @@
           interruption.joiner_choice === 'wait' ? null : button('Keep waiting', 'button button--secondary', () => act(() => send(`/api/memberships/${encodeURIComponent(id)}/wait`, 'POST'), 'Your host was told you are still waiting.')),
           button(leaveText, 'button', () => askConfirm('Leave this seat?',
             back > 0
-              ? `${naira(back)} (the time without access${leaveQuote.prepaidAmount ? ' and the next month you already paid for' : ''}) goes back to your SplitRush wallet. Your access ends now.${leaveQuote.earlierClaim ? ' You said the problem started earlier than this refund can count. To ask for that time too, open a SplitRush case instead of leaving.' : ''}`
+              ? `${naira(back)} (the time without access${leaveQuote.prepaidAmount ? ' and the next 30 days you already paid for' : ''}) goes back to your SplitRush wallet. Your access ends now.${leaveQuote.earlierClaim ? ' You said the problem started earlier than this refund can count. To ask for that time too, open a SplitRush case instead of leaving.' : ''}`
               : 'Your access ends now.', 'Leave seat',
             () => send(`/api/memberships/${encodeURIComponent(id)}/leave`, 'POST', undefined, true))),
           button('Ask SplitRush to step in', 'button button--secondary', () => { caseForm.reset(); caseForm.querySelector('[data-case-error]').textContent = ''; openDialog(caseDialog); }),
@@ -371,7 +393,7 @@
       return card('SplitRush is reviewing a case', para('We will update you here and by email.'), el('div', 'sub-actions', [link]));
     }
     if (key === 'ended') {
-      return card('Your month has ended',
+      return card('Your 30-day period has ended',
         para(`Access ended on ${shortDateTime(m.endDate)}. If something went wrong, report it before ${shortDateTime(m.reportWindowEnds)}.`),
         el('div', 'sub-actions', [button('Renew', 'button', openRenew), button('Report a problem', 'button button--secondary', openReport)]));
     }
@@ -447,11 +469,18 @@
   }
   // "Renew" on My subs links here with ?renew=1: open the existing renewal dialog once. The server
   // (renewal quote and payment) decides whether this seat can be renewed and at what price.
+  // "Report a problem" on an active card links here with ?report=1: open the report form once, only while
+  // this seat can still be reported (the page shows its status otherwise; the server checks again).
+  const REPORTABLE = ['access_ready', 'fixed', 'active', 'ending_soon', 'ended'];
   load().then(() => {
     const url = new URL(window.location.href);
-    if (url.searchParams.get('renew') !== '1') return;
+    const wanted = ['renew', 'report'].find((name) => url.searchParams.get(name) === '1');
+    if (!wanted) return;
     url.searchParams.delete('renew');
+    url.searchParams.delete('report');
     window.history.replaceState(null, '', url);
-    if (detail) openRenew();
+    if (!detail) return;
+    if (wanted === 'renew') openRenew();
+    else if (REPORTABLE.includes(detail.membership.statusKey)) openReport();
   });
 })();

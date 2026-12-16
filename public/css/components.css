@@ -590,10 +590,12 @@
 .join-done__px{fill:#22a565}
 .join-done__px-shadow{fill:var(--success-700)}
 .join-done__px-tick{fill:var(--white)}
+.join-done__check--blue .join-done__px{fill:var(--brand-600)}          /* renewals */
+.join-done__check--blue .join-done__px-shadow{fill:var(--brand-700)}
 .join-done__title{position:relative;z-index:1;font-size:1.75rem;line-height:1.2;letter-spacing:-.02em}
 .join-done__lead{position:relative;z-index:1;margin-top:6px;color:var(--gray-900);font-size:1.0625rem}
 .join-done__text{position:relative;z-index:1;max-width:36ch;margin-top:12px;color:var(--gray-500);font-size:.875rem;line-height:1.5}
-/* Confetti: square pieces added by join-checkout.js, removed after the fall; none with reduced motion. */
+/* Confetti: square pieces added by confetti.js, removed after the fall; none with reduced motion. */
 .join-done__confetti{position:absolute;inset:-24px 0 auto;height:320px;overflow:hidden;pointer-events:none}
 .join-done__confetti i{position:absolute;top:-12px;width:8px;height:8px;animation:join-confetti var(--d,1.8s) cubic-bezier(.2,.6,.4,1) var(--delay,0s) forwards;opacity:0}
 @keyframes join-confetti{0%{opacity:1;transform:translate(0,0) rotate(0)}85%{opacity:1}100%{opacity:0;transform:translate(var(--dx,0),300px) rotate(var(--r,360deg))}}
