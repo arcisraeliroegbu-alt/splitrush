@@ -16,7 +16,8 @@ jobs:
     timeout-minutes: 20
     services:
       postgres:
-        image: postgres:16
+        # The official Docker image from Amazon's public mirror: pulls from Docker Hub kept failing (16 Dec 2026).
+        image: public.ecr.aws/docker/library/postgres:16
         env:
           POSTGRES_USER: splitrush
           POSTGRES_PASSWORD: ci-only-pw-7Qx2   # throwaway CI container; distinct so the "never prints the password" tests mean something
